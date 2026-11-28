@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
+import { setOpenConversation } from '@/services/pushNotifications';
 import { ListSkeleton } from '@/components/ui/LoadingStates';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { ArrowDown } from 'lucide-react';
@@ -55,6 +56,8 @@ interface ChatPageProps {
   showListSignal?: number;
   // Takes the user to Discover from the empty Chat list.
   onNavigateToDiscover?: () => void;
+  // Chat is the tab on screen (a conversation only counts as "being read" while it is).
+  isActiveTab?: boolean;
 }
 
 // Dormant conversations constants
@@ -180,7 +183,7 @@ const markExpirationWarningSent = (matchId: string): void => {
   }
 };
 
-const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMatchId, onDeepLinkConsumed, showListSignal = 0, onNavigateToDiscover }: ChatPageProps) => {
+const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMatchId, onDeepLinkConsumed, showListSignal = 0, onNavigateToDiscover, isActiveTab = true }: ChatPageProps) => {
   const { t, i18n } = useTranslation();
   const [topCompensation, setTopCompensation] = useState(0);
   
@@ -199,6 +202,11 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
 
   const matchesRef = useRef<ChatMatch[]>([]);
   const [selectedMatch, setSelectedMatch] = useState<ChatMatch | null>(null);
+  // Tell the notification banner which conversation is on screen (no banner for a message you're already reading).
+  useEffect(() => {
+    setOpenConversation(isActiveTab ? selectedMatch?.id ?? null : null);
+    return () => setOpenConversation(null);
+  }, [selectedMatch?.id, isActiveTab]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Icebreaker chosen on the empty conversation - placed in the composer, never sent automatically.
   const [composerPrefill, setComposerPrefill] = useState<{ text: string; nonce: number } | null>(null);

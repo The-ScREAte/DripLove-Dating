@@ -95,7 +95,8 @@ export async function uploadPhotoThumbnail(filePath: string, source: Blob): Prom
 
 // ---- Remembering photos that have no thumbnail (older uploads) ----------
 // So each one costs a single failed request per device, not one per render.
-const MISSING_KEY = 'driplove_missing_thumbs_v1';
+// v2: thumbnails were backfilled for every photo on 2026-11-28, so what phones remembered as missing is outdated.
+const MISSING_KEY = 'driplove_missing_thumbs_v2';
 const MISSING_LIMIT = 3000;
 let missing: Set<string> | null = null;
 

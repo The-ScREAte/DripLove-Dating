@@ -1561,6 +1561,13 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
         handleTabChange('chat');
         return;
       }
+      // A new match opens that conversation too, so "Say hello" is one tap away.
+      const newMatchId = data?.matchId as string | undefined;
+      if (type === 'match' && newMatchId) {
+        setChatDeepLinkMatchId(newMatchId);
+        handleTabChange('chat');
+        return;
+      }
       if (type === 'message' || type === 'match') {
         setChatListSignal((n) => n + 1);
         handleTabChange('chat');
@@ -1850,6 +1857,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
                     deepLinkMatchId={chatDeepLinkMatchId}
                     showListSignal={chatListSignal}
                     onNavigateToDiscover={() => handleTabChange('dripcheck')}
+                    isActiveTab={activeTab === 'chat'}
                     onDeepLinkConsumed={() => {
                       setChatDeepLinkMatchId(null);
                       clearNotificationParams(['tab', 'matchId']);

@@ -44,8 +44,7 @@ const normalizeNotificationData = (value: unknown): Record<string, unknown> => {
 // notification tap, the in-app toast click and (when the app is already
 // running) MainApp's in-app navigation, so the three can never disagree.
 //   message -> that exact conversation in Chat (the Chat list if it isn't known)
-//   match   -> the Chat list (the new match shows at the top; an open
-//              conversation is closed)
+//   match   -> that new conversation (the Chat list if the push didn't say which)
 //   like    -> Liked Me
 //   image_rejected -> Profile
 //   action open_circle_profile -> that person's profile inside Circle
@@ -57,7 +56,7 @@ const normalizeNotificationData = (value: unknown): Record<string, unknown> => {
 //     and MainApp's nav handler for how a plain URL change alone isn't enough
 //     to move a mounted app there)
 //   anything else -> Discover, never Chat by default
-const resolveNotificationRoute = (
+export const resolveNotificationRoute = (
   type: string | undefined,
   data: Record<string, unknown> | undefined
 ): string => {
@@ -78,7 +77,7 @@ const resolveNotificationRoute = (
   if (data?.action === 'open_profile') return '/?tab=profile';
   if (data?.action === 'open_circle') return '/?tab=circle';
   if (type === 'message') return data?.chatId ? `/?tab=chat&matchId=${data.chatId}` : '/?tab=chat';
-  if (type === 'match') return '/?tab=chat';
+  if (type === 'match') return data?.matchId ? `/?tab=chat&matchId=${data.matchId}` : '/?tab=chat';
   if (type === 'like') return '/?tab=liked';
   if (type === 'image_rejected') return '/?tab=profile';
   return '/';
@@ -160,6 +159,29 @@ const navigateFromNotification = (
     return;
   }
   pendingNavigation = { type: resolvedType, data: normalized };
+};
+
+// The conversation on screen right now (set by ChatPage). A banner for a message in it would only cover the chat.
+let openConversationId: string | null = null;
+export const setOpenConversation = (matchId: string | null): void => {
+  openConversationId = matchId;
+};
+
+// The same event can reach the app twice while it's open - the push itself (foreground) and the in-app row
+// written for it (realtime), or the push's row plus the chat trigger's "New message" row. One banner per event:
+// keyed by the notification id, and for messages by the conversation, for a few seconds.
+const recentBanners = new Map<string, number>();
+const BANNER_DEDUPE_MS = 15_000;
+export const isRepeatBanner = (type: string | undefined, data: Record<string, unknown> | undefined): boolean => {
+  const now = Date.now();
+  for (const [k, at] of recentBanners) if (now - at > BANNER_DEDUPE_MS) recentBanners.delete(k);
+  const keys: string[] = [];
+  if (typeof data?.notificationId === 'string' && data.notificationId) keys.push(`id:${data.notificationId}`);
+  if (type === 'message' && typeof data?.chatId === 'string' && data.chatId) keys.push(`chat:${data.chatId}`);
+  if (keys.length === 0) return false;
+  const repeat = keys.some((k) => recentBanners.has(k));
+  keys.forEach((k) => recentBanners.set(k, now));
+  return repeat;
 };
 
 /** Route a tap on something that is not a push but should land in the same place as one (e.g. the Boost Live
@@ -266,6 +288,8 @@ class SupabasePushNotificationService {
   // of through this class at all. cleanup() removes exactly these three and
   // nothing else, so the permanent tap listener can never be touched by it.
   private receivedListenerHandle: PluginListenerHandle | null = null;
+  /** Bumped by cleanup(); see doInitialize. */
+  private generation = 0;
   private registrationListenerHandle: PluginListenerHandle | null = null;
   private registrationErrorListenerHandle: PluginListenerHandle | null = null;
   private static readonly PERMISSION_DENIAL_KEY = 'notification_permission_last_denied';
@@ -302,7 +326,13 @@ class SupabasePushNotificationService {
   }
 
   async initialize(userId: string): Promise<boolean> {
-    if (this.isInitialized) return true;
+    if (this.isInitialized && this.realtimeChannel) return true;
+    // Marked initialized but the in-app notification channel is gone (it used to end up like this after the
+    // cold-start remount): rebuild just the channel, so in-app banners work for the rest of the session.
+    if (this.isInitialized && !this.realtimeChannel && !this.initPromise) {
+      await this.initializeRealtimeNotifications(userId);
+      return true;
+    }
     // See initPromise's declaration above: this makes concurrent callers
     // within the same render await the one real initialization instead of
     // each independently registering their own native listeners.
@@ -317,6 +347,9 @@ class SupabasePushNotificationService {
   }
 
   private async doInitialize(userId: string): Promise<boolean> {
+    // cleanup() bumps the generation. A run that was still awaiting when cleanup() ran must not finish setting
+    // things up afterwards - that left "initialized" with no realtime channel, so in-app banners never came.
+    const generation = this.generation;
     try {
       this.currentUserId = userId;
 
@@ -332,9 +365,17 @@ class SupabasePushNotificationService {
       if (Capacitor.isNativePlatform()) {
         await this.initializeNativePushNotifications(userId);
       }
+      if (generation !== this.generation) return false; // cleaned up meanwhile: the next initialize() starts fresh
 
       // Initialize Supabase Realtime for web notifications
       await this.initializeRealtimeNotifications(userId);
+      if (generation !== this.generation) {
+        if (this.realtimeChannel) {
+          supabase.removeChannel(this.realtimeChannel);
+          this.realtimeChannel = null;
+        }
+        return false;
+      }
 
       this.isInitialized = true;
       return true;
@@ -430,6 +471,11 @@ class SupabasePushNotificationService {
   }
 
   private async initializeRealtimeNotifications(userId: string): Promise<void> {
+    // Never two channels for the same person
+    if (this.realtimeChannel) {
+      supabase.removeChannel(this.realtimeChannel);
+      this.realtimeChannel = null;
+    }
     // Subscribe to real-time notifications for this user
     this.realtimeChannel = supabase
       .channel(uniqueTopic(`notifications:${userId}`))
@@ -515,6 +561,11 @@ class SupabasePushNotificationService {
   // in-app toast's own click handler, and MainApp's in-app tab navigation
   // alike.
   private showInAppNotification(payload: NotificationPayload): void {
+    const bannerType = payload.type || (payload.data?.type as string | undefined);
+    const bannerData = normalizeNotificationData(payload.data);
+    // Already reading this conversation: no banner over it.
+    if (bannerType === 'message' && typeof bannerData.chatId === 'string' && bannerData.chatId === openConversationId) return;
+    if (isRepeatBanner(bannerType, bannerData)) return;
     // Compact, native-notification-style card (small, dark, title + body
     // only) instead of the previous full-width bright-purple "flash" banner
     // with a raw "• type" debug footer.
@@ -807,6 +858,7 @@ class SupabasePushNotificationService {
   }
 
   cleanup(): void {
+    this.generation += 1;
     if (this.realtimeChannel) {
       supabase.removeChannel(this.realtimeChannel);
       this.realtimeChannel = null;

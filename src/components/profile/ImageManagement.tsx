@@ -31,7 +31,7 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, horizontalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { uploadPhotoThumbnail, withThumbnailPaths } from '@/utils/photoThumbnails';
+import { uploadPhotoThumbnail, withThumbnailPaths, thumbnailUrlFor, isThumbnailKnownMissing, markThumbnailMissing } from '@/utils/photoThumbnails';
 import { readOwnPhotos, writeOwnPhotos } from '@/utils/ownPhotosCache';
 import { getFileHash } from '@/utils/fileHash';
 
@@ -58,6 +58,13 @@ interface UserImage {
   label?: string | null;
   caption?: string | null;
 }
+
+// Small strip tile: the photo's 400px thumbnail (every photo has one since the 2026-11-28 backfill, ~30 KB instead of
+// up to 1 MB), falling back to the full photo if a thumbnail is ever missing.
+const stripThumbSrc = (photoUrl: string): string => {
+  const thumb = thumbnailUrlFor(photoUrl);
+  return thumb && !isThumbnailKnownMissing(thumb) ? thumb : getDetailImageUrl(photoUrl);
+};
 
 /** Most photos a profile can have (matches the complete-profile flow; no server-side cap). */
 const MAX_PROFILE_PHOTOS = 7;
@@ -129,10 +136,9 @@ const SortablePhotoThumb = ({
           fetchPriority={index < 3 ? 'high' : 'auto'}
           decoding="async"
           draggable={false}
-          // Your own photos (at most a handful): load the photo itself straight away. Almost no older photo has a
-          // thumbnail, so trying one first cost a failed request before every tile; the full photo is also the
-          // same file the header avatar and the big preview use, so it downloads once.
-          src={pending ? pending.previewUrl : getDetailImageUrl(userImage.image_url)}
+          src={pending ? pending.previewUrl : stripThumbSrc(userImage.image_url)}
+          fallbackSrc={pending ? undefined : getDetailImageUrl(userImage.image_url)}
+          onFallback={() => markThumbnailMissing(thumbnailUrlFor(userImage.image_url))}
           alt={`User Image ${index + 1}`}
           className="w-full h-full object-cover rounded-xl shadow-sm pointer-events-none select-none"
           onLoadError={() => onImageError(userImage.image_url)}

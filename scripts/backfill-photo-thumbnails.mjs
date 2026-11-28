@@ -12,6 +12,7 @@
  * Usage:
  *   SUPABASE_SERVICE_ROLE_KEY=... node scripts/backfill-photo-thumbnails.mjs
  *   SUPABASE_SERVICE_ROLE_KEY=... node scripts/backfill-photo-thumbnails.mjs --dry-run
+ *   ... --concurrency 3 --pause-ms 150   (gentler on the live database: fewer photos at once, a pause after each)
  */
 
 import fs from 'node:fs';
@@ -21,8 +22,15 @@ import { createClient } from '@supabase/supabase-js';
 
 const BUCKET = 'user-photos';
 const MAX = 400;
-const CONCURRENCY = 6;
+const argValue = (name, fallback) => {
+  const i = process.argv.indexOf(name);
+  const n = i === -1 ? NaN : Number(process.argv[i + 1]);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+};
+const CONCURRENCY = Math.max(1, argValue('--concurrency', 6));
+const PAUSE_MS = argValue('--pause-ms', 0);
 const dryRun = process.argv.includes('--dry-run');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function readSupabaseUrl() {
   const clientPath = path.join(process.cwd(), 'src', 'integrations', 'supabase', 'client.ts');
@@ -112,6 +120,7 @@ await Promise.all(
       }
       counts[result] = (counts[result] || 0) + 1;
       if (++done % 50 === 0) console.log(`${done}/${urls.length}`, counts);
+      if (PAUSE_MS) await sleep(PAUSE_MS);
     }
   })
 );

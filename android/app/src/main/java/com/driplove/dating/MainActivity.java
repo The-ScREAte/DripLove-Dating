@@ -120,8 +120,9 @@ public class MainActivity extends BridgeActivity {
             String conversationId = intent.getStringExtra("chatId");
             route = conversationId != null ? "/?tab=chat&matchId=" + conversationId : "/?tab=chat";
         } else if ("match".equals(type)) {
-            // A new match: the Chat list, where it shows at the top.
-            route = "/?tab=chat";
+            // A new match: that conversation (the Chat list if the push didn't say which).
+            String newMatchId = intent.getStringExtra("matchId");
+            route = newMatchId != null ? "/?tab=chat&matchId=" + newMatchId : "/?tab=chat";
         } else if ("like".equals(type)) {
             route = "/?tab=liked";
         } else if ("image_rejected".equals(type)) {
