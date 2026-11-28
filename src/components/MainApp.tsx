@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { isCountriesPickerRequested, requestCountriesPicker } from '@/utils/countriesPickerRequest';
 import { setViewerVibe } from '@/utils/viewerVibe';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
@@ -107,6 +108,8 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
       // the whole SPA fresh. Without reading it here, that reload always
       // landed on whatever tab sessionStorage/default said instead - which
       // is why every notification tap appeared to just open Discover.
+      // "Explore overseas" after upgrading (see profileSectionSignal below) - also survives MainApp's cold-start remount.
+      if (isCountriesPickerRequested()) return 'profile';
       const tabFromUrl = new URLSearchParams(window.location.search).get('tab');
       if (tabFromUrl === 'chat' || tabFromUrl === 'liked' || tabFromUrl === 'profile' || tabFromUrl === 'dripcheck' || tabFromUrl === 'circle') {
         return tabFromUrl;
@@ -153,7 +156,26 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
   // used by the profile summary chips in Discover's filter sheet, so tapping
   // e.g. "male" or "Artist" there takes you straight to the field that sets
   // it instead of just opening Profile at the top.
-  const [profileSectionSignal, setProfileSectionSignal] = useState<{ section: string; nonce: number } | null>(null);
+  // After upgrading, "Explore overseas" on the payment success page lands here with ?open=countries: open Profile on
+  // the location preferences with the Unlock countries picker up. Read during the first render (before DripCheck's
+  // own effect strips ?premium=activated from the URL), then the one-off params are removed.
+  // (MainApp mounts, unmounts and remounts on a cold start - see clearNotificationParams - so `tab` is left for the
+  // usual delayed clean-up below, and the request itself lives in a module store that survives the remount.)
+  const [profileSectionSignal, setProfileSectionSignal] = useState<{ section: string; nonce: number } | null>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('open') === 'countries') {
+        requestCountriesPicker();
+        params.delete('open');
+        params.delete('premium');
+        const qs = params.toString();
+        window.history.replaceState(window.history.state, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+      }
+      return isCountriesPickerRequested() ? { section: 'location', nonce: Date.now() } : null;
+    } catch {
+      return null;
+    }
+  });
   const handleNavigateToProfileSection = (section: string) => {
     handleTabChange('profile');
     setProfileSectionSignal({ section, nonce: Date.now() });
@@ -425,8 +447,8 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
       if (error) {
         console.error('[MainApp] Profile fetch error:', error);
         toast({
-          title: 'Profile Error',
-          description: 'Failed to load profile data. Please try refreshing.',
+          title: "Couldn't load your profile",
+          description: 'Check your connection and try again.',
           variant: 'destructive',
         });
         return;
@@ -436,7 +458,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
         console.warn('[MainApp] No profile found for user:', userId);
         toast({
           title: 'Profile not found',
-          description: 'No profile found for this user.',
+          description: "We couldn't find your profile. Please sign in again.",
           variant: 'destructive',
         });
         return;
@@ -529,8 +551,8 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
     } catch (err) {
       console.error('[MainApp] Fatal error in fetchUserProfile:', err);
       toast({
-        title: 'Error',
-        description: 'Failed to load user data. Please restart the app.',
+        title: 'Something went wrong',
+        description: "We couldn't load your account. Please close and reopen the app.",
         variant: 'destructive',
       });
     }

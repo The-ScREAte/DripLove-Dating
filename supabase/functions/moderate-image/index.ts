@@ -430,8 +430,8 @@ serve(async (req: Request) => {
     if (decision.status === 'rejected' && adminClient) {
       adminClient.functions.invoke('send-push-notification', {
         body: {
-          title: 'Photo Removed',
-          body: 'A photo was removed — upload a new one anytime',
+          title: 'Photo not approved',
+          body: "One photo didn't meet our guidelines. Add a new one anytime.",
           userId,
           type: 'image_rejected',
         },

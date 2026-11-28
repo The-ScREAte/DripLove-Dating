@@ -14,20 +14,20 @@ function reportGoogleValidationFailure(validationError: unknown, validation: { e
   if (transient) {
     toast({
       title: 'Your purchase is safe',
-      description: "We couldn't reach our server just now. Premium will activate automatically as soon as you're back online - or tap \"Restore Purchases\".",
+      description: "We couldn't reach our server. Premium will switch on by itself once you're back online, or tap \"Restore\" on the Premium screen.",
     });
     return { finish: false };
   }
   const reason = typeof validation?.error === 'string' ? validation.error : '';
   if (reason.toLowerCase().includes('already linked')) {
     toast({
-      title: 'This subscription belongs to another account',
-      description: 'The Google account on this device already has an active DripLove subscription linked to a different account. Use a different Google account for this purchase, or contact support.',
+      title: 'Linked to another account',
+      description: 'The Google account on this phone already pays for a different DripLove account. To subscribe here, use another Google account, or contact support.',
     });
   } else {
     toast({
-      title: 'We could not verify your purchase yet.',
-      description: 'If you were charged, please try "Restore Purchases" in a moment, or contact support.',
+      title: "Couldn't confirm your purchase yet",
+      description: 'If you were charged, tap "Restore" on the Premium screen in a moment, or contact support.',
     });
   }
   return { finish: true };
@@ -783,7 +783,7 @@ export function restoreGooglePurchases(): Promise<{ restored: boolean; message: 
 
     if (!store) {
       console.error('[Google IAP] Cannot restore purchases - store not available');
-      resolve({ restored: false, message: 'Store not available. Please ensure you are using the app on Android.' });
+      resolve({ restored: false, message: "Google Play isn't available. Restore works in the Android app." });
       return;
     }
 
@@ -798,7 +798,7 @@ export function restoreGooglePurchases(): Promise<{ restored: boolean; message: 
     // real result; this just prevents the UI from hanging forever if the
     // native side never calls back at all.
     const safetyTimeout = new Promise<{ restored: boolean; message: string }>((res) => {
-      setTimeout(() => res({ restored: false, message: 'Restore is taking longer than expected. Please check your connection and try again.' }), 30000);
+      setTimeout(() => res({ restored: false, message: 'This is taking longer than usual. Check your connection and try again.' }), 30000);
     });
 
     const doRestore = async (): Promise<{ restored: boolean; message: string }> => {
@@ -810,14 +810,14 @@ export function restoreGooglePurchases(): Promise<{ restored: boolean; message: 
           noopLog('[Google IAP] restorePurchases() unavailable, falling back to store.refresh()...');
           await store.refresh();
         } else {
-          return { restored: false, message: 'Restore not available on this device' };
+          return { restored: false, message: "Restore isn't available on this device." };
         }
 
         const { supabase } = await import('@/integrations/supabase/client');
         const { data: { user } } = await supabase.auth.getUser();
         const userId = user?.id || getStoredIapUserId();
         if (!userId) {
-          return { restored: false, message: 'Please log in and try again.' };
+          return { restored: false, message: 'Please sign in and try again.' };
         }
 
         let alreadyLinkedMessage: string | null = null;
@@ -850,7 +850,7 @@ export function restoreGooglePurchases(): Promise<{ restored: boolean; message: 
           if (!valError && validation?.valid && validation?.active) {
             clearGoogleIapPending();
             try { localStorage.removeItem('driplove_iap_user_id'); } catch {}
-            return { restored: true, message: 'Subscription restored successfully' };
+            return { restored: true, message: 'Your Premium is back.' };
           }
           console.warn('[Google IAP] Server validation failed during restore:', valError || validation);
           // GAP FIX: surface the real reason ("this subscription is tied to a
@@ -863,10 +863,10 @@ export function restoreGooglePurchases(): Promise<{ restored: boolean; message: 
           }
         }
 
-        return { restored: false, message: alreadyLinkedMessage || 'No active subscription found. If you previously purchased, it may have expired.' };
+        return { restored: false, message: alreadyLinkedMessage || "We couldn't find an active subscription. If you bought one before, it may have ended." };
       } catch (error) {
         console.error('[Google IAP] Error during restore:', error);
-        return { restored: false, message: 'Restore failed. Please try again.' };
+        return { restored: false, message: "Couldn't restore. Please try again." };
       }
     };
 

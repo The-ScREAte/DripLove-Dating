@@ -199,6 +199,22 @@ describe('PopupStore', () => {
     expect(t.store.getActive()?.id).toBe('match');
   });
 
+  it('a user-initiated popup preempts an inline transactional hint (swipe guide)', () => {
+    t.store.register(
+      { id: 'guide', tier: 'transactional', inline: true, maxTotal: 1, autoCloseMs: 25_000, ignoreDataReady: true },
+      { id: 'upgrade', tier: 'transactional', userInitiated: true, ignoreDataReady: true, ttlMs: 30_000 }
+    );
+    t.store.request('guide');
+    expect(t.store.getActive()?.id).toBe('guide');
+    t.store.request('upgrade');
+    expect(t.store.getActive()?.id).toBe('upgrade');
+    expect(t.events.some((e) => e.type === 'preempted' && e.id === 'guide')).toBe(true);
+    t.store.close('upgrade');
+    // shown once already: the guide does not come back
+    t.store.request('guide');
+    expect(t.store.getActive()).toBeNull();
+  });
+
   it('honours delayMs, minAppAgeMs and autoCloseMs', () => {
     t.store.register(
       { id: 'later', tier: 'transactional', ignoreDataReady: true },

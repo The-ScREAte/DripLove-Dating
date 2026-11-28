@@ -24,6 +24,34 @@ private extension BoostActivityAttributes.ContentState {
     }
 }
 
+/// The boost is over: the app said so, or its end time passed (the activity went stale at endsAt - the system
+/// re-renders it then, so this flips to "Boost ended" by itself even while the app is closed).
+private func isFinished(_ context: ActivityViewContext<BoostActivityAttributes>) -> Bool {
+    if context.state.ended == true { return true }
+    if #available(iOS 16.2, *), context.isStale { return true }
+    return false
+}
+
+private extension BoostActivityAttributes {
+    var endedTitleText: String { endedTitle ?? "Boost ended" }
+    var endedSubtitleText: String { endedSubtitle ?? "Thanks for boosting" }
+}
+
+/// Check mark in the same gradient circle as the bolt (the finished state).
+private struct DoneBadge: View {
+    var diameter: CGFloat = 36
+    var body: some View {
+        ZStack {
+            Circle().fill(Color.white.opacity(0.12))
+            Circle().strokeBorder(Brand.gradient, lineWidth: 2)
+            Image(systemName: "checkmark")
+                .font(.system(size: diameter * 0.4, weight: .bold))
+                .foregroundStyle(Brand.gradient)
+        }
+        .frame(width: diameter, height: diameter)
+    }
+}
+
 /// Small pink->purple bolt.
 private struct BoltView: View {
     var size: CGFloat = 14
@@ -72,28 +100,47 @@ private struct BoostProgressBar: View {
 private struct LockScreenView: View {
     let context: ActivityViewContext<BoostActivityAttributes>
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        if isFinished(context) {
             HStack(spacing: 12) {
-                BoltBadge(diameter: 38)
+                DoneBadge(diameter: 38)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(context.attributes.title)
+                    Text(context.attributes.endedTitleText)
                         .font(.headline)
                         .foregroundColor(.white)
-                    Text(context.attributes.subtitle)
+                    Text(context.attributes.endedSubtitleText)
                         .font(.subheadline)
                         .foregroundColor(.white.opacity(0.7))
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Countdown(state: context.state)
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundStyle(Brand.gradient)
-                    .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 110, alignment: .trailing)
+                BoltView(size: 18)
+                    .opacity(0.9)
             }
-            BoostProgressBar(state: context.state)
+            .padding(16)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    BoltBadge(diameter: 38)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(context.attributes.title)
+                            .font(.headline)
+                            .foregroundColor(.white)
+                        Text(context.attributes.subtitle)
+                            .font(.subheadline)
+                            .foregroundColor(.white.opacity(0.7))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Countdown(state: context.state)
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .foregroundStyle(Brand.gradient)
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: 110, alignment: .trailing)
+                }
+                BoostProgressBar(state: context.state)
+            }
+            .padding(16)
         }
-        .padding(16)
     }
 }
 
@@ -107,43 +154,55 @@ struct BoostLiveActivityWidget: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    BoltBadge(diameter: 34)
-                        .padding(.leading, 4)
+                    Group {
+                        if isFinished(context) { DoneBadge(diameter: 34) } else { BoltBadge(diameter: 34) }
+                    }
+                    .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Countdown(state: context.state)
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-                        .foregroundStyle(Brand.gradient)
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: 100, alignment: .trailing)
-                        .padding(.trailing, 4)
+                    if !isFinished(context) {
+                        Countdown(state: context.state)
+                            .font(.system(size: 26, weight: .bold, design: .rounded))
+                            .foregroundStyle(Brand.gradient)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: 100, alignment: .trailing)
+                            .padding(.trailing, 4)
+                    }
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(spacing: 1) {
-                        Text(context.attributes.title)
+                        Text(isFinished(context) ? context.attributes.endedTitleText : context.attributes.title)
                             .font(.headline)
                             .foregroundColor(.white)
                             .lineLimit(1)
-                        Text(context.attributes.subtitle)
+                        Text(isFinished(context) ? context.attributes.endedSubtitleText : context.attributes.subtitle)
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.7))
                             .lineLimit(1)
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    BoostProgressBar(state: context.state)
-                        .padding(.horizontal, 6)
-                        .padding(.top, 4)
+                    if !isFinished(context) {
+                        BoostProgressBar(state: context.state)
+                            .padding(.horizontal, 6)
+                            .padding(.top, 4)
+                    }
                 }
             } compactLeading: {
                 BoltView(size: 14)
                     .padding(.leading, 2)
             } compactTrailing: {
-                Countdown(state: context.state)
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundColor(Brand.pink)
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 44, alignment: .trailing)
+                if isFinished(context) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(Brand.pink)
+                } else {
+                    Countdown(state: context.state)
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundColor(Brand.pink)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 44, alignment: .trailing)
+                }
             } minimal: {
                 BoltView(size: 13)
             }

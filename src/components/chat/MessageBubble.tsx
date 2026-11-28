@@ -333,18 +333,18 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
                 onClick={() => handleDormancyResponse(true)}
                
               >
-                Yes ✓
+                Yes
               </Button>
               <Button variant="danger" size="sm"
                 onClick={() => handleDormancyResponse(false)}
                
               >
-                No ✗
+                No
               </Button>
             </div>
           )}
           {hasResponded && (
-            <p className="text-xs text-amber-300 text-center">Response recorded</p>
+            <p className="text-xs text-amber-300 text-center">Thanks, noted</p>
           )}
         </div>
       </div>

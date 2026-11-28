@@ -80,6 +80,8 @@ public class BoostLiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         let startedAt = call.getDouble("startedAt").map { Date(timeIntervalSince1970: $0 / 1000) } ?? Date()
         let title = call.getString("title") ?? "Boost is on"
         let subtitle = call.getString("subtitle") ?? "You're boosted"
+        let endedTitle = call.getString("endedTitle")
+        let endedSubtitle = call.getString("endedSubtitle")
 
         #if canImport(ActivityKit)
         if #available(iOS 16.1, *) {
@@ -93,7 +95,9 @@ public class BoostLiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                                                             startedAt: min(startedAt, endsAt),
                                                             endsAt: endsAt,
                                                             title: title,
-                                                            subtitle: subtitle)
+                                                            subtitle: subtitle,
+                                                            endedTitle: endedTitle,
+                                                            endedSubtitle: endedSubtitle)
                     call.resolve()
                 } catch {
                     call.reject("Could not start the Live Activity", nil, error)
@@ -107,10 +111,12 @@ public class BoostLiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func end(_ call: CAPPluginCall) {
         let onlyExpired = call.getBool("onlyExpired") ?? false
+        // The boost ran its full time: show "Boost ended" for a few minutes instead of vanishing.
+        let finished = call.getBool("finished") ?? false
         #if canImport(ActivityKit)
         if #available(iOS 16.1, *) {
             Task {
-                await BoostActivityController.endAll(except: nil, onlyExpired: onlyExpired)
+                await BoostActivityController.endAll(except: nil, onlyExpired: onlyExpired, finished: finished)
                 call.resolve()
             }
             return
@@ -125,7 +131,11 @@ public class BoostLiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
 private enum BoostActivityController {
     typealias BoostActivity = Activity<BoostActivityAttributes>
 
-    static func start(boostId: String, startedAt: Date, endsAt: Date, title: String, subtitle: String) async throws {
+    /// How long "Boost ended" stays on the Lock Screen / Dynamic Island before it clears itself.
+    static let endedLinger: TimeInterval = 10 * 60
+
+    static func start(boostId: String, startedAt: Date, endsAt: Date, title: String, subtitle: String,
+                      endedTitle: String?, endedSubtitle: String?) async throws {
         // Only one boost runs at a time: anything else still showing is from an older boost.
         await endAll(except: boostId, onlyExpired: false)
 
@@ -143,7 +153,8 @@ private enum BoostActivityController {
             return
         }
 
-        let attributes = BoostActivityAttributes(boostId: boostId, title: title, subtitle: subtitle)
+        let attributes = BoostActivityAttributes(boostId: boostId, title: title, subtitle: subtitle,
+                                                 endedTitle: endedTitle, endedSubtitle: endedSubtitle)
         let state = BoostActivityAttributes.ContentState(startedAt: startedAt, endsAt: endsAt)
         if #available(iOS 16.2, *) {
             _ = try BoostActivity.request(attributes: attributes,
@@ -155,16 +166,24 @@ private enum BoostActivityController {
     }
 
     /// Ends every boost activity (except `boostId`), or with `onlyExpired` only those whose end time has passed.
-    static func endAll(except boostId: String?, onlyExpired: Bool) async {
+    /// `finished`: the boost ran out - leave it up as "Boost ended" for `endedLinger`, then it clears by itself.
+    static func endAll(except boostId: String?, onlyExpired: Bool, finished: Bool = false) async {
         let now = Date()
         for activity in BoostActivity.activities {
             if let boostId = boostId, activity.attributes.boostId == boostId { continue }
-            let state = currentState(of: activity)
+            var state = currentState(of: activity)
             if onlyExpired && state.endsAt > now { continue }
-            if #available(iOS 16.2, *) {
-                await activity.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .immediate)
+            let policy: ActivityUIDismissalPolicy
+            if finished {
+                state.ended = true
+                policy = .after(now.addingTimeInterval(endedLinger))
             } else {
-                await activity.end(using: state, dismissalPolicy: .immediate)
+                policy = .immediate
+            }
+            if #available(iOS 16.2, *) {
+                await activity.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: policy)
+            } else {
+                await activity.end(using: state, dismissalPolicy: policy)
             }
         }
     }

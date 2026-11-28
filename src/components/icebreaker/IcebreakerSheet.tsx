@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Lock, Send, Shuffle } from 'lucide-react';
+import { Check, Loader2, Lock, Send, Shuffle } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -256,9 +256,26 @@ const IcebreakerSheet: React.FC<Props> = ({ target }) => {
                 aria-invalid={error ? true : undefined}
                 className="ice-textarea"
               />
-              <span className={`ice-count ${draft.nearLimit ? 'ice-count-warn' : ''}`} aria-hidden="true">
-                {draft.length}/{ICEBREAKER_MAX_LEN}
-              </span>
+              {/* the count and the Send button sit inside the frame, like the chat composer */}
+              <div className="ice-field-foot">
+                <span className={`ice-count ${draft.nearLimit ? 'ice-count-warn' : ''}`} aria-hidden="true">
+                  {draft.length}/{ICEBREAKER_MAX_LEN}
+                </span>
+                <button
+                  type="button"
+                  onClick={send}
+                  disabled={!draft.canSend || unavailable || sending}
+                  aria-busy={sending || undefined}
+                  aria-label={sending ? t('icebreaker.sheet.sending', 'Sending…') : t('icebreaker.sheet.send', 'Send')}
+                  className={`ice-send grid h-11 w-11 shrink-0 place-items-center rounded-full transition-[background-color,box-shadow,color] duration-150 [&_svg]:pointer-events-none ${
+                    draft.canSend && !unavailable
+                      ? 'dl-press bg-brand-gradient text-white shadow-dl-brand'
+                      : 'border border-white/15 bg-white/[0.04] text-white/35'
+                  }`}
+                >
+                  {sending ? <Loader2 className="h-[18px] w-[18px] animate-spin" aria-hidden="true" /> : <Send className="h-[18px] w-[18px]" aria-hidden="true" />}
+                </button>
+              </div>
             </div>
 
             {(unavailable || error) && (
@@ -267,10 +284,6 @@ const IcebreakerSheet: React.FC<Props> = ({ target }) => {
               </p>
             )}
 
-            <Button variant="primary" size="lg" className="w-full" loading={sending} disabled={!draft.canSend || unavailable} onClick={send}>
-              <Send className="h-[18px] w-[18px]" aria-hidden="true" />
-              <span>{sending ? t('icebreaker.sheet.sending', 'Sending…') : t('icebreaker.sheet.send', 'Send')}</span>
-            </Button>
           </div>
         )}
 

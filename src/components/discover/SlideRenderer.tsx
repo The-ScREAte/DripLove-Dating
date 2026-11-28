@@ -186,7 +186,7 @@ const ImageSlide = React.memo<{
           <span className="text-4xl font-bold text-white bg-white/15 rounded-full px-6 py-3">
             {matchFirstName?.[0]}{matchLastName?.[0]}
           </span>
-          <p className="text-white/70 mt-4 text-sm">Image unavailable</p>
+          <p className="text-white/70 mt-4 text-sm">Photo didn't load</p>
         </div>
       </div>
     );

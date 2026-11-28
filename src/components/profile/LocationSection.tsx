@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { clearCountriesPicker, isCountriesPickerRequested, subscribeCountriesPicker } from '@/utils/countriesPickerRequest';
 import { useTranslation } from 'react-i18next';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
@@ -57,6 +58,25 @@ const LocationSection = ({
   const { t } = useTranslation();
   const [showCountryDialog, setShowCountryDialog] = useState(false);
   const unlockedCountries = editedProfile.unlocked_countries || [];
+  // "Explore overseas" after upgrading: open the picker as soon as Premium is confirmed here.
+  useEffect(() => {
+    if (!isPremium || !userId) return undefined;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const check = () => {
+      if (!isCountriesPickerRequested() || timer) return;
+      // let the section finish opening / scrolling first
+      timer = setTimeout(() => {
+        timer = null;
+        if (isCountriesPickerRequested()) setShowCountryDialog(true);
+      }, 450);
+    };
+    check();
+    const off = subscribeCountriesPicker(check);
+    return () => {
+      off();
+      if (timer) clearTimeout(timer);
+    };
+  }, [isPremium, userId]);
   const distanceMax = isPremium ? PREMIUM_MAX_DISTANCE_KM : FREE_MAX_DISTANCE_KM;
 
   return (
@@ -138,6 +158,7 @@ const LocationSection = ({
           isProfileEdit={true}
           isPremium={isPremium}
           disabled={!isEditing}
+          tone="dark"
         />
 
         {/* Distance Preference */}
@@ -273,12 +294,16 @@ const LocationSection = ({
       {isPremium && userId && (
         <UnlockCountriesDialog
           isOpen={showCountryDialog}
-          onClose={() => setShowCountryDialog(false)}
+          onClose={() => {
+            clearCountriesPicker();
+            setShowCountryDialog(false);
+          }}
           userId={userId}
           currentCountry={editedProfile.country || ''}
           currentCountryCode={editedProfile.country_code || ''}
           unlockedCountries={unlockedCountries}
           onSave={(countries) => {
+            clearCountriesPicker();
             if (onUnlockedCountriesChange) {
               onUnlockedCountriesChange(countries);
             }

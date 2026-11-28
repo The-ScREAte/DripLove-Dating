@@ -37,6 +37,11 @@ public class BoostLiveActivityPlugin extends Plugin {
 
     /** End time of the notification currently shown (ms epoch), 0 when none. */
     private static long shownEndsAt = 0;
+    /** Texts for the "Boost ended" notification, sent with start(). */
+    private static String endedTitle = "Boost ended";
+    private static String endedSubtitle = "Thanks for boosting";
+    /** How long "Boost ended" stays in the shade before it clears itself. */
+    private static final long ENDED_LINGER_MS = 10 * 60 * 1000L;
 
     @PluginMethod
     public void isSupported(PluginCall call) {
@@ -67,6 +72,8 @@ public class BoostLiveActivityPlugin extends Plugin {
         }
         String title = call.getString("title", "Boost is on");
         String subtitle = call.getString("subtitle", "You're at the front");
+        endedTitle = call.getString("endedTitle", "Boost ended");
+        endedSubtitle = call.getString("endedSubtitle", "Thanks for boosting");
         try {
             NotificationManager nm = ctx.getSystemService(NotificationManager.class);
             ensureChannel(nm);
@@ -92,13 +99,54 @@ public class BoostLiveActivityPlugin extends Plugin {
             call.resolve();
             return;
         }
+        boolean finished = Boolean.TRUE.equals(call.getBoolean("finished", false));
         try {
-            NotificationManager nm = getContext().getSystemService(NotificationManager.class);
-            if (nm != null) nm.cancel(NOTIFICATION_ID);
+            Context ctx = getContext();
+            NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+            if (nm != null) {
+                if (finished && shownEndsAt > 0 && canNotify(ctx)) {
+                    // The boost ran its full time: swap the countdown for a quiet "Boost ended" that clears itself.
+                    ensureChannel(nm);
+                    nm.notify(NOTIFICATION_ID, buildEnded(ctx, endedTitle, endedSubtitle));
+                } else {
+                    nm.cancel(NOTIFICATION_ID);
+                }
+            }
         } catch (Exception ignored) {
         }
         shownEndsAt = 0;
         call.resolve();
+    }
+
+    private static PendingIntent openBoostIntent(Context ctx) {
+        Intent intent = new Intent(ctx, MainActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        intent.putExtra("action", "open_boost");
+        return PendingIntent.getActivity(
+            ctx,
+            NOTIFICATION_ID,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+    }
+
+    private static Notification buildEnded(Context ctx, String title, String subtitle) {
+        return new Notification.Builder(ctx, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(BRAND_PINK)
+            .setContentTitle(title)
+            .setContentText(subtitle)
+            .setContentIntent(openBoostIntent(ctx))
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setShowWhen(true)
+            .setWhen(System.currentTimeMillis())
+            .setUsesChronometer(false)
+            .setTimeoutAfter(ENDED_LINGER_MS)
+            .build();
     }
 
     private static boolean canNotify(Context ctx) {
@@ -127,15 +175,7 @@ public class BoostLiveActivityPlugin extends Plugin {
     }
 
     private static Notification build(Context ctx, String title, String subtitle, long endsAt, long now) {
-        Intent intent = new Intent(ctx, MainActivity.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        intent.putExtra("action", "open_boost");
-        PendingIntent contentIntent = PendingIntent.getActivity(
-            ctx,
-            NOTIFICATION_ID,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
+        PendingIntent contentIntent = openBoostIntent(ctx);
 
         Notification.Builder b = new Notification.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)

@@ -25,7 +25,7 @@ interface CropModalProps {
 const CropModal: React.FC<CropModalProps> = ({
   imageUrl,
   aspect,
-  title = 'Crop Image',
+  title = 'Crop photo',
   helperText = 'Drag to reposition, pinch or use the slider to zoom.',
   onCancel,
   onCropped,

@@ -315,19 +315,19 @@ interface CategoryTile {
 // "what tapping it actually shows you." Games is first and is the one tile
 // that doesn't filter/browse people at all - it just opens the mini-games.
 const CATEGORY_DEFS: Array<{ key: string; label: string; icon: CategoryTile['icon']; filter?: CategoryFilter; isGameLink?: boolean }> = [
-  { key: 'games', label: 'Level Up Your Game', icon: Gamepad2, isGameLink: true },
+  { key: 'games', label: 'Level up your game', icon: Gamepad2, isGameLink: true },
   { key: 'serious', label: 'Serious commitment', icon: Gem, filter: { relationshipIntent: 'serious' } },
   { key: 'casual', label: 'Short-term fun', icon: PartyPopper, filter: { relationshipIntent: 'casual' } },
   { key: 'open', label: 'Open to anything', icon: Handshake, filter: { relationshipIntent: 'open_to_anything' } },
-  { key: 'verified', label: 'Verified Users', icon: BadgeCheck, filter: { isVerified: true } },
-  { key: 'wants_kids', label: 'Wants Kids', icon: Baby, filter: { familyPlans: ['want_children', 'have_and_want_more'] } },
-  { key: 'child_free', label: 'Child-Free', icon: Ban, filter: { familyPlans: ['dont_want_children'] } },
+  { key: 'verified', label: 'Verified', icon: BadgeCheck, filter: { isVerified: true } },
+  { key: 'wants_kids', label: 'Wants kids', icon: Baby, filter: { familyPlans: ['want_children', 'have_and_want_more'] } },
+  { key: 'child_free', label: 'Child-free', icon: Ban, filter: { familyPlans: ['dont_want_children'] } },
   { key: 'travel', label: 'Travel', icon: Plane, filter: { interest: 'Travel' } },
   { key: 'sporty', label: 'Sporty', icon: Dumbbell, filter: { interest: 'Sports' } },
   { key: 'creative', label: 'Creatives', icon: Palette, filter: { interest: 'Art' } },
-  { key: 'music', label: 'Music Lovers', icon: Music, filter: { hasMusic: true } },
-  { key: 'social', label: 'Social Butterflies', icon: Share2, filter: { hasSocialMedia: true } },
-  { key: 'pet', label: 'Pet Lovers', icon: PawPrint, filter: { hasPets: true } },
+  { key: 'music', label: 'Music lovers', icon: Music, filter: { hasMusic: true } },
+  { key: 'social', label: 'Social butterflies', icon: Share2, filter: { hasSocialMedia: true } },
+  { key: 'pet', label: 'Pet lovers', icon: PawPrint, filter: { hasPets: true } },
 ];
 
 // Free users see every tile (so they know what's there) but can't browse
@@ -1574,14 +1574,14 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
           if (profile && await isCircleProfileEligible(currentUser, profile, isPremium, { fromNotification: true })) {
             openCircleRowProfile('recommended', profile);
           } else {
-            toast({ title: 'Profile unavailable', description: 'This profile is no longer available in your Circle.' });
+            toast({ title: 'Profile not available', description: "This person isn't in your Circle anymore." });
           }
           break;
         } catch (err) {
           console.error('[CirclePage] Deep-link profile fetch failed:', err);
           if (attempt === 2) {
             if (!cancelled) {
-              toast({ title: 'Could not open profile', description: 'Check your connection and try tapping the notification again.' });
+              toast({ title: "Couldn't open this profile", description: 'Check your connection, then tap the notification again.' });
             }
             break;
           }
@@ -1740,7 +1740,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
       // Everything below is best-effort follow-up (a persisted like never fails because a
       // notification did) and it never holds up the next swipe.
       if (madeMatch) {
-        toast({ title: "It's a match! 🎉", description: `You and ${profile.first_name} liked each other.` });
+        toast({ title: "It's a match", description: `You and ${profile.first_name} like each other. Say hello.` });
         try {
           await sendMatchNotification(`${currentUser?.first_name || ''}`.trim() || 'Someone', profile.id);
         } catch {
@@ -1953,7 +1953,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
       prefetchUpcoming(withPhotos, 0);
     } catch (err) {
       console.error('Error loading category browse:', err);
-      if (openToken === openTokenRef.current) toast({ title: 'Error', description: 'Something went wrong. Please try again.', variant: 'destructive' });
+      if (openToken === openTokenRef.current) toast({ title: "Couldn't open this circle", description: 'Check your connection and try again.', variant: 'destructive' });
     } finally {
       if (openToken === openTokenRef.current) {
         setLoadingCategoryKey(null);
@@ -2009,7 +2009,8 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
             items={items}
             onSelect={(p) => openCircleRowProfile(key, p)}
             showIcons={showIcons}
-            onLockedTap={() => setLockedTileLabel(title)}
+            // The unlock sheet (lockedTile) only knows category tiles, not rows: a row title never matched, so these taps did nothing.
+            onLockedTap={() => openPremiumUpgrade()}
           />
         );
       }
@@ -2022,8 +2023,8 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
             <div className="px-6">
               <RefillCard
                 label="Refilling"
-                sublabel={eligibleForTrial ? 'Free trial for instant access' : 'Upgrade for instant access'}
-                onClick={() => setLockedTileLabel(title)}
+                sublabel={eligibleForTrial ? 'Start a free trial to see more now' : 'Go Premium to see more now'}
+                onClick={() => openPremiumUpgrade()}
               />
             </div>
           </div>
@@ -2043,8 +2044,8 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
           <div className="px-6">
             <RefillCard
               label="Go Premium"
-              sublabel="Unlock more countries to find more people"
-              onClick={() => setLockedTileLabel(title)}
+              sublabel="Add more countries to meet more people"
+              onClick={() => openPremiumUpgrade()}
             />
           </div>
         </div>
@@ -2106,15 +2107,15 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
             <Heart className="w-12 h-12 mb-3 text-pink-500/80" />
             <h2 className="text-lg font-semibold mb-1.5 text-white">Out of swipes for today</h2>
             <p className="text-gray-400 text-sm mb-5 max-w-xs">
-              You&apos;ve used all {circleDailyLimit} of your Circle likes for today. They refill tomorrow
-              {!isPremium ? ' — or upgrade for 100 Circle likes each day.' : '.'}
+              You&apos;ve used all {circleDailyLimit} of today&apos;s Circle likes. They refill tomorrow
+              {!isPremium ? ', or get 100 a day with Premium.' : '.'}
             </p>
             <div className="w-full flex flex-col items-center gap-3">
               <Button variant="premium" size="sm"
                 onClick={() => { setShowCircleOutOfLikes(false); openPremiumUpgrade(); }}
               >
                 <Crown className="w-3.5 h-3.5 mr-1.5" />
-                {eligibleForTrial ? 'Try now for free' : 'Upgrade to Premium'}
+                {eligibleForTrial ? 'Start free trial' : 'Upgrade to Premium'}
               </Button>
               <Button variant="line" size="sm" className="text-white"
                 onClick={() => setShowCircleOutOfLikes(false)}
@@ -2141,25 +2142,25 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
           <CardContent className="p-6 text-center flex flex-col items-center">
             <Heart className="w-12 h-12 mb-3 text-pink-500/80" />
             <h2 className="text-lg font-semibold mb-1.5 text-white">
-              {emptyCategoryKind === 'seen' ? t('circle.endTitle', "You've seen everyone here") : emptyCategoryKind === 'error' ? "Couldn't load more people" : 'No one matches yet'}
+              {emptyCategoryKind === 'seen' ? t('circle.endTitle', "You've seen everyone here") : emptyCategoryKind === 'error' ? "Couldn't load more people" : 'No one here yet'}
             </h2>
             <p className="text-gray-400 text-sm mb-5 max-w-xs">
               {emptyCategoryKind === 'error'
                 ? 'Check your connection, then open this circle again.'
                 : emptyCategoryKind === 'seen'
                 ? t('circle.endBody', { circle: emptyCategoryLabel, defaultValue: 'You\'ve seen everyone in "{{circle}}". Check back soon.' })
-                : <>No one new matches &quot;{emptyCategoryLabel}&quot; right now. Check back soon, or adjust your preferences in Profile.</>}
+                : <>No one new in &quot;{emptyCategoryLabel}&quot; right now. Check back soon, or widen your preferences in Profile.</>}
             </p>
             {!isPremium && emptyCategoryKind !== 'error' && (
               <div className="mb-3">
                 <p className="text-yellow-400 text-sm mb-3 max-w-xs mx-auto">
-                  Upgrade to Premium to unlock more countries and see more people.
+                  Premium lets you add more countries and meet more people.
                 </p>
                 <Button variant="premium" size="sm"
                   onClick={() => { setEmptyCategoryLabel(null); openPremiumUpgrade(); }}
                 >
                   <Crown className="w-3.5 h-3.5 mr-1.5" />
-                  {eligibleForTrial ? 'Try now for free' : 'Unlock More Countries'}
+                  {eligibleForTrial ? 'Start free trial' : 'Unlock more countries'}
                 </Button>
               </div>
             )}
@@ -2292,7 +2293,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
           </div>
         ) : pool.length === 0 ? (
           <div className="px-6 pb-2">
-            <p className="text-white/40 text-sm">No new people to show right now. Check back soon.</p>
+            <p className="text-white/40 text-sm">No one new right now. Check back soon.</p>
           </div>
         ) : (
           <>

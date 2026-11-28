@@ -23,15 +23,13 @@ import { isAndroidPlatform } from '@/utils/platformUtils';
 import { dropBlobUrl } from '@/utils/imageCache';
 import { calculateAge } from '@/utils/dateUtils';
 import { normalizeCountryCode } from '@/utils/countryCode';
-import { getStratifiedBatches } from '@/utils/stratifiedSampling';
-import { applyActivityWeighting, getSwipeFatigueRescueCandidates, injectRescueProfiles } from '@/utils/activityWeighting';
+import { getSwipeFatigueRescueCandidates, injectRescueProfiles } from '@/utils/activityWeighting';
 import { useDiscoverAds } from './discover/useDiscoverAds';
 import { AdData, MatchOrAd } from './discover/discoverTypes';
 import { useDiscoverLikeBack } from './discover/useDiscoverLikeBack';
 import {
   uniqUuids,
   todayStr,
-  applyLightActivityWeighting,
   getUserFeedSeed,
   readCachedSwipeCount,
   writeCachedSwipeCount,
@@ -121,7 +119,7 @@ const FREE_DAILY_SWIPE_LIMIT = 50;
 // Premium is unlimited (server: update_user_usage limit -1; llms.txt FAQ). This used to be 200, which
 // locked heavy premium swipers out client-side.
 const PREMIUM_DAILY_SWIPE_LIMIT = Number.POSITIVE_INFINITY;
-// Free undos per day: must match update_user_usage's 'reverse_dislike' limit (live DB is still 1 until the pending 20261128000000 migration is applied).
+// Free undos per day: must match undo_pass / update_user_usage's 'reverse_dislike' limit (2 on the live database).
 const FREE_DAILY_UNDO_LIMIT = 2;
 // With this many real cards left, a refill runs on every swipe (see moveToNext).
 const URGENT_REFILL_AT = 5;
@@ -877,11 +875,13 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
   // --- BEGIN: Swipe Guide (a coordinator popup; this page just draws the overlay while it's active) ---
   const showSwipeGuide = useIsPopupActive('swipe-guide');
   const dismissSwipeGuide = useCallback(() => closePopup('swipe-guide'), []);
+  // Ask for it the moment the first card is on screen (not before: it would sit over the loading skeleton).
+  const hasFirstCard = potentialMatches.length > 0;
   useEffect(() => {
-    // Once per account (the coordinator remembers); it waits for a calm moment on this tab and
-    // closes itself after 25 s.
-    if (currentUser?.id) requestPopup('swipe-guide');
-  }, [currentUser?.id]);
+    // Once per account (the coordinator remembers); it shows right away when the first card is up (no launch quiet
+    // time or gap behind other popups) and closes itself after 25 s.
+    if (currentUser?.id && hasFirstCard) requestPopup('swipe-guide');
+  }, [currentUser?.id, hasFirstCard]);
 
   // The guide overlay is swipeable, but ONLY itself - it has its own fully
   // separate drag state/handlers here, completely decoupled from the real
@@ -1531,7 +1531,6 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
 
     let filteredProfiles: ProfileRow[] = [];
-    let asyncActivityWeighted: ProfileRow[] | null = null;
     let usingArchivedFallback = false; // Track if we're showing archived profiles
 
     let localProfiles: ProfileRow[] = [];
@@ -1638,31 +1637,16 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
           return !cc ? false : allowedCountryCodes.includes(cc);
         });
 
-      // Apply round-robin mixing directly first (defines eligible country distribution)
-      // This produces a truly interleaved feed: A, B, C, A, B, C...
-      // ⭐ PER-USER RANDOMIZATION: Each user gets a unique shuffle order
-      const mixedProfiles = mixByCountryRoundRobin(
+      // Alternate the home country and unlocked countries (A, B, C, A...), keeping each country's SERVER order:
+      // get_random_discover_profiles already orders people fairly per viewer (own random order per day, closer
+      // people first more often, less-seen people lifted, recent activity favoured). Re-shuffling or re-sorting by
+      // last login here used to throw that away.
+      const activityWeightedMixed: ProfileRow[] = mixByCountryRoundRobin(
         allActive,
         allowedCountryCodes,
-        `${userSeed}_countries`
+        `${userSeed}_countries`,
+        true
       );
-
-      const activitySeed = `${userSeed}_activity`;
-      let activityWeightedMixed: ProfileRow[] = mixedProfiles;
-
-      // ⭐ ACTIVITY WEIGHTING (Premium): bias to active users without slowing first paint
-      // Android: show unweighted first, then light head-only weighting async.
-      // iOS/web: light head weighting sync for quality, full weighting async for parity.
-      const isAndroid = isAndroidPlatform();
-      if (isAndroid) {
-        activityWeightedMixed = mixedProfiles;
-        asyncActivityWeighted = applyLightActivityWeighting(mixedProfiles, activitySeed) as ProfileRow[];
-      } else {
-        const lightHead = applyLightActivityWeighting(mixedProfiles, activitySeed, 48) as ProfileRow[];
-        activityWeightedMixed = lightHead;
-        asyncActivityWeighted = applyActivityWeighting(mixedProfiles, activitySeed) as ProfileRow[];
-      }
-
 
       // STEP 6: For Premium multi-country, preserve the country rotation
       // Stratified sampling would re-group by account age and destroy the alternation
@@ -1671,7 +1655,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       // call actually found, not a re-truncated slice of it.
       filteredProfiles = isRefill
         ? activityWeightedMixed
-        : activityWeightedMixed.slice(0, isAndroid ? 30 : 60);
+        : activityWeightedMixed.slice(0, isAndroidPlatform() ? 30 : 60);
 
 
       // (dev-only logging removed)
@@ -1875,7 +1859,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
           archivedCandidates = mixByCountryRoundRobin(
             archivedCandidates.filter((p) => allowedCountryCodes.includes(normalizeCountryCode(p.country_code || ''))),
             allowedCountryCodes,
-            archivedSeed
+            archivedSeed,
+            true
           );
         }
 
@@ -1972,28 +1957,9 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       
       filteredProfiles = filteredProfiles.filter(profile => profile.id !== userId);
       
-      // ⭐ PER-USER RANDOMIZATION: Use user-specific seed for free users too
-      const freeUserSeed = getUserFeedSeed(userId);
-      // Stratified sampling caps at 15*4=60 for a nice first paint - a
-      // refill needs everyone this call actually found, same reasoning as
-      // the premium cap above (otherwise a local pool bigger than 60 could
-      // hit a false "no more profiles" the same way).
-      filteredProfiles = isRefill
-        ? filteredProfiles
-        : getStratifiedBatches(filteredProfiles, 15, 4, freeUserSeed);
-
-      // ⭐ ACTIVITY WEIGHTING (Free): keep first paint fast, then boost actives
-      // Android: show unweighted first, apply light head weighting async.
-      // iOS/web: light head weighting sync, full weighting async for parity.
-      const freeActivitySeed = `${freeUserSeed}_activity`;
-      const isAndroid = isAndroidPlatform();
-      if (isAndroid) {
-        asyncActivityWeighted = applyLightActivityWeighting(filteredProfiles, freeActivitySeed) as ProfileRow[];
-      } else {
-        const lightHead = applyLightActivityWeighting(filteredProfiles, freeActivitySeed, 48) as ProfileRow[];
-        filteredProfiles = lightHead;
-        asyncActivityWeighted = applyActivityWeighting(filteredProfiles, freeActivitySeed) as ProfileRow[];
-      }
+      // Keep the server's order (fair per viewer, closer first more often - see get_random_discover_profiles).
+      // Only the very first paint is capped; a refill needs everyone this call found.
+      filteredProfiles = isRefill ? filteredProfiles : filteredProfiles.slice(0, 60);
     }
 
     // If active pool existed but became empty after post-filters/suppression,
@@ -2180,17 +2146,14 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       // ⭐ SAFETY: If saved order doesn't actually include all selected countries, rebuild.
       // This fixes cases where a stale/buggy saved order locks Premium into 1-2 countries.
       if (!validateRotationCoverage(shuffled)) {
-        shuffled = premiumForFeed
-          ? uniqueProfiles
-          : getStratifiedBatches(uniqueProfiles, 15, 4, shuffleSeed);
+        shuffled = uniqueProfiles;
         savedOrderValid = false;
       }
 
     } else {
       // Premium activated or countries changed → force rebuild
-      shuffled = premiumForFeed
-        ? uniqueProfiles
-        : getStratifiedBatches(uniqueProfiles, 15, 4, shuffleSeed);
+      // Server order (see get_random_discover_profiles) - no client re-shuffle.
+      shuffled = uniqueProfiles;
 
     }
 
@@ -2344,16 +2307,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       // The centralized preloader + loadAllImagesForProfile will keep loading the rest as user swipes.
     }
 
-    const asyncActivityDeck = asyncActivityWeighted
-      ? asyncActivityWeighted
-          .slice(0, shuffled.length)
-          .map((profile) =>
-            toPotentialMatch(profile, {
-              images: [],
-              distance: distanceMap[profile.id],
-            })
-          )
-      : null;
+    // The deck keeps the server's order; there is no later re-sorted copy to swap in any more.
+    const asyncActivityDeck = null;
 
     return {
       matches: shuffled,
@@ -5217,15 +5172,16 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       return;
     }
 
-    // ⭐ NEW: Show notification if this user already liked you (but still allow the pass)
-    if (usersWhoLikedMeIds.includes(currentMatch.id)) {
+    // Passed on someone who already likes you: a gentle heads-up - Premium only. Free users don't get to see who
+    // liked them (that's what the Liked page keeps blurred), so naming them here would give it away.
+    if (isPremium === true && usersWhoLikedMeIds.includes(currentMatch.id)) {
       toast({
         title: (
           <span className="inline-flex items-center gap-1.5">
-            <Heart className="w-4 h-4 text-pink-500" /> {currentMatch.first_name} already likes you
+            <Heart className="w-4 h-4 text-pink-500" /> {currentMatch.first_name} likes you
           </span>
         ),
-        description: 'Want to give them a chance?',
+        description: 'Changed your mind? Tap undo.',
         duration: 3000,
       });
     }
@@ -5285,7 +5241,9 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
           const refund = await (supabase as unknown as {
             rpc: (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
           }).rpc('update_user_usage', { user_id_param: currentUser.id, usage_type: 'swipe', increment_by: -1 });
-          if (!refund.error) bumpLocalSwipeCount(-1);
+          // The server can refuse a refund (success:false) - only count it back when it really happened.
+          const refundOk = !refund.error && (refund.data as { success?: boolean } | null)?.success !== false;
+          if (refundOk) bumpLocalSwipeCount(-1);
         }
       }
       // Find the passed user data and bring them back to the front

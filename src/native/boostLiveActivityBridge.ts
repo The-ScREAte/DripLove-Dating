@@ -24,7 +24,7 @@ export interface BoostLiveActivityBridgeDeps {
   plugin: Pick<BoostLiveActivityPlugin, 'start' | 'end' | 'addListener'>;
   onBoostStarted: (cb: (b: BoostStartedInfo) => void) => () => void;
   onBoostEnded: (cb: () => void) => () => void;
-  t: (key: string, fallback: string) => string;
+  t: (key: string, fallback: string, vars?: Record<string, unknown>) => string;
   openBoost: () => void;
   now: () => number;
 }
@@ -34,9 +34,9 @@ const defaultDeps = (): BoostLiveActivityBridgeDeps => ({
   plugin: BoostLiveActivity,
   onBoostStarted,
   onBoostEnded: (cb) => onBoostEnded(() => cb()),
-  t: (key, fallback) => {
+  t: (key, fallback, vars) => {
     try {
-      const v = i18n.t(key, { defaultValue: fallback });
+      const v = i18n.t(key, { defaultValue: fallback, ...(vars ?? {}) });
       return typeof v === 'string' && v ? v : fallback;
     } catch {
       return fallback;
@@ -68,10 +68,12 @@ export function initBoostLiveActivityBridge(overrides: Partial<BoostLiveActivity
   }
 
   let running: string | null = null;
+  let runningEndsAt = 0;
 
   const start = (b: BoostStartedInfo) => {
     if (!b.endsAt || b.endsAt <= d.now()) return;
     running = b.boostId;
+    runningEndsAt = b.endsAt;
     const minutes = b.kind === 'premium' ? PREMIUM_BOOST_MINUTES : FREE_BOOST_MINUTES;
     const startedAt = Math.min(d.now(), b.endsAt - minutes * 60_000);
     quiet(
@@ -81,12 +83,19 @@ export function initBoostLiveActivityBridge(overrides: Partial<BoostLiveActivity
         startedAt,
         title: d.t('boost.button.active', 'Boost is on'),
         subtitle: d.t('boost.sheet.activeTitle', "You're boosted"),
+        endedTitle: d.t('boost.live.endedTitle', 'Boost ended'),
+        endedSubtitle: d.t('boost.live.endedSubtitle', 'You were seen first for {{count}} min', { count: minutes }),
       }),
     );
   };
   const end = () => {
+    // Ran its full time (not stopped by signing out etc.): show "Boost ended" for a few minutes.
+    // Only right at the end: hours later (app reopened) it just clears instead of popping up a stale message.
+    const now = d.now();
+    const finished = !!running && runningEndsAt > 0 && now >= runningEndsAt - 5_000 && now <= runningEndsAt + 2 * 60_000;
     running = null;
-    quiet(d.plugin.end());
+    runningEndsAt = 0;
+    quiet(d.plugin.end(finished ? { finished: true } : undefined));
   };
 
   // A boost already running is reported synchronously by onBoostStarted; only clear leftovers if nothing is.

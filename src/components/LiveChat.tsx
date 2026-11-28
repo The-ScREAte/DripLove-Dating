@@ -90,7 +90,7 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
 
     // Premium features / what premium includes
     if (msg.includes('premium') || msg.includes('upgrade') || msg.includes('subscription') || msg.includes('what does premium') || msg.includes('membership')) {
-      return "💎 DRIPLOVE PREMIUM\n\n✨ WHAT YOU GET:\n• ♾️ Unlimited daily swipes\n• ❤️ See everyone who liked you\n• ↩️ Unlimited reverse (undo passes)\n• 🌍 Up to 4 extra countries to match in\n• 🔕 Fewer ads\n• 🎧 Priority support\n\n🎁 New here? If you're eligible, the Premium page will show a free trial before you're charged.\n\n👉 Upgrade: Profile → Upgrade to Premium";
+      return "💎 DRIPLOVE PREMIUM\n\n✨ WHAT YOU GET:\n• ♾️ Unlimited daily swipes\n• ❤️ See everyone who liked you\n• ↩️ Unlimited reverse (undo passes)\n• 🌍 Up to 3 extra countries to match in\n• 🔕 Fewer ads\n• 🎧 Priority support\n\n🎁 New here? If you're eligible, the Premium page will show a free trial before you're charged.\n\n👉 Upgrade: Profile → Upgrade to Premium";
     }
 
     // Cancel subscription
@@ -100,7 +100,7 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
 
     // Explore more countries
     if (msg.includes('more countries') || msg.includes('other countries') || msg.includes('explore countries') || msg.includes('change country') || msg.includes('location') || msg.includes('international')) {
-      return "🌍 EXPLORE OTHER COUNTRIES\n\n🆓 FREE: matching is limited to your own registered country.\n\n💎 PREMIUM: unlock up to 4 extra countries to match in.\n\n📱 TO SET THEM:\nProfile → Edit → Preferences → Countries\n\n👉 Upgrade: Profile → Upgrade to Premium";
+      return "🌍 EXPLORE OTHER COUNTRIES\n\n🆓 FREE: matching is limited to your own registered country.\n\n💎 PREMIUM: unlock up to 3 extra countries to match in.\n\n📱 TO SET THEM:\nProfile → Edit → Preferences → Countries\n\n👉 Upgrade: Profile → Upgrade to Premium";
     }
 
     // See who liked me
@@ -140,7 +140,7 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
 
     // Features
     if (msg.includes('feature') || msg.includes('can i') || msg.includes('what can') || msg.includes('how does') || msg.includes('app work')) {
-      return "📱 DRIPLOVE FEATURES\n\n🆓 FREE:\n• Build your profile\n• ~15-20 swipes/day\n• Match, chat, video/voice calls\n• Face verification\n\n💎 PREMIUM adds:\n• Unlimited swipes\n• See everyone who liked you\n• Reverse passes (undo)\n• Up to 4 extra countries\n• Fewer ads, priority support\n\n👉 Upgrade: Profile → Upgrade to Premium";
+      return "📱 DRIPLOVE FEATURES\n\n🆓 FREE:\n• Build your profile\n• ~15-20 swipes/day\n• Match, chat, video/voice calls\n• Face verification\n\n💎 PREMIUM adds:\n• Unlimited swipes\n• See everyone who liked you\n• Reverse passes (undo)\n• Up to 3 extra countries\n• Fewer ads, priority support\n\n👉 Upgrade: Profile → Upgrade to Premium";
     }
 
     // Match/Dating help

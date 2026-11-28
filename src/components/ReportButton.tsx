@@ -53,7 +53,7 @@ const ReportButton: React.FC<ReportButtonProps> = ({
     if (contentType === 'message') {
       if (!reporterId) {
         setLoading(false);
-        toast({ title: 'Error', description: 'Reporter id missing. Please sign in.', variant: 'destructive' });
+        toast({ title: "Couldn't send report", description: 'Please sign in and try again.', variant: 'destructive' });
         return;
       }
       const res = await supabase.from('reported_chats').insert({
@@ -86,9 +86,9 @@ const ReportButton: React.FC<ReportButtonProps> = ({
     setReason('');
     setDescription('');
     if (error) {
-      toast({ title: 'Error', description: 'Failed to submit report', variant: 'destructive' });
+      toast({ title: "Couldn't send report", description: 'Check your connection and try again.', variant: 'destructive' });
     } else {
-      toast({ title: 'Report submitted', description: 'Thank you for helping keep the community safe.' });
+      toast({ title: 'Report sent', description: 'Thanks for helping keep DripLove safe. Our team will take a look.' });
     }
   };
 
@@ -107,7 +107,7 @@ const ReportButton: React.FC<ReportButtonProps> = ({
               value={reason}
               onChange={e => setReason(e.target.value)}
             >
-              <option value="">Select reason</option>
+              <option value="">Choose a reason</option>
               {REASONS.map(r => (
                 <option key={r} value={r}>{r}</option>
               ))}
@@ -118,12 +118,12 @@ const ReportButton: React.FC<ReportButtonProps> = ({
               rows={2}
               value={description}
               onChange={e => setDescription(e.target.value)}
-              placeholder="Add more info (optional)"
+              placeholder="Tell us what happened"
             />
             <div className="flex gap-2 justify-end">
               <Button variant="quiet" size="sm" onClick={() => setOpen(false)} disabled={loading}>Cancel</Button>
               <Button variant="primary" size="sm" onClick={handleSubmit} disabled={!reason || loading}>
-                {loading ? 'Reporting...' : 'Submit'}
+                {loading ? 'Sending...' : 'Send report'}
               </Button>
             </div>
           </div>

@@ -123,8 +123,8 @@ const ProfileCompletionPage = ({ onComplete }: ProfileCompletionPageProps = {}) 
   const handleCancel = useCallback(async () => {
     await supabase.auth.signOut();
     toast({
-      title: 'Profile completion cancelled',
-      description: 'You have been signed out.',
+      title: 'Signed out',
+      description: 'Come back any time to finish your profile.',
     });
     navigate('/');
   }, [toast, navigate]);

@@ -569,7 +569,7 @@ const CircleUpMatching = () => {
 
         {phase === 'deciding' && candidate && (
           <div className="w-full flex flex-col items-center gap-4">
-            <h2 className="text-white font-bold text-lg">New Match</h2>
+            <h2 className="text-white font-bold text-lg">New match</h2>
             <p className="text-white/40 text-sm -mt-3">Do you want to connect?</p>
             <MatchPreviewCard
               profile={candidate}

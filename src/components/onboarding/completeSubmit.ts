@@ -266,9 +266,9 @@ export async function submitCompletion(ctx: CompleteSubmitContext): Promise<bool
         } else if (index === 0 && modDecision.hasFace === false && !showedFaceTip) {
           showedFaceTip = true;
           toast({
-            title: 'Tip',
+            title: 'Quick tip',
             description:
-              'Photos with your face tend to get more matches - consider making your first photo a clear face photo.',
+              'Lead with a clear photo of your face. It helps people feel they already know you.',
             variant: 'default',
           });
         }
@@ -280,13 +280,13 @@ export async function submitCompletion(ctx: CompleteSubmitContext): Promise<bool
     }
 
     if (successfulUploads < 2) {
-      throw new Error('Image upload failed: less than 2 images were saved successfully.');
+      throw new Error("We couldn't save at least 2 of your photos. Check your connection and try again.");
     }
 
     if (uploadFailures.length > 0) {
       toast({
-        title: 'Image upload warning',
-        description: 'Some images failed, but required photos were saved. You can re-upload any missing ones later.',
+        title: 'Some photos didn\'t upload',
+        description: 'Your profile is saved. You can add the missing photos later from your profile.',
         variant: 'default',
       });
     }
@@ -294,15 +294,15 @@ export async function submitCompletion(ctx: CompleteSubmitContext): Promise<bool
     if (removedCount > 0) {
       toast({
         title: 'Photos removed',
-        description: `${removedCount} of your photos ${removedCount === 1 ? 'was' : 'were'} removed for violating our content guidelines.`,
+        description: `We removed ${removedCount} ${removedCount === 1 ? 'photo' : 'photos'} that broke our photo rules.`,
         variant: 'destructive',
       });
     }
 
     if (pendingCount > 0) {
       toast({
-        title: 'Photo(s) queued for review',
-        description: `${pendingCount} of your photos ${pendingCount === 1 ? 'is' : 'are'} still being reviewed and will go live automatically within a few minutes.`,
+        title: 'Photos in review',
+        description: `${pendingCount} ${pendingCount === 1 ? 'photo is' : 'photos are'} still being checked and will show up in a few minutes.`,
         variant: 'default',
       });
     }
@@ -311,8 +311,8 @@ export async function submitCompletion(ctx: CompleteSubmitContext): Promise<bool
   } catch (error: unknown) {
     console.error('Profile completion error:', error);
     toast({
-      title: 'Error',
-      description: getErrorMessage(error) || undefined,
+      title: "Couldn't finish your profile",
+      description: getErrorMessage(error) || 'Check your connection and try again.',
       variant: 'destructive',
     });
     return false;

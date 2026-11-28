@@ -42,6 +42,7 @@ import { submitCompletion } from './completeSubmit';
 import { submitRegistration } from './registerSubmit';
 import { useOnboardingFace } from './useOnboardingFace';
 import { useOnboardingPhotos } from './useOnboardingPhotos';
+import { useEmailPhotoSuggestion } from './useEmailPhotoSuggestion';
 import type { OnboardingFormData, OnboardingMode, StepErrors, StepId } from './types';
 import './onboarding.css';
 
@@ -171,6 +172,18 @@ const OnboardingWizard = ({
   }, [skipDone, prefilled, face.faceChecked, face.faceVerified, photoCount, mode]);
 
   const ctx: StepContext = { mode, formData, faceVerified: face.faceVerified, photoCount, t };
+
+  // ---- the email's own profile picture, offered as the first photo ----
+  // Looked up quietly in the background once the email is settled (signed-in
+  // account, or sign-up after the email screen), then put into slot 1 on the
+  // photo step - only if that slot is still empty and untouched. The person
+  // keeps it, changes it or removes it; it's moderated like any other photo.
+  const suggestionEmail = mode === 'complete' ? user?.email || '' : activeStep !== 'account' ? formData.email : '';
+  const emailPhoto = useEmailPhotoSuggestion(suggestionEmail, mode === 'complete' ? user : null);
+  const { applySuggestion } = photos;
+  useEffect(() => {
+    if (activeStep === 'photos' && emailPhoto) void applySuggestion(emailPhoto);
+  }, [activeStep, emailPhoto, applySuggestion]);
 
   const go = useCallback((next: StepId, direction: Dir) => {
     setDir(direction);
@@ -372,7 +385,7 @@ const OnboardingWizard = ({
       if (bad.step === 'account' && !formData.password) {
         toast({
           title: 'Re-enter your password',
-          description: "For your security we don't save passwords. Add it again, then tap Continue - the rest is saved.",
+          description: "To keep you safe, we never store passwords. Type it again and tap Continue. Everything else is saved.",
         });
       }
       return;
@@ -381,13 +394,13 @@ const OnboardingWizard = ({
     if (images.some((img) => img.status === 'moderating')) {
       toast({
         title: 'Still checking your photos',
-        description: 'Give it just a moment - photos are quick to check.',
+        description: 'Just a moment. This only takes a few seconds.',
         variant: 'default',
       });
       return;
     }
     if (images.some((img) => img.status === 'rejected')) {
-      setErrors({ images: 'Please remove rejected images before continuing' });
+      setErrors({ images: "Remove the photos we couldn't accept to continue." });
       go('photos', 'back');
       return;
     }
@@ -606,8 +619,8 @@ const OnboardingWizard = ({
         ? { title: t('onboarding.wait.creating', 'Getting everything ready'), subtitle: t('onboarding.wait.creatingSub', 'A warm welcome is on its way.') }
         : isSubmitting
           ? { title: t('onboarding.wait.photos', 'Adding your photos'), subtitle: t('onboarding.wait.photosSub', 'Every great story starts with a first look.') }
-          : { title: t('onboarding.wait.done', 'Welcome to DripLove'), subtitle: t('onboarding.wait.doneSub', 'Your people are waiting.') }
-      : { title: t('onboarding.wait.saving', 'Making your profile shine'), subtitle: t('onboarding.wait.savingSub', "Love is closer than you think.") }
+          : { title: t('onboarding.wait.done', 'Welcome to DripLove'), subtitle: t('onboarding.wait.doneSub', "Let's see who's out there.") }
+      : { title: t('onboarding.wait.saving', 'Making your profile shine'), subtitle: t('onboarding.wait.savingSub', "Good things take a moment.") }
     : null;
 
   // ---- copy for this step: one short title + at most one helper line ----

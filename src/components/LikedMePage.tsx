@@ -577,8 +577,8 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
       console.error('Error fetching likers:', error);
       if (showLoading && !navigator.onLine) {
         toast({
-          title: t('matches.error'),
-          description: "You appear to be offline. Please check your connection.",
+          title: "You're offline",
+          description: "Check your connection and try again.",
           variant: "destructive",
         });
       }
@@ -1061,8 +1061,8 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
       }
       
       toast({
-        title: "Error",
-        description: "Failed to like back. Profile has been restored.",
+        title: "Couldn't like back",
+        description: "They're back in your list. Please try again.",
         variant: "destructive",
       });
     }
@@ -1096,7 +1096,7 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
     // Show success message immediately
     toast({
       title: "Passed",
-      description: "Profile removed from your likes",
+      description: "Removed from Liked Me.",
     });
 
     try {
@@ -1163,8 +1163,8 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
       }
 
       toast({
-        title: "Error",
-        description: "Failed to pass. Profile has been restored.",
+        title: "Couldn't pass",
+        description: "They're back in your list. Please try again.",
         variant: "destructive",
       });
     }
@@ -1594,7 +1594,7 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
           {!isPremium && (
             <Button variant="premium" size="sm" className="shrink-0"
               onClick={() => openPremiumUpgrade()}
-              aria-label={likedMeTrialEligible ? 'Try Premium now for free to see who liked you and interact with them' : t('matches.upgradeToPremium')}
+              aria-label={likedMeTrialEligible ? 'Start a free Premium trial to see who liked you' : t('matches.upgradeToPremium')}
             >
               <Crown className="w-3.5 h-3.5 mr-1" />
               {likedMeTrialEligible ? t('circle.unlockCtaTrial', 'Start free trial') : t('matches.upgrade')}
@@ -1689,7 +1689,7 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
               onClick={loadMoreLikers}
               disabled={loadingMoreLikers}
             >
-              {loadingMoreLikers ? 'Loading...' : 'Load More'}
+              {loadingMoreLikers ? 'Loading...' : 'Show more'}
             </Button>
           </div>
         )}

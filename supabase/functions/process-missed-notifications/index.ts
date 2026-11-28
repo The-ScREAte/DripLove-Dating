@@ -109,7 +109,7 @@ async function sendPush(supabase: SupabaseClient, due: Due, sum: Summary, names:
     const name = sum.matches === 1 ? names.get(sum.matchSenders[0] ?? '') : undefined;
     pushes.push({
       title: "It's a match!",
-      body: name ? `You and ${name} liked each other. Say hello!` : `You have ${sum.matches} new matches. Say hello!`,
+      body: name ? `You and ${name} like each other. Say hello.` : `You have ${sum.matches} new matches. Say hello.`,
       type: 'match', kind: 'match', category: 'event',
       data: {
         catchup: 'true',
@@ -132,8 +132,8 @@ async function sendPush(supabase: SupabaseClient, due: Due, sum: Summary, names:
   }
   if (sum.likes > 0) {
     pushes.push({
-      title: sum.likes > 1 ? `${sum.likes} people liked you` : 'Someone liked you',
-      body: "See who's interested in you",
+      title: sum.likes > 1 ? `${sum.likes} people liked you` : 'Someone new likes you',
+      body: 'Open Liked Me to take a look',
       type: 'like', kind: 'like', category: 'event',
       data: { catchup: 'true' },
     });

@@ -95,10 +95,10 @@ export const AppUpdateDialog = ({ config, appVersion, platform, onClose }: AppUp
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl">
             <Download className="w-6 h-6 text-primary" />
-            Update Available
+            New update ready
           </DialogTitle>
           <DialogDescription className="text-base pt-2">
-            {config.update_message || 'A new version is available! Update now for the best experience.'}
+            {config.update_message || 'A fresh version of DripLove is ready. Update to get the latest fixes and features.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -121,11 +121,11 @@ export const AppUpdateDialog = ({ config, appVersion, platform, onClose }: AppUp
           <div className="flex flex-col gap-2">
             <Button variant="primary" size="md" className="w-full" onClick={handleUpdate}>
               <Download className="w-4 h-4 mr-2" />
-              Update Now
+              Update now
             </Button>
             <Button variant="quiet" size="md" className="w-full" onClick={() => onClose(false)}>
               <X className="w-4 h-4 mr-2" />
-              Maybe Later
+              Maybe later
             </Button>
           </div>
         </div>

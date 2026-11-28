@@ -36,7 +36,7 @@ const BlockDialog = ({ isOpen, onClose, userToBlock, currentUserId, onBlockSucce
     if (currentUserId === userToBlock.id) {
       toast({
         title: t('chat.error'),
-        description: 'Cannot block yourself',
+        description: "You can't block yourself.",
         variant: "destructive",
       });
       return;

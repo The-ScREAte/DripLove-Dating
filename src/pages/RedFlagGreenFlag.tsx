@@ -824,7 +824,7 @@ const RedFlagGreenFlag = () => {
         void saveFinalGameResultToDb({ gameType: GAME_TYPE, level: selectedLevel, percentage, playedAt });
 
         toast({
-          title: 'Saved locally',
+          title: 'Score saved',
           description: `Level ${selectedLevel} • ${percentage.toFixed(0)}%`,
           duration: 2500,
         });
@@ -845,16 +845,16 @@ const RedFlagGreenFlag = () => {
   const getScoreRating = () => {
     const total = levelScenarios.length || 1;
     const percentage = (score.correct / total) * 100;
-    if (percentage >= 90) return { title: "🏆 Dating Guru!", message: "You've got excellent judgment! Your red flag radar is on point!" };
-    if (percentage >= 75) return { title: "👀 Sharp Observer", message: "Great instincts! You know what to look for in dating!" };
-    if (percentage >= 60) return { title: "📚 Learning Fast", message: "Not bad! Keep practicing and you'll master the dating game!" };
-    return { title: "🎓 Student Mode", message: "Everyone learns! Play again to sharpen your dating instincts!" };
+    if (percentage >= 90) return { title: "Dating guru", message: "Excellent judgment. Your red flag radar is on point." };
+    if (percentage >= 75) return { title: "Sharp observer", message: "Great instincts. You know what to look for." };
+    if (percentage >= 60) return { title: "Learning fast", message: "Not bad. A few more rounds and you'll be a pro." };
+    return { title: "Student mode", message: "Everyone starts somewhere. Play again to sharpen your instincts." };
   };
 
   const handleClearResults = async () => {
     clearResults(GAME_TYPE);
     await clearGameResultsFromDb(GAME_TYPE);
-    toast({ title: 'Cleared', description: 'Your game results were cleared on this device.', duration: 2000 });
+    toast({ title: 'Scores cleared', description: 'You can start fresh.', duration: 2000 });
   };
 
   if (!selectedLevel) {
@@ -867,7 +867,7 @@ const RedFlagGreenFlag = () => {
                 <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate(-1)} title="Home">
                   <Home className="w-5 h-5" />
                 </Button>
-                <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to Games">
+                <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to games">
                   <ArrowLeft className="w-5 h-5" />
                 </Button>
                 <div>
@@ -916,7 +916,7 @@ const RedFlagGreenFlag = () => {
           {best3.length > 0 && (
             <Card variant="surface">
               <CardContent className="pt-6 space-y-2">
-                <div className="font-semibold text-white">Your best 3 (this device)</div>
+                <div className="font-semibold text-white">Your top 3 on this device</div>
                 {best3.map((r, idx) => (
                   <div key={`${r.playedAt}-${idx}`} className="flex items-center justify-between text-sm">
                     <div className="text-gray-200">Level {r.level} • {r.percentage.toFixed(0)}%</div>
@@ -942,7 +942,7 @@ const RedFlagGreenFlag = () => {
             <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/')} title="Home">
                 <Home className="w-5 h-5" />
               </Button>
-              <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to Games">
+              <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to games">
                 <ArrowLeft className="w-5 h-5" />
               </Button>
               <div>
@@ -1004,7 +1004,7 @@ const RedFlagGreenFlag = () => {
               <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/')} title="Home">
                 <Home className="w-5 h-5" />
               </Button>
-              <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to Games">
+              <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to games">
                 <ArrowLeft className="w-5 h-5" />
               </Button>
               <div>
@@ -1053,7 +1053,7 @@ const RedFlagGreenFlag = () => {
 
               {/* Question */}
               <h2 className="text-2xl font-bold text-center mb-8 text-white">
-                Would you date this? 🤔
+                Would you date this?
               </h2>
 
               {/* Answer Buttons */}
@@ -1081,7 +1081,7 @@ const RedFlagGreenFlag = () => {
                   {isCorrect ? '✅' : '❌'}
                 </div>
                 <h2 className="text-3xl font-bold mb-4 text-white">
-                  {isCorrect ? 'Correct!' : 'Not quite!'}
+                  {isCorrect ? 'Correct!' : 'Not quite'}
                 </h2>
                 <div className={`inline-block px-4 py-2 rounded-full font-bold text-lg mb-4 ${
                   currentScenario.isRedFlag
@@ -1110,7 +1110,7 @@ const RedFlagGreenFlag = () => {
                 onClick={handleNext}
                
               >
-                {currentIndex < levelScenarios.length - 1 ? 'Next Scenario' : 'See Results'}
+                {currentIndex < levelScenarios.length - 1 ? 'Next one' : 'See results'}
               </Button>
             </CardContent>
           </Card>

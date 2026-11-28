@@ -225,7 +225,7 @@ async function handleApprovedTransaction(t: any) {
 
     if (!userId) {
       console.error('[IAP] No user identification available');
-      toast({ title: 'Please log in to complete your purchase.' });
+      toast({ title: 'Please sign in to finish your purchase.' });
       return;
     }
 
@@ -243,8 +243,8 @@ async function handleApprovedTransaction(t: any) {
       // untrusted and must not be able to write its own entitlement.
       console.warn('[IAP] No receipt data available; cannot verify purchase');
       toast({
-        title: 'Could not verify your purchase.',
-        description: 'Please use "Restore Purchases" or contact support.',
+        title: "Couldn't confirm your purchase",
+        description: 'Tap "Restore" on the Premium screen, or contact support.',
       });
       return;
     }
@@ -271,7 +271,7 @@ async function handleApprovedTransaction(t: any) {
         // the free plan until they found "Restore Purchases".)
         toast({
           title: 'Your purchase is safe',
-          description: "We couldn't reach our server just now. Premium will activate automatically as soon as you're back online - or tap \"Restore Purchases\".",
+          description: "We couldn't reach our server. Premium will switch on by itself once you're back online, or tap \"Restore\" on the Premium screen.",
         });
         return;
       }
@@ -283,8 +283,8 @@ async function handleApprovedTransaction(t: any) {
         // ID already subscribes another DripLove account - each account
         // needs its own separate purchase.
         toast({
-          title: 'This subscription belongs to another account',
-          description: 'The Apple/Google account on this device already has an active DripLove subscription linked to a different account. To subscribe here, use a different Apple/Google ID for this purchase, or contact support.',
+          title: 'Linked to another account',
+          description: 'The Apple or Google account on this phone already pays for a different DripLove account. To subscribe here, use another Apple or Google ID, or contact support.',
         });
         // This transaction can never become valid no matter how many times
         // it's retried - finish it so Apple's queue stops automatically
@@ -293,8 +293,8 @@ async function handleApprovedTransaction(t: any) {
         if (t.finish && typeof t.finish === 'function') t.finish();
       } else {
         toast({
-          title: 'We could not verify your purchase yet.',
-          description: 'If you were charged, please try "Restore Purchases" in a moment, or contact support.',
+          title: "Couldn't confirm your purchase yet",
+          description: 'If you were charged, tap "Restore" on the Premium screen in a moment, or contact support.',
         });
         // Ambiguous/possibly-transient failure - still finish it rather than
         // leave it silently redelivering forever; a genuinely-charged user
@@ -328,8 +328,8 @@ async function handleApprovedTransaction(t: any) {
       if (!isPremiumNow) {
         console.warn('[IAP] Validation ok but subscription not yet applied; skipping redirect');
         toast({
-          title: 'Your purchase was verified.',
-          description: 'It may take a moment to appear - please reopen the app shortly.',
+          title: 'Purchase confirmed',
+          description: 'Premium may take a moment to show. Reopen the app shortly.',
         });
         return;
       }
@@ -349,7 +349,7 @@ async function handleApprovedTransaction(t: any) {
     // only ever be called server-side). Premium is granted/revoked by the
     // validators and store webhooks only.
     recordRatingNegative('payment_failed'); // never ask for a review right after a payment problem
-    toast({ title: 'Payment processing failed.', description: 'Please try again or contact support.' });
+    toast({ title: "Couldn't finish your payment", description: 'Please try again, or contact support.' });
     if (t.finish && typeof t.finish === 'function') {
       t.finish();
     }
@@ -697,7 +697,7 @@ export function restorePurchases(): Promise<{ restored: boolean; message: string
 
     if (!store) {
       console.error('[IAP] Cannot restore purchases - store not available');
-      resolve({ restored: false, message: 'Store not available. Please ensure you are using the app on iOS.' });
+      resolve({ restored: false, message: 'The App Store isn\'t available. Restore works in the iPhone app.' });
       return;
     }
 
@@ -712,7 +712,7 @@ export function restorePurchases(): Promise<{ restored: boolean; message: string
     // real result; this just prevents the UI from hanging forever if the
     // native side never calls back at all.
     const safetyTimeout = new Promise<{ restored: boolean; message: string }>((res) => {
-      setTimeout(() => res({ restored: false, message: 'Restore is taking longer than expected. Please check your connection and try again.' }), 30000);
+      setTimeout(() => res({ restored: false, message: 'This is taking longer than usual. Check your connection and try again.' }), 30000);
     });
 
     const doRestore = async (): Promise<{ restored: boolean; message: string }> => {
@@ -724,16 +724,16 @@ export function restorePurchases(): Promise<{ restored: boolean; message: string
           noopLog('[IAP] restorePurchases() unavailable, falling back to store.refresh()...');
           await store.refresh();
         } else {
-          return { restored: false, message: 'Restore not available on this device' };
+          return { restored: false, message: "Restore isn't available on this device." };
         }
 
         const { supabase } = await import('@/integrations/supabase/client');
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) {
-          return { restored: false, message: 'Please log in and try again.' };
+          return { restored: false, message: 'Please sign in and try again.' };
         }
 
-        const NOT_FOUND_MESSAGE = 'No active subscription found. If you previously purchased, it may have expired.';
+        const NOT_FOUND_MESSAGE = "We couldn't find an active subscription. If you bought one before, it may have ended.";
 
         if (isAndroid()) {
           let alreadyLinkedMessage: string | null = null;
@@ -748,7 +748,7 @@ export function restorePurchases(): Promise<{ restored: boolean; message: string
             );
             if (valid && active) {
               try { localStorage.removeItem('driplove_iap_user_id'); } catch (e) {}
-              return { restored: true, message: 'Subscription restored successfully' };
+              return { restored: true, message: 'Your Premium is back.' };
             }
             // GAP FIX: surface the real reason ("this subscription is tied to
             // a different account") instead of collapsing it into the same
@@ -778,7 +778,7 @@ export function restorePurchases(): Promise<{ restored: boolean; message: string
         const { valid, active, error } = await validateReceiptWithServer(user.id, '', undefined, receiptData);
         if (valid && active) {
           try { localStorage.removeItem('driplove_iap_user_id'); } catch (e) {}
-          return { restored: true, message: 'Subscription restored successfully' };
+          return { restored: true, message: 'Your Premium is back.' };
         }
         const message = extractValidationErrorMessage(error);
         if (message && message.toLowerCase().includes('already linked')) {
@@ -787,7 +787,7 @@ export function restorePurchases(): Promise<{ restored: boolean; message: string
         return { restored: false, message: NOT_FOUND_MESSAGE };
       } catch (error) {
         console.error('[IAP] Error during restore:', error);
-        return { restored: false, message: 'Restore failed. Please try again.' };
+        return { restored: false, message: "Couldn't restore. Please try again." };
       }
     };
 

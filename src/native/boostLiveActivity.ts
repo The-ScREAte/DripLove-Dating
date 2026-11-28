@@ -19,11 +19,17 @@ export interface BoostLiveActivityStartOptions {
   startedAt?: number;
   title: string;
   subtitle: string;
+  /** Shown once the time is up ("Boost ended"). */
+  endedTitle?: string;
+  /** e.g. "You were seen first for 15 min". */
+  endedSubtitle?: string;
 }
 
 export interface BoostLiveActivityEndOptions {
   /** Only remove a leftover whose end time has already passed (used at app start). */
   onlyExpired?: boolean;
+  /** The boost ran its full time: show "Boost ended" briefly instead of removing it at once. */
+  finished?: boolean;
 }
 
 export interface BoostLiveActivityPlugin {

@@ -142,8 +142,8 @@ const Index = ({
       if (profile.account_status === 'blocked') {
         await supabase.auth.signOut();
         toast({
-          title: "Account Blocked",
-          description: "Your account has been blocked. Please contact support.",
+          title: "Account suspended",
+          description: "Your account has been suspended. If you think this is a mistake, contact support.",
           variant: "destructive",
         });
         setViewIfChanged('welcome');
@@ -154,8 +154,8 @@ const Index = ({
       if (profile.account_status === 'on_hold') {
         await supabase.auth.signOut();
         toast({
-          title: "Account On Hold",
-          description: "Your account is currently on hold. Please contact support.",
+          title: "Account on hold",
+          description: "Your account is on hold for now. Please contact support.",
           variant: "destructive",
         });
         setViewIfChanged('welcome');

@@ -102,7 +102,7 @@ export const AccountView = ({ formData, errors, onInput, emailTaken, resetState,
         spellCheck={false}
         label={t('auth.email')}
         icon={<Mail />}
-        placeholder="name@domain.com"
+        placeholder="name@example.com"
         value={formData.email}
         onChange={onInput}
         error={emailTaken ? ' ' : errors.email}
@@ -118,7 +118,7 @@ export const AccountView = ({ formData, errors, onInput, emailTaken, resetState,
                 : t('onboarding.account.exists', 'This email already has an account.')}
           </p>
           {resetState === 'sent' ? (
-            <p className="mt-2 text-[13px] text-green-300">{t('onboarding.account.resetSent', 'Reset link sent - check your email.')}</p>
+            <p className="mt-2 text-[13px] text-green-300">{t('onboarding.account.resetSent', 'Reset link sent. Check your email.')}</p>
           ) : (
             <>
               <div className="mt-3 flex gap-2">
@@ -132,7 +132,7 @@ export const AccountView = ({ formData, errors, onInput, emailTaken, resetState,
                 )}
               </div>
               {resetState === 'error' && (
-                <p className="mt-2 text-[13px] text-red-300">{t('onboarding.account.resetError', "Couldn't send the link - try again in a minute.")}</p>
+                <p className="mt-2 text-[13px] text-red-300">{t('onboarding.account.resetError', "Couldn't send the link. Try again in a minute.")}</p>
               )}
             </>
           )}
@@ -483,6 +483,15 @@ export const PhotosView = ({ formData, errors, setFormData, photos, maxPhotos, p
   };
 
   const atMax = images.length >= maxPhotos;
+  // Slot 1 pre-filled from the email's profile picture (Google / Gravatar):
+  // one quiet note with Change / Remove, gone once they've decided.
+  const suggested = images[0]?.suggestedFrom && images[0].status !== 'rejected' ? images[0] : null;
+  const replaceRef = useRef<HTMLInputElement>(null);
+  const onReplacePicked = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (suggested && file) void photos.replaceImage(suggested.preview, file);
+  };
 
   return (
     <div className="space-y-3">
@@ -493,6 +502,15 @@ export const PhotosView = ({ formData, errors, setFormData, photos, maxPhotos, p
         accept={getPhotoAcceptAttribute(Capacitor.isNativePlatform())}
         multiple
         onChange={photos.handleImageUpload}
+        className="hidden"
+        tabIndex={-1}
+        aria-hidden="true"
+      />
+      <input
+        ref={replaceRef}
+        type="file"
+        accept={getPhotoAcceptAttribute(Capacitor.isNativePlatform())}
+        onChange={onReplacePicked}
         className="hidden"
         tabIndex={-1}
         aria-hidden="true"
@@ -544,6 +562,34 @@ export const PhotosView = ({ formData, errors, setFormData, photos, maxPhotos, p
               )}
             </div>
           ))}
+        </div>
+      )}
+      {suggested && (
+        <div className="ob-suggest" role="note">
+          <span className="ob-suggest-icon" aria-hidden="true">
+            <Mail className="h-4 w-4" />
+          </span>
+          <div className="ob-suggest-text">
+            <p className="ob-suggest-title">{t(`onboarding.photos.suggested.${suggested.suggestedFrom}`)}</p>
+            <p className="ob-suggest-sub">{t('onboarding.photos.suggested.sub')}</p>
+          </div>
+          <div className="ob-suggest-actions">
+            <Button
+              variant="link"
+              onClick={() => replaceRef.current?.click()}
+              disabled={suggested.status === 'moderating'}
+              className="text-[13.5px] font-semibold"
+            >
+              {t('onboarding.photos.suggested.change')}
+            </Button>
+            <Button
+              variant="link"
+              onClick={() => photos.removeImage(suggested.preview)}
+              className="text-[13.5px] font-medium text-white/60"
+            >
+              {t('onboarding.photos.suggested.remove')}
+            </Button>
+          </div>
         </div>
       )}
       {errors.images && <p role="alert" className="ob-error">{errors.images}</p>}

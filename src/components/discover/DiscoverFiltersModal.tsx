@@ -109,8 +109,8 @@ const DiscoverFiltersModal: React.FC<DiscoverFiltersModalProps> = ({
       onClose();
     } catch (error) {
       toast({
-        title: 'Failed to save',
-        description: 'Please try again.',
+        title: "Couldn't save",
+        description: 'Check your connection and try again.',
         variant: 'destructive',
       });
     } finally {
@@ -131,7 +131,7 @@ const DiscoverFiltersModal: React.FC<DiscoverFiltersModalProps> = ({
         style={{ maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - 150px)' }}
       >
         <SheetHeader className="text-left mb-1.5">
-          <SheetTitle className="text-white text-base">DripCheck Filters</SheetTitle>
+          <SheetTitle className="text-white text-base">DripCheck filters</SheetTitle>
         </SheetHeader>
 
         {/* Quick-glance profile summary - tapping any chip jumps straight to
@@ -166,7 +166,7 @@ const DiscoverFiltersModal: React.FC<DiscoverFiltersModalProps> = ({
           onClick={handleSave}
           disabled={isSaving}
         >
-          {isSaving ? 'Saving...' : 'Save Preferences'}
+          {isSaving ? 'Saving...' : 'Save preferences'}
         </Button>
       </SheetContent>
     </Sheet>

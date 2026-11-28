@@ -31,7 +31,8 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, horizontalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { uploadPhotoThumbnail, withThumbnailPaths, thumbnailUrlFor, isThumbnailKnownMissing, markThumbnailMissing } from '@/utils/photoThumbnails';
+import { uploadPhotoThumbnail, withThumbnailPaths } from '@/utils/photoThumbnails';
+import { readOwnPhotos, writeOwnPhotos } from '@/utils/ownPhotosCache';
 import { getFileHash } from '@/utils/fileHash';
 
 interface ImageManagementProps {
@@ -58,6 +59,9 @@ interface UserImage {
   caption?: string | null;
 }
 
+/** Most photos a profile can have (matches the complete-profile flow; no server-side cap). */
+const MAX_PROFILE_PHOTOS = 7;
+
 interface ModerationDecision {
   status: 'approved' | 'rejected' | 'pending';
   message: string;
@@ -77,10 +81,6 @@ interface SortablePhotoThumbProps {
   onSaveCrop: (url: string) => void;
 }
 
-const stripThumbSrc = (photoUrl: string): string => {
-  const thumb = thumbnailUrlFor(photoUrl);
-  return thumb && !isThumbnailKnownMissing(thumb) ? thumb : getDetailImageUrl(photoUrl);
-};
 
 const SortablePhotoThumb = ({
   userImage,
@@ -125,13 +125,14 @@ const SortablePhotoThumb = ({
         </div>
       ) : (
         <CachedImage
-          loading="lazy"
+          loading="eager"
+          fetchPriority={index < 3 ? 'high' : 'auto'}
           decoding="async"
           draggable={false}
-          // Small strip tile: the photo's thumbnail when it has one, else the full photo.
-          src={pending ? pending.previewUrl : stripThumbSrc(userImage.image_url)}
-          fallbackSrc={pending ? undefined : getDetailImageUrl(userImage.image_url)}
-          onFallback={() => markThumbnailMissing(thumbnailUrlFor(userImage.image_url))}
+          // Your own photos (at most a handful): load the photo itself straight away. Almost no older photo has a
+          // thumbnail, so trying one first cost a failed request before every tile; the full photo is also the
+          // same file the header avatar and the big preview use, so it downloads once.
+          src={pending ? pending.previewUrl : getDetailImageUrl(userImage.image_url)}
           alt={`User Image ${index + 1}`}
           className="w-full h-full object-cover rounded-xl shadow-sm pointer-events-none select-none"
           onLoadError={() => onImageError(userImage.image_url)}
@@ -183,7 +184,8 @@ const SortablePhotoThumb = ({
 
 const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = false }: ImageManagementProps) => {
   const { t } = useTranslation();
-  const [userImages, setUserImages] = useState<UserImage[]>([]);
+  // Seeded from this device's copy so the strip paints at once; fetchUserImages refreshes it.
+  const [userImages, setUserImages] = useState<UserImage[]>(() => readOwnPhotos(currentUser?.id));
   // Tracks photo URLs whose <img> failed to load, so we can swap in a clean
   // placeholder instead of leaving the browser's own broken-image glyph
   // showing (a bare triangle icon with no context).
@@ -426,14 +428,16 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
 
       if (error) throw error;
 
-      setUserImages((images || []).map(img => ({
+      const rows = (images || []).map(img => ({
         id: img.id,
         image_url: img.image_url,
         is_approved: img.is_approved ?? true,
         moderation_status: img.moderation_status ?? 'approved',
         label: img.label ?? null,
         caption: img.caption ?? null,
-      })));
+      }));
+      setUserImages(rows);
+      writeOwnPhotos(currentUser.id, rows.filter((r) => !!r.image_url));
     } catch (error) {
       console.error('Error fetching user images:', error);
     }
@@ -447,9 +451,9 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
     const file = event.target.files?.[0];
     if (!file) return;
 
-    // Allow upload if replacing OR if under 5 images
-    if (!replacingImageUrl && userImages.length >= 5) {
-      toast({ title: "Maximum images reached", description: "You can upload a maximum of 5 images.", variant: "destructive" });
+    // Allow upload if replacing OR if under the limit (7, the same as the complete-profile flow and the counter)
+    if (!replacingImageUrl && userImages.length >= MAX_PROFILE_PHOTOS) {
+      toast({ title: "That's the maximum", description: `You can have up to ${MAX_PROFILE_PHOTOS} photos. Replace one to swap it.`, variant: "destructive" });
       return;
     }
 
@@ -836,7 +840,7 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
       <div className="flex items-center justify-between gap-2 mb-3 text-white/80 text-sm">
         <div className="flex items-center gap-2">
           <Upload className="w-4 h-4 text-pink-500" />
-          <span>{userImages.length}/7</span>
+          <span>{userImages.length}/{MAX_PROFILE_PHOTOS}</span>
         </div>
         {!showFaceVerification && (
           <Button variant={isVerified ? 'success' : 'primary'} size="sm"
@@ -954,7 +958,7 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
                 />
               ))}
 
-              {photoRows.length < 5 && (
+              {photoRows.length < MAX_PROFILE_PHOTOS && (
                 <button
                   type="button"
                   onClick={() => {

@@ -117,8 +117,8 @@ export const useMobileOAuth = () => {
               if (error) {
                 console.error('[Mobile OAuth] Recovery session error:', error);
                 toast({
-                  title: "Password Reset Error",
-                  description: "Invalid or expired reset link. Please request a new one.",
+                  title: "Couldn't reset your password",
+                  description: "This reset link has expired or isn't valid. Please request a new one.",
                   variant: "destructive",
                 });
                 navigate('/');
@@ -130,14 +130,14 @@ export const useMobileOAuth = () => {
               navigate('/reset-password');
               
               toast({
-                title: "Reset Link Verified",
-                description: "You can now set your new password.",
+                title: "Link confirmed",
+                description: "Now choose a new password.",
               });
             } else {
               console.error('[Mobile OAuth] Missing recovery tokens in reset link');
               toast({
-                title: "Password Reset Error",
-                description: "Invalid reset link format. Please request a new one.",
+                title: "Couldn't reset your password",
+                description: "This reset link isn't valid. Please request a new one.",
                 variant: "destructive",
               });
               navigate('/');
@@ -150,8 +150,8 @@ export const useMobileOAuth = () => {
             
             console.error('[Mobile OAuth] Password reset error:', error, error_description);
             toast({
-              title: "Password Reset Error",
-              description: error_description || error || "Password reset failed",
+              title: "Couldn't reset your password",
+              description: error_description || error || "Please request a new link and try again.",
               variant: "destructive",
             });
             navigate('/');
@@ -162,8 +162,8 @@ export const useMobileOAuth = () => {
         } catch (error) {
           console.error('[Mobile OAuth] Error processing password reset deep link:', error);
           toast({
-            title: "Password Reset Error",
-            description: "Failed to process password reset link.",
+            title: "Couldn't reset your password",
+            description: "We couldn't open that link. Please request a new one.",
             variant: "destructive",
           });
           navigate('/');
@@ -245,7 +245,7 @@ export const useMobileOAuth = () => {
                 console.error('[useMobileOAuth] ❌ Session error:', error);
                 // Silent error handling
                 toast({
-                  title: "Authentication Error",
+                  title: "Couldn't sign you in",
                   description: error.message,
                   variant: "destructive",
                 });
@@ -271,8 +271,8 @@ export const useMobileOAuth = () => {
                 if (profile.account_status === 'blocked') {
                   await supabase.auth.signOut();
                   toast({
-                    title: "Account Blocked",
-                    description: "Your account has been blocked.",
+                    title: "Account suspended",
+                    description: "Your account has been suspended. If you think this is a mistake, contact support.",
                     variant: "destructive",
                   });
                   navigate('/');
@@ -282,8 +282,8 @@ export const useMobileOAuth = () => {
                 if (profile.account_status === 'on_hold') {
                   await supabase.auth.signOut();
                   toast({
-                    title: "Account On Hold",
-                    description: "Your account is on hold. Please contact support.",
+                    title: "Account on hold",
+                    description: "Your account is on hold for now. Please contact support.",
                     variant: "destructive",
                   });
                   navigate('/');
@@ -304,7 +304,7 @@ export const useMobileOAuth = () => {
                 // Successful login
                 toast({
                   title: "Welcome back!",
-                  description: "You've been successfully logged in.",
+                  description: "You're signed in.",
                 });
 
                 navigate('/');
@@ -362,7 +362,7 @@ export const useMobileOAuth = () => {
               }
 
               toast({
-                title: isCodeVerifierError ? 'Session Expired' : 'Authentication Error',
+                title: isCodeVerifierError ? 'Sign-in timed out' : "Couldn't sign you in",
                 description: isCodeVerifierError ? 'Please try signing in again.' : message,
                 variant: 'destructive',
               });
@@ -373,8 +373,8 @@ export const useMobileOAuth = () => {
             if (!data.session?.user) {
               console.error('[useMobileOAuth] ❌ No user after code exchange');
               toast({
-                title: "Authentication Error",
-                description: "Session creation failed. Please try again.",
+                title: "Couldn't sign you in",
+                description: "Please try again.",
                 variant: "destructive",
               });
               navigate('/');
@@ -398,8 +398,8 @@ export const useMobileOAuth = () => {
             if (profile.account_status === 'blocked') {
               await supabase.auth.signOut();
               toast({
-                title: "Account Blocked",
-                description: "Your account has been blocked.",
+                title: "Account suspended",
+                description: "Your account has been suspended. If you think this is a mistake, contact support.",
                 variant: "destructive",
               });
               navigate('/');
@@ -409,8 +409,8 @@ export const useMobileOAuth = () => {
             if (profile.account_status === 'on_hold') {
               await supabase.auth.signOut();
               toast({
-                title: "Account On Hold",
-                description: "Your account is on hold. Please contact support.",
+                title: "Account on hold",
+                description: "Your account is on hold for now. Please contact support.",
                 variant: "destructive",
               });
               navigate('/');
@@ -426,7 +426,7 @@ export const useMobileOAuth = () => {
 
             toast({
               title: "Welcome back!",
-              description: "You've been successfully logged in.",
+              description: "You're signed in.",
             });
             navigate('/');
             return;
@@ -450,8 +450,8 @@ export const useMobileOAuth = () => {
           if (oauthError || oauthErrorDescription) {
             console.error('[useMobileOAuth] OAuth error:', oauthError, oauthErrorDescription);
             toast({
-              title: "Authentication Error",
-              description: oauthErrorDescription || oauthError || "OAuth failed",
+              title: "Couldn't sign you in",
+              description: oauthErrorDescription || oauthError || "Please try again.",
               variant: "destructive",
             });
             navigate('/');
@@ -461,8 +461,8 @@ export const useMobileOAuth = () => {
           console.error('[useMobileOAuth] ❌ Exception processing callback:', error);
           // Silent error handling
           toast({
-            title: "Authentication Error",
-            description: "Failed to process authentication callback.",
+            title: "Couldn't sign you in",
+            description: "Something went wrong. Please try again.",
             variant: "destructive",
           });
           navigate('/');

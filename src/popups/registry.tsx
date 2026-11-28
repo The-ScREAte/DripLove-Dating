@@ -127,9 +127,12 @@ registerPopup(
 );
 
 // ---- Swipe tutorial (inline overlay owned by Discover; once per account) --------------
+// 'transactional' on purpose: it is the first thing a new person needs ("Swipe to connect"), so it must not wait behind
+// the 8 s launch quiet time or the 75 s gap after another popup (a fresh sign-in on a new device used to see it ~a
+// minute late). It still waits for a touch / typing / camera etc. to end, and is shown at most once per account.
 registerPopup({
   id: 'swipe-guide',
-  tier: 'engagement',
+  tier: 'transactional',
   inline: true,
   screens: ['dripcheck'],
   maxTotal: 1,

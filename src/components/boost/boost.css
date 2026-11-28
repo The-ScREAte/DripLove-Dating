@@ -135,6 +135,8 @@
 .dl-boost-btn[data-phase="drop"] .dl-seal-edge,
 .dl-boost-btn[data-phase="spin"] .dl-seal-edge { animation-play-state: running; will-change: transform; }
 .dl-seal[data-tone="gray"] .dl-seal-edge { animation: none; will-change: auto; }
+/* while a boost is running the edge keeps turning, very slowly (one turn in 24 s), on every placement. Compositor only. */
+.dl-boost-btn[data-state="active"] .dl-seal-edge { animation-duration: 24s; animation-play-state: running; will-change: transform; }
 /* the time-left ring steps once a second (no transition: a 1s stroke transition would repaint every frame) */
 @keyframes dl-seal-spin {
   from { transform: rotate(0deg); }
@@ -146,7 +148,9 @@ html[data-dl-swiping] .dl-boost-btn[data-phase] .dl-seal-edge,
 html[data-dl-swiping] .dl-boost-btn[data-phase] .dl-boost-move,
 html[data-dl-hidden] .dl-seal-edge,
 html[data-dl-hidden] .dl-boost-btn[data-phase] .dl-seal-edge,
-html[data-dl-hidden] .dl-boost-btn[data-phase] .dl-boost-move { animation-play-state: paused; }
+html[data-dl-hidden] .dl-boost-btn[data-phase] .dl-boost-move,
+html[data-dl-swiping] .dl-boost-btn[data-state="active"] .dl-seal-edge,
+html[data-dl-hidden] .dl-boost-btn[data-state="active"] .dl-seal-edge { animation-play-state: paused; }
 
 /* ------------------------------ launch animation ------------------------------ */
 .bl-root { position: fixed; inset: 0; z-index: 10050; pointer-events: none; overflow: hidden; }

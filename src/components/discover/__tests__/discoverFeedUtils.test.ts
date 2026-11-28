@@ -7,6 +7,7 @@ import {
   buildFeedSignature,
   buildSavedOrderKey,
   normalizeCountryCodeList,
+  mixByCountryRoundRobin,
 } from '../discoverFeedUtils';
 
 describe('discoverFeedUtils', () => {
@@ -55,7 +56,7 @@ describe('discoverFeedUtils', () => {
 
   it('builds stable feed signature output', () => {
     const signature = buildFeedSignature('US', ['GH', 'DE'], true, 120);
-    expect(signature.startsWith('v10_')).toBe(true);
+    expect(signature.startsWith('v11_')).toBe(true);
   });
 
   it('builds saved order key with user id and signature', () => {
@@ -68,5 +69,16 @@ describe('discoverFeedUtils', () => {
     expect(normalizeCountryCodeList(['us', 'GH', ''], 'US')).toEqual(['GH']);
     expect(normalizeCountryCodeList('["de","us"]', 'US')).toEqual(['DE']);
     expect(normalizeCountryCodeList('')).toEqual([]);
+  });
+
+  it('round-robin keeps each country in the server order when asked', () => {
+    const us = ['u1', 'u2', 'u3', 'u4'].map((id) => ({ id, country_code: 'US' }));
+    const gh = ['g1', 'g2', 'g3', 'g4'].map((id) => ({ id, country_code: 'GH' }));
+    const mixed = mixByCountryRoundRobin([...us, ...gh], ['US', 'GH'], 'seed', true);
+    expect(mixed).toHaveLength(8);
+    expect(mixed.filter((p) => p.country_code === 'US').map((p) => p.id)).toEqual(['u1', 'u2', 'u3', 'u4']);
+    expect(mixed.filter((p) => p.country_code === 'GH').map((p) => p.id)).toEqual(['g1', 'g2', 'g3', 'g4']);
+    // both countries appear early (alternation), not one block after the other
+    expect(new Set(mixed.slice(0, 4).map((p) => p.country_code)).size).toBe(2);
   });
 });

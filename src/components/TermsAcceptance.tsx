@@ -156,9 +156,9 @@ const TermsAcceptance = ({ user, onAccept }: TermsAcceptanceProps) => {
   };
 
   const principles = [
-    { icon: Shield, text: 'Your safety is in your hands' },
+    { icon: Shield, text: 'Trust your gut and meet in public first' },
     { icon: Heart, text: 'Respect boundaries and treat everyone kindly' },
-    { icon: BadgeCheck, text: 'Use real photos and honest information' },
+    { icon: BadgeCheck, text: 'Use real photos and be honest' },
   ];
 
   const linkClass =

@@ -48,7 +48,7 @@ const SwipeButtons: React.FC<SwipeButtonsProps> = ({
             minWidth: 'clamp(44px, 11vw, 48px)',
             minHeight: 'clamp(44px, 11vw, 48px)',
           }}
-          aria-label="Undo last action"
+          aria-label="Undo last swipe"
         >
           <RotateCcw
             className="text-white shrink-0"

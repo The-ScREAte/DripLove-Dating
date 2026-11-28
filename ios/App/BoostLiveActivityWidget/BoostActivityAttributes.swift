@@ -15,6 +15,9 @@ struct BoostActivityAttributes: ActivityAttributes {
         var startedAt: Date
         /// When the boost ends (drives the countdown).
         var endsAt: Date
+        /// Set by the app when the boost is over: the activity shows "Boost ended" until it is dismissed.
+        /// (Optional so a state encoded without it still decodes.)
+        var ended: Bool? = nil
     }
 
     /// The server's boost id - lets the app re-attach to the same activity after a relaunch.
@@ -23,5 +26,9 @@ struct BoostActivityAttributes: ActivityAttributes {
     var title: String
     /// Localized "You're boosted".
     var subtitle: String
+    /// Localized "Boost ended" (shown once the time is up). Optional: older starts did not send it.
+    var endedTitle: String? = nil
+    /// Localized "You were seen first for 15 min".
+    var endedSubtitle: String? = nil
 }
 #endif

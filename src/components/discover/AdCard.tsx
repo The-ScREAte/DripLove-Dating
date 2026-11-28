@@ -234,7 +234,7 @@ const AdCard: React.FC<AdCardProps> = ({ ad, onSwipe, onAdvertiseClick, trackAna
             // instead of the default rounded-md rectangle.
           >
             <ExternalLink className="w-3.5 h-3.5 mr-1.5" />
-            {ad.link_as || 'Click here'}
+            {ad.link_as || 'Learn more'}
           </Button>
         )}
       </div>

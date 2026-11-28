@@ -18,11 +18,11 @@ const Games = () => {
       title: 'Test Your Toast',
       subtitle: 'Flagship Game',
       tagline: 'Win them over with your words',
-      description: 'Practice messaging through real scenarios. Choose your level and improve your conversation skills.',
+      description: 'Practice texting through real-life moments. Pick a level and grow your chat skills.',
       icon: Gamepad2,
       gradient: 'from-yellow-400 to-orange-500',
       image: '/images/games/toast-chat.svg',
-      cta: 'Start Toast',
+      cta: 'Raise a toast',
       path: '/games/test-your-toast'
     },
     {
@@ -30,11 +30,11 @@ const Games = () => {
       title: 'Shoot Your Shot',
       subtitle: 'Quick Challenge',
       tagline: 'One shot. Make it count.',
-      description: 'You have one message and limited time. Test your wit under pressure.',
+      description: 'One message, a ticking clock. Test your wit under pressure.',
       icon: Target,
       gradient: 'from-blue-400 to-purple-500',
       image: '/images/games/shot-target.svg',
-      cta: 'Take the Shot',
+      cta: 'Take the shot',
       path: '/games/shoot-your-shot'
     },
     {
@@ -42,11 +42,11 @@ const Games = () => {
       title: 'Red Flag or Green Flag',
       subtitle: 'Dating Instincts',
       tagline: 'Would you swipe right?',
-      description: 'Judge dating scenarios and profiles. Sharpen your instincts.',
+      description: 'Judge real dating moments and profiles. Sharpen your instincts.',
       icon: Flag,
       gradient: 'from-red-400 to-green-500',
       image: '/images/games/flags-instinct.svg',
-      cta: 'Read the Signals',
+      cta: 'Read the signals',
       path: '/games/red-flag-green-flag'
     }
   ];
@@ -71,7 +71,7 @@ const Games = () => {
             </div>
             <div className="hidden sm:flex items-center gap-2 rounded-full border border-pink-500/40 bg-black/60 px-3 py-1.5 text-xs font-medium text-gray-200">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              New mini-games weekly
+              Practice for real chats
             </div>
           </div>
         </div>
@@ -81,8 +81,8 @@ const Games = () => {
       <div className="flex-1 overflow-y-auto overflow-x-hidden pb-8">
         <div className="max-w-6xl mx-auto px-4 pb-32 pb-safe-offset-32">
           <div className="mb-5 pt-4">
-            <h2 className="text-lg sm:text-xl font-semibold text-white">Pick Your Vibe</h2>
-            <p className="text-sm text-gray-300">Quick, fun drills to boost your dating game.</p>
+            <h2 className="text-lg sm:text-xl font-semibold text-white">Pick your vibe</h2>
+            <p className="text-sm text-gray-300">Quick, fun games to sharpen your dating game.</p>
           </div>
 
           <div className="grid grid-cols-1 min-[400px]:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4 dl-stagger">

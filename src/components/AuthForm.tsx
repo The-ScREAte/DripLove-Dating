@@ -491,7 +491,7 @@ const AuthForm = ({ onToggle }: AuthFormProps) => {
         autoFocus={autoFocusFirstField}
         value={formData.email}
         onChange={handleInputChange}
-        placeholder="name@domain.com"
+        placeholder="name@example.com"
         aria-invalid={errors.email ? true : undefined}
         aria-describedby={errors.email ? 'auth-email-error' : undefined}
         className={`${fieldClass} ${errors.email ? fieldErrorClass : ''}`}

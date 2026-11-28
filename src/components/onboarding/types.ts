@@ -17,6 +17,9 @@ export interface ImageUpload {
   imageId?: string;
   filePath?: string;
   moderationMessage?: string;
+  // Pre-filled from the person's email profile picture (Google / Gravatar)
+  // rather than picked - only changes the little note shown under the grid.
+  suggestedFrom?: 'google' | 'gravatar';
 }
 
 export type StepId =

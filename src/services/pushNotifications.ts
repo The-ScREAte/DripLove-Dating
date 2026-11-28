@@ -733,7 +733,8 @@ class SupabasePushNotificationService {
         .select('*')
         .eq('user_id', userId)
         .eq('is_read', false)
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .limit(50);
 
       if (error) {
         // Silent error handling
@@ -744,6 +745,21 @@ class SupabasePushNotificationService {
     } catch (error) {
       // Silent error handling
       return [];
+    }
+  }
+
+  /** How many unread notifications - the number only, no rows downloaded (index notifications_user_created_idx). */
+  async getUnreadNotificationCount(userId: string): Promise<number> {
+    try {
+      const { count, error } = await supabase
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', userId)
+        .eq('is_read', false);
+      if (error) return 0;
+      return count ?? 0;
+    } catch {
+      return 0;
     }
   }
 
@@ -823,5 +839,6 @@ export const sendPushNotification = (payload: NotificationPayload) => pushNotifi
 export const requestNotificationPermission = () => pushNotificationService.requestWebNotificationPermission();
 export const markNotificationRead = (notificationId: string) => pushNotificationService.markNotificationAsRead(notificationId);
 export const getUnreadNotifications = (userId: string) => pushNotificationService.getUnreadNotifications(userId);
+export const getUnreadNotificationCount = (userId: string) => pushNotificationService.getUnreadNotificationCount(userId);
 export const removePushToken = (userId: string) => pushNotificationService.removeToken(userId);
 export const cleanupPushNotifications = () => pushNotificationService.cleanup();

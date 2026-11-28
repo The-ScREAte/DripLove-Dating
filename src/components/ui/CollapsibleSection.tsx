@@ -1,6 +1,8 @@
 import React from 'react';
 import { ChevronDown, ChevronUp, Pencil, Save, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { accentAlpha, type SectionAccent } from '@/components/profile/sectionAccents';
 
 interface CollapsibleSectionProps {
   title: string;
@@ -18,6 +20,11 @@ interface CollapsibleSectionProps {
   onEdit?: () => void;
   onSave?: () => void;
   onCancel?: () => void;
+  /** Optional soft colour for this section: tints a small icon badge in the
+      header and, while open, the card's border and a faint top wash. */
+  accent?: SectionAccent;
+  /** Icon shown in the header badge (only rendered together with `accent`). */
+  icon?: LucideIcon;
 }
 
 const iconButtonStyle = { width: 26, height: 26, minWidth: 26, minHeight: 26, padding: 0 } as const;
@@ -35,16 +42,43 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
   onEdit,
   onSave,
   onCancel,
+  accent,
+  icon: Icon,
 }) => {
+  const tinted = !!accent && isOpen;
   return (
-    <Card id={id} className={`w-full bg-white/[0.03] border-white/[0.06] shadow-none ${className}`}>
+    <Card
+      id={id}
+      className={`w-full bg-white/[0.03] border-white/[0.06] shadow-none transition-colors duration-200 ${className}`}
+      style={tinted ? {
+        borderColor: accentAlpha(accent, 0.22),
+        backgroundImage: `linear-gradient(180deg, ${accentAlpha(accent, 0.09)} 0px, ${accentAlpha(accent, 0.025)} 120px, transparent 260px)`,
+      } : undefined}
+    >
       <CardHeader
-        className="cursor-pointer hover:bg-white/[0.04] transition-colors duration-200 px-5 py-2.5"
+        // With a 24px badge the header keeps the same overall height as the
+        // plain-text header (py-2.5 + ~22px title line).
+        className={`cursor-pointer hover:bg-white/[0.04] transition-colors duration-200 px-5 ${accent && Icon ? 'py-[9px]' : 'py-2.5'}`}
         onClick={onToggle}
       >
         <div className="flex justify-between items-center">
-          <CardTitle className="text-[15px] font-semibold text-white/90">
-            {title}
+          <CardTitle className="flex items-center gap-2.5 min-w-0 text-[15px] font-semibold text-white/90">
+            {accent && Icon && (
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 24,
+                  height: 24,
+                  minWidth: 24,
+                  backgroundColor: accentAlpha(accent, isOpen ? 0.2 : 0.13),
+                  color: accent.fg,
+                }}
+                className="flex items-center justify-center rounded-lg shrink-0 transition-colors duration-200"
+              >
+                <Icon style={{ width: 14, height: 14 }} strokeWidth={2.1} />
+              </span>
+            )}
+            <span className="truncate">{title}</span>
           </CardTitle>
           <div className="flex items-center gap-2 text-white/80">
             {isOpen && showEditButton && (
@@ -86,7 +120,7 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
               )
             )}
             {isOpen ? (
-              <ChevronUp className="w-5 h-5" />
+              <ChevronUp className="w-5 h-5" style={accent ? { color: accent.fg } : undefined} />
             ) : (
               <ChevronDown className="w-5 h-5" />
             )}

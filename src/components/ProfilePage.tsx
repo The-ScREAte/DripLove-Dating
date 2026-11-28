@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 // import { PushNotifications } from '@capacitor/push-notifications'; // Uncomment if you use PushNotifications
 import { Button } from '@/components/ui/button';
-import { Crown, MessageCircle, ChevronDown, ChevronRight, Trash2, Gamepad2 } from 'lucide-react';
+import { Crown, MessageCircle, ChevronDown, ChevronRight, Trash2, Gamepad2, Camera, UserRound, Megaphone, SlidersHorizontal, Leaf, Briefcase, Smile, Languages, PawPrint, Share2, Lightbulb, Sparkles, Star, Shapes, Settings2 } from 'lucide-react';
 import { getDetailImageUrl } from '@/utils/imageOptimizer';
+import { readOwnPhotos, writeOwnPhotos, type OwnPhoto } from '@/utils/ownPhotosCache';
 import CachedImage from '@/components/common/CachedImage';
 import { PotentialMatch } from '@/types';
 import ProfilePreviewModal from './profile/ProfilePreviewModal';
@@ -41,6 +42,7 @@ import ReportButton from './ReportButton';
 import { calculateProfileCompletion } from '@/utils/profileCompletion';
 import { openPremiumUpgrade } from '@/popups';
 import CollapsibleSection from './ui/CollapsibleSection';
+import { SECTION_ACCENTS } from './profile/sectionAccents';
 import { getLanguageForCountry } from '@/i18n/config';
 import { occupationOptions, industryOptions, educationLevelOptions } from '@/constants/professionOptions';
 import { FavoriteEntry, parseFavorites } from '@/constants/favorites';
@@ -436,7 +438,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
   });
 
   // Initialize userImages state
-  const [userImages, setUserImages] = useState<UserImageRow[]>([]);
+  // Seeded from this device's copy so the avatar and photos paint at once; the query below refreshes it.
+  const [userImages, setUserImages] = useState<UserImageRow[]>(() => readOwnPhotos(currentUser?.id));
 
   useEffect(() => {
     void refreshBroadcastUnreadCount();
@@ -956,7 +959,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
         // preview/completion count without appearing in the real Photos tab.
         const { data: images, error } = await supabase
           .from('user_images')
-          .select('image_url, is_approved, moderation_status, label, caption')
+          .select('id, image_url, is_approved, moderation_status, label, caption')
           .eq('user_id', currentUser.id)
           .neq('image_order', -1)
           .order('image_order', { ascending: true });
@@ -971,6 +974,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
         }
 
         setUserImages(images || []);
+        writeOwnPhotos(currentUser.id, (images || []).filter((i) => !!i.image_url) as OwnPhoto[]);
       } catch (error) {
         console.error('Error fetching user images for progress:', error);
         setUserImages([]);
@@ -1106,10 +1110,11 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
               {previewImages[0] ? (
                 <div
                   style={{ width: 44, height: 44, minWidth: 44, minHeight: 44, position: 'relative', borderRadius: 9999, overflow: 'hidden', backgroundColor: '#171717' }}
-                  className="shrink-0 ring-1 ring-white/10"
+                  className="shrink-0 ring-2 ring-pink-400/40"
                 >
                   <CachedImage
-                    loading="lazy"
+                    loading="eager"
+                    fetchPriority="high"
                     decoding="async"
                     src={getDetailImageUrl(previewImages[0])}
                     alt={profile?.first_name || 'Profile photo'}
@@ -1178,7 +1183,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
                   <Button variant="quiet" size="iconSm"
                     onClick={openProfileMessages}
                     style={{ width: 36, height: 36, minWidth: 36, minHeight: 36, padding: 0, boxShadow: 'none' }}
-                    className="rounded-full bg-white/[0.06] border-0 text-white hover:bg-white/10"
+                    className="rounded-full bg-pink-500/[0.12] border-0 text-pink-200 hover:bg-pink-500/[0.18]"
                     aria-label="Open profile messages"
                   >
                     <MessageCircle className="w-4 h-4" />
@@ -1196,7 +1201,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
                 <Button variant="quiet" size="iconSm"
                   onClick={() => navigate('/games')}
                   style={{ width: 36, height: 36, minWidth: 36, minHeight: 36, padding: 0, boxShadow: 'none' }}
-                  className="rounded-full bg-white/[0.06] border-0 text-white hover:bg-white/10"
+                  className="rounded-full bg-purple-500/[0.12] border-0 text-purple-200 hover:bg-purple-500/[0.18]"
                   aria-label="Play games"
                 >
                   <Gamepad2 className="w-4 h-4" />
@@ -1208,11 +1213,9 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
           {/* Profile Completion Progress Bar with Verified Badge */}
           <div className="mt-2">
             <div className="flex items-center gap-2">
-              <div className="flex-1 h-1 bg-neutral-800 rounded-full overflow-hidden">
+              <div className="flex-1 h-1 bg-white/[0.08] rounded-full overflow-hidden">
                 <div
-                  className={`h-1 transition-all duration-500 rounded-full ${
-                    completion >= 90 ? 'bg-pink-800' : 'bg-pink-600'
-                  }`}
+                  className="h-1 transition-all duration-500 rounded-full bg-gradient-to-r from-pink-500 to-purple-500"
                   style={{ width: `${completion}%` }}
                 />
               </div>
@@ -1223,7 +1226,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
 
             {/* Profile completion notice */}
             {completion < 100 && missingFields.length > 0 && !hideProfileCompletion && (
-              <div className="mt-3 bg-white/[0.04] rounded-xl px-3.5 py-2.5 relative">
+              <div className="mt-3 rounded-xl px-3.5 py-2.5 relative border border-pink-400/[0.14] bg-gradient-to-r from-pink-500/[0.11] via-fuchsia-500/[0.07] to-purple-500/[0.10]">
                 <button
                   className="dl-hit absolute top-1.5 right-3 text-white/45 hover:text-white/80 text-lg focus:outline-none"
                   aria-label="Dismiss profile completion"
@@ -1232,7 +1235,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
                   ×
                 </button>
                 <div className="pr-8">
-                  <h4 className="text-xs font-medium text-white/50 mb-1">{t('profile.completeProfilePrompt')}</h4>
+                  <h4 className="text-xs font-medium text-pink-200/80 mb-1">{t('profile.completeProfilePrompt')}</h4>
                   <ul className="text-sm text-white/85 space-y-0.5">
                     {missingFields.slice(0, 3).map((field, index) => (
                       <li key={index}>
@@ -1398,6 +1401,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
 
           <CollapsibleSection
             title={t('profile.photos')}
+            accent={SECTION_ACCENTS.photos}
+            icon={Camera}
             isOpen
             onToggle={() => {}}
             className="mt-3"
@@ -1421,6 +1426,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             isOpen={showBasicInfoSection}
             onToggle={() => toggleSection('basicInfo')}
             id="section-basicInfo"
+            accent={SECTION_ACCENTS.basicInfo}
+            icon={UserRound}
             className="mt-3"
             showEditButton
             isEditing={isEditing}
@@ -1440,6 +1447,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             isOpen={showAdvertisementSection}
             onToggle={() => toggleSection('advertisement')}
             id="section-advertisement"
+            accent={SECTION_ACCENTS.advertisement}
+            icon={Megaphone}
             className="mt-3"
           >
             <AdvertisementSection
@@ -1452,6 +1461,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             isOpen={showLocationSection}
             onToggle={() => toggleSection('location')}
             id="section-location"
+            accent={SECTION_ACCENTS.location}
+            icon={SlidersHorizontal}
             className="mt-3"
             showEditButton
             isEditing={isEditing}
@@ -1482,6 +1493,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             isOpen={showLifestyleSection}
             onToggle={() => toggleSection('lifestyle')}
             id="section-lifestyle"
+            accent={SECTION_ACCENTS.lifestyle}
+            icon={Leaf}
             className="mt-3"
             showEditButton
             isEditing={isEditing}
@@ -1502,6 +1515,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             isOpen={showWorkEducationSection}
             onToggle={() => toggleSection('workEducation')}
             id="section-workEducation"
+            accent={SECTION_ACCENTS.workEducation}
+            icon={Briefcase}
             className="mt-3"
             showEditButton
             isEditing={isEditing}
@@ -1521,6 +1536,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             isOpen={showPersonalitySection}
             onToggle={() => toggleSection('personality')}
             id="section-personality"
+            accent={SECTION_ACCENTS.personality}
+            icon={Smile}
             className="mt-3"
             showEditButton
             isEditing={isEditing}
@@ -1543,6 +1560,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             isOpen={showLanguagesSection}
             onToggle={() => toggleSection('languages')}
             id="section-languages"
+            accent={SECTION_ACCENTS.languages}
+            icon={Languages}
             className="mt-3"
             showEditButton
             isEditing={isEditing}
@@ -1563,6 +1582,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             isOpen={showPetsSection}
             onToggle={() => toggleSection('pets')}
             id="section-pets"
+            accent={SECTION_ACCENTS.pets}
+            icon={PawPrint}
             className="mt-3"
             showEditButton
             isEditing={isEditing}
@@ -1583,6 +1604,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             isOpen={showSocialMediaSection}
             onToggle={() => toggleSection('socialMedia')}
             id="section-socialMedia"
+            accent={SECTION_ACCENTS.socialMedia}
+            icon={Share2}
             className="mt-3"
             showEditButton
             isEditing={isEditing}
@@ -1602,6 +1625,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             isOpen={showFunQuestionsSection}
             onToggle={() => toggleSection('funQuestions')}
             id="section-funQuestions"
+            accent={SECTION_ACCENTS.funQuestions}
+            icon={Lightbulb}
             className="mt-3"
             showEditButton
             isEditing={isEditing}
@@ -1621,6 +1646,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             isOpen={showInterestsSection}
             onToggle={() => toggleSection('interests')}
             id="section-interests"
+            accent={SECTION_ACCENTS.interests}
+            icon={Sparkles}
             className="mt-3"
             showEditButton
             isEditing={isEditing}
@@ -1641,6 +1668,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             isOpen={showFavoritesSection}
             onToggle={() => toggleSection('favorites')}
             id="section-favorites"
+            accent={SECTION_ACCENTS.favorites}
+            icon={Star}
             className="mt-3"
             showEditButton
             isEditing={isEditing}
@@ -1669,6 +1698,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             isOpen={showAdinkraSection}
             onToggle={() => toggleSection('adinkra')}
             id="section-adinkra"
+            accent={SECTION_ACCENTS.adinkra}
+            icon={Shapes}
             className="mt-3"
             showEditButton
             isEditing={isEditing}
@@ -1689,6 +1720,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             isOpen={showAccountActionsSection}
             onToggle={() => toggleSection('accountActions')}
             id="section-accountActions"
+            accent={SECTION_ACCENTS.accountActions}
+            icon={Settings2}
             className="mt-3"
           >
             {/* Log out is the last item in here; terms/privacy links stay hidden */}

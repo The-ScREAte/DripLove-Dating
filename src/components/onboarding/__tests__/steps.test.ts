@@ -156,13 +156,13 @@ describe('required rules per flow (kept exactly as the two original forms had th
 describe('validateStep (original messages)', () => {
   it('account: email, short password and mismatch', () => {
     const e = validateStep('account', ctx({ formData: filled({ email: 'nope', password: '123', confirmPassword: '124' }) }));
-    expect(e.email).toBe('Please enter a valid email address (e.g., name@domain.com)');
-    expect(e.password).toBe('Password must be at least 6 characters long');
+    expect(e.email).toBe("That email doesn't look right. Try name@example.com");
+    expect(e.password).toBe('Use at least 6 characters');
     expect(e.confirmPassword).toBe("Passwords don't match");
   });
   it('account: empty fields are required', () => {
     const e = validateStep('account', ctx({ formData: filled({ email: '', password: '', confirmPassword: '' }) }));
-    expect(e).toMatchObject({ email: 'Email is required', password: 'Password is required', confirmPassword: 'Please confirm your password' });
+    expect(e).toMatchObject({ email: 'Please add your email', password: 'Please create a password', confirmPassword: 'Please type your password again' });
   });
   it('account: valid input passes', () => {
     expect(validateStep('account', ctx())).toEqual({});
@@ -172,29 +172,36 @@ describe('validateStep (original messages)', () => {
     const young = new Date();
     young.setFullYear(young.getFullYear() - 16);
     const e = validateStep('you', ctx({ formData: filled({ firstName: ' ', lastName: '', gender: '', dateOfBirth: young.toISOString().slice(0, 10) }) }));
-    expect(e.firstName).toBe('First name is required');
-    expect(e.lastName).toBe('Last name is required');
-    expect(e.dateOfBirth).toBe('You must be at least 18 years old');
-    expect(e.gender).toBe('Gender is required');
-    expect(validateStep('you', ctx({ formData: filled({ dateOfBirth: '' }) })).dateOfBirth).toBe('Date of birth is required');
+    expect(e.firstName).toBe('Please add your first name');
+    expect(e.lastName).toBe('Please add your last name');
+    expect(e.dateOfBirth).toBe('You need to be 18 or older to join');
+    expect(e.gender).toBe('Please choose your gender');
+    expect(validateStep('you', ctx({ formData: filled({ dateOfBirth: '' }) })).dateOfBirth).toBe('Please add your date of birth');
     expect(validateStep('you', ctx())).toEqual({});
   });
 
   it('looking: preference and relationship intent, in both flows', () => {
     const blank = filled({ preference: '', relationshipIntent: '' });
     expect(validateStep('looking', ctx({ formData: blank }))).toEqual({
-      preference: 'Preference is required',
-      relationshipIntent: 'Relationship intent is required',
+      preference: "Please choose who you'd like to meet",
+      relationshipIntent: "Please choose what you're looking for",
     });
     expect(validateStep('looking', ctx({ mode: 'complete', formData: blank }))).toEqual({
-      preference: 'Preference is required',
-      relationshipIntent: 'Relationship intent is required',
+      preference: "Please choose who you'd like to meet",
+      relationshipIntent: "Please choose what you're looking for",
     });
   });
 
   it('location: city required, country optional', () => {
-    expect(validateStep('location', ctx({ formData: filled({ city: '  ' }) }))).toEqual({ city: 'City is required' });
+    expect(validateStep('location', ctx({ formData: filled({ city: '  ' }) }))).toEqual({ city: 'Please add your town or city' });
     expect(validateStep('location', ctx({ formData: filled({ country: '' }) }))).toEqual({});
+  });
+
+  it('location: a typed town that was not picked from the list is not accepted', () => {
+    expect(validateStep('location', ctx({ formData: filled({ city: 'Kumasy', isCustomCity: true }) }))).toEqual({
+      city: 'Please choose your town from the list',
+    });
+    expect(validateStep('location', ctx({ formData: filled({ city: 'Kumasi', isCustomCity: false }) }))).toEqual({});
   });
 
   it('work: enforced in both flows, using the localised messages', () => {
@@ -211,12 +218,12 @@ describe('validateStep (original messages)', () => {
 
   it('signs: at least one in both flows', () => {
     const none = filled({ adinkraSymbols: [] });
-    expect(validateStep('signs', ctx({ formData: none })).adinkraSymbols).toBe('Please select at least one cultural sign');
-    expect(validateStep('signs', ctx({ mode: 'complete', formData: none })).adinkraSymbols).toBe('Please select at least one cultural sign');
+    expect(validateStep('signs', ctx({ formData: none })).adinkraSymbols).toBe('Pick at least one sign');
+    expect(validateStep('signs', ctx({ mode: 'complete', formData: none })).adinkraSymbols).toBe('Pick at least one sign');
   });
 
   it('face + photos', () => {
-    expect(validateStep('face', ctx({ faceVerified: false })).faceVerification).toBe('Face verification is required to continue');
+    expect(validateStep('face', ctx({ faceVerified: false })).faceVerification).toBe('Verify your face to continue');
     expect(validateStep('face', ctx())).toEqual({});
     expect(validateStep('photos', ctx({ photoCount: 1 })).images).toBeTruthy();
     expect(validateStep('photos', ctx({ photoCount: 2 }))).toEqual({});

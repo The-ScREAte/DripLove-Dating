@@ -72,8 +72,8 @@ export function useOnboardingFace(mode: OnboardingMode, userId: string | null) {
         if (error) {
           console.error('Face validation error:', error);
           toast({
-            title: 'Verification Failed',
-            description: 'Could not validate your face. Please try again.',
+            title: "Couldn't check your face",
+            description: 'Face the camera in good light and try again.',
             variant: 'destructive',
           });
           return;
@@ -82,10 +82,10 @@ export function useOnboardingFace(mode: OnboardingMode, userId: string | null) {
         if (!data?.success) {
           const isDuplicateFace = data?.code === 'DUPLICATE_FACE';
           toast({
-            title: isDuplicateFace ? 'Face Already Registered' : 'Verification Failed',
+            title: isDuplicateFace ? 'Already on DripLove' : "Couldn't verify your face",
             description: isDuplicateFace
               ? formatDuplicateFaceMessage(extractDuplicateFaceDetails(data))
-              : data?.error || 'Could not verify your face. Please try again.',
+              : data?.error || 'Face the camera in good light and try again.',
             variant: 'destructive',
           });
           return;
@@ -100,18 +100,18 @@ export function useOnboardingFace(mode: OnboardingMode, userId: string | null) {
             'span',
             { className: 'inline-flex items-center gap-1.5' },
             React.createElement(CheckCircle, { className: 'w-4 h-4 text-green-500' }),
-            ' Face Verified',
+            ' Face verified',
           ),
           description:
             mode === 'register'
-              ? 'Your face will be saved when you complete registration.'
-              : 'Your face will be saved when you complete your profile.',
+              ? "We'll save it when you finish signing up."
+              : "We'll save it when you finish your profile.",
         });
       } catch (err) {
         console.error('Face verification error:', err);
         toast({
-          title: 'Verification Error',
-          description: 'Could not capture face. Please try again.',
+          title: "Couldn't take the photo",
+          description: 'Please try again.',
           variant: 'destructive',
         });
       } finally {

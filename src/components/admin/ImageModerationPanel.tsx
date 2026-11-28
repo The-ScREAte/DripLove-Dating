@@ -353,8 +353,8 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
       if (imageToReject?.user_id) {
         try {
           await sendNotification({
-            title: 'Try Another Photo',
-            body: 'This photo doesn\'t meet our guidelines. Choose another one.',
+            title: 'Photo not approved',
+            body: "One photo didn't meet our guidelines. Add a new one anytime.",
             userId: imageToReject.user_id,
             type: 'image_rejected',
           });
@@ -480,8 +480,8 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
       // sendNotification/'image_rejected' rather than sendAdminNotification.
       try {
         await sendNotification({
-          title: 'Try Another Photo',
-          body: 'This photo doesn\'t meet our guidelines. Choose another one.',
+          title: 'Photo not approved',
+          body: "One photo didn't meet our guidelines. Add a new one anytime.",
           userId: reportedUserId,
           type: 'image_rejected',
         });

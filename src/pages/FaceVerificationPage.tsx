@@ -25,8 +25,8 @@ export default function FaceVerificationPage() {
       const userId = userData?.user?.id;
       if (!userId) {
         toast({
-          title: 'Not signed in',
-          description: 'Please sign in again and retry verification.',
+          title: "You're signed out",
+          description: 'Please sign in again, then try once more.',
           variant: 'destructive',
         });
         return;
@@ -50,23 +50,23 @@ export default function FaceVerificationPage() {
 
       if (error || !data?.success) {
         toast({
-          title: 'Verification Failed',
-          description: data?.error || 'Could not complete face verification. Please try again.',
+          title: "Couldn't verify you",
+          description: data?.error || 'Please try again in good light.',
           variant: 'destructive',
         });
         return;
       }
 
       toast({
-        title: 'Identity Verified',
+        title: "You're verified",
         description: 'Your profile now shows the verified badge.',
       });
       setTimeout(() => navigate(-1), 1200);
     } catch (err) {
       console.error('Face indexing error:', err);
       toast({
-        title: 'Error',
-        description: 'An unexpected error occurred. Please try again.',
+        title: 'Something went wrong',
+        description: 'Please try again.',
         variant: 'destructive',
       });
     } finally {

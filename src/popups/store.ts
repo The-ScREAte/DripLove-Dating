@@ -193,9 +193,14 @@ export class PopupStore {
       });
     }
 
-    // A tap on "Upgrade" must not wait behind a streak banner or a rating nudge.
-    if (def.userInitiated && this.active && this.activeTier && TIER_RANK[this.activeTier] >= TIER_RANK.engagement) {
-      this.finish('preempted', false);
+    // A tap on "Upgrade" must not wait behind a streak banner or a rating nudge - nor behind an inline hint such as the
+    // swipe guide (transactional so it shows early, but it is only an overlay on one screen: it stayed "active" after the
+    // user left that screen and held Upgrade back until its 25 s auto-close, past Upgrade's own 30 s ttl at times).
+    if (def.userInitiated && this.active && this.activeTier) {
+      const activeDef = this.defs.get(this.active.id);
+      const lowRank = TIER_RANK[this.activeTier] >= TIER_RANK.engagement;
+      const inlineHint = !!activeDef?.inline && !activeDef.userInitiated && this.activeTier !== 'critical';
+      if (lowRank || inlineHint) this.finish('preempted', false);
     }
     this.evaluate();
     return true;

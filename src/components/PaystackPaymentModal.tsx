@@ -139,12 +139,12 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
     // ...existing code for Paystack/MoMo...
     // Validate Paystack configuration
     if (!paystackPublicKey) {
-      toast({ title: 'Payments are temporarily unavailable', description: 'Please try again in a little while or contact support.', variant: 'destructive' });
+      toast({ title: 'Payments are paused', description: 'Please try again in a little while, or contact support.', variant: 'destructive' });
       setIsLoading(false);
       return;
     }
     if (!paystackPublicKey.startsWith('pk_')) {
-      toast({ title: 'Payments are temporarily unavailable', description: 'Please try again in a little while or contact support.', variant: 'destructive' });
+      toast({ title: 'Payments are paused', description: 'Please try again in a little while, or contact support.', variant: 'destructive' });
       setIsLoading(false);
       return;
     }
@@ -155,13 +155,13 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
 
     // Validate email (Paystack requires an email)
     if (!emailToUse || !emailToUse.includes('@')) {
-      toast({ title: 'Email needed', description: 'Please add a valid email address to your account to pay.', variant: 'destructive' });
+      toast({ title: 'Add your email', description: 'You need a valid email on your account to pay.', variant: 'destructive' });
       setIsLoading(false);
       return;
     }
     await loadPaystackScript();
     if (!(window as any).PaystackPop) {
-      toast({ title: 'Payment is not ready yet', description: 'Please check your connection and try again.', variant: 'destructive' });
+      toast({ title: 'Payment not ready yet', description: 'Check your connection and try again.', variant: 'destructive' });
       setIsLoading(false);
       return;
     }
@@ -281,7 +281,7 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
 
         const paystackAmount = Math.round(Number(amount) * 100);
         if (!Number.isFinite(paystackAmount) || paystackAmount < 100) {
-          toast({ title: 'Payment amount unavailable', description: 'Please reopen this screen and try again.', variant: 'destructive' });
+          toast({ title: "Couldn't load the price", description: 'Close this screen, open it again and retry.', variant: 'destructive' });
           setIsLoading(false);
           return;
         }
@@ -303,15 +303,15 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
       <div className="bg-neutral-900 border border-pink-500/30 rounded-lg shadow-lg p-6 w-full max-w-md relative">
-        <button onClick={onClose} className="absolute top-2 right-2 text-gray-400 hover:text-white">✕</button>
+        <button onClick={onClose} aria-label="Close" className="absolute top-2 right-2 text-gray-400 hover:text-white">✕</button>
         {!isIOS() && (
           <h2 className="text-xl font-bold mb-4 text-white">
-            {isOneTime ? 'One-Time Premium Payment' : 'Subscribe to Premium'}
+            {isOneTime ? 'Get Premium for a month' : 'Subscribe to Premium'}
           </h2>
         )}
 
         <div className="mb-4">
-          <label className="block font-medium mb-2 text-gray-200">Select Payment Method:</label>
+          <label className="block font-medium mb-2 text-gray-200">How would you like to pay?</label>
           <div className="flex gap-2 mb-3">
             <button
               onClick={() => setSelectedPaymentMethod('card')}
@@ -321,7 +321,7 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
                   : 'bg-white/5 text-gray-300 border-white/15 hover:bg-white/10'
               }`}
             >
-              💳 Card
+              Card
             </button>
             <button
               onClick={() => setSelectedPaymentMethod('momo')}
@@ -331,7 +331,7 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
                   : 'bg-white/5 text-gray-300 border-white/15 hover:bg-white/10'
               }`}
             >
-              📱 Mobile Money
+              Mobile Money
             </button>
             {/* Apple In-App Purchase button removed as per request */}
           </div>
@@ -347,7 +347,7 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
           />
           {displayCurrency && displayCurrency !== currency && (
             <p className="text-xs text-gray-400 mt-1">
-              💱 Charged as GHS {amount.toFixed(2)} (equivalent amount in local currency)
+              You'll be charged GHS {amount.toFixed(2)}, the same amount in cedis.
             </p>
           )}
         </div>
@@ -355,16 +355,16 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
         <div className="mb-4 text-sm text-gray-300">
           {isOneTime ? (
             <div>
-              <p>✅ 1 month premium access</p>
-              <p>✅ No automatic renewal</p>
-              <p>✅ All premium features included</p>
+              <p>✓ 1 month of Premium</p>
+              <p>✓ Doesn't renew automatically</p>
+              <p>✓ Every Premium feature included</p>
             </div>
           ) : (
             <div>
-              <p>✅ Monthly subscription</p>
-              <p>✅ Automatic renewal</p>
-              <p>✅ Cancel anytime</p>
-              <p>✅ All premium features included</p>
+              <p>✓ Billed monthly</p>
+              <p>✓ Renews automatically</p>
+              <p>✓ Cancel any time</p>
+              <p>✓ Every Premium feature included</p>
             </div>
           )}
         </div>

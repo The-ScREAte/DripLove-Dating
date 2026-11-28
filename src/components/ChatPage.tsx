@@ -1398,8 +1398,8 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
       checkExpiredMatches(visibleMatches);
     } catch (error) {
       toast({
-        title: 'Error',
-        description: 'Failed to load conversations.',
+        title: "Couldn't load your chats",
+        description: 'Check your connection and try again.',
         variant: 'destructive'
       });
     }
@@ -1681,7 +1681,7 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
     const messageText = rawText.trim();
     if (!messageText || !selectedMatch || isSending) return;
     if (messageText.length > MAX_CHAT_MESSAGE_LENGTH) {
-      toast({ title: t('chat.cannotSend'), description: `Message is too long (max ${MAX_CHAT_MESSAGE_LENGTH} characters)`, variant: 'destructive' });
+      toast({ title: t('chat.cannotSend'), description: `That's a long one. Keep it under ${MAX_CHAT_MESSAGE_LENGTH} characters.`, variant: 'destructive' });
       return;
     }
 
@@ -1712,7 +1712,7 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
         if (blockCounterpartIdSet(blockRows, currentUser.id).has(partnerId)) {
           toast({
             title: t('chat.cannotSend'),
-            description: 'Cannot send messages to this user',
+            description: "You can't message this person.",
             variant: 'destructive'
           });
           return;
@@ -2100,7 +2100,7 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
       // Send test notification
       if (Notification.permission === 'granted') {
         new Notification('DripLove Test', {
-          body: 'Notifications are working! You\'ll receive alerts for new messages.',
+          body: "Notifications are on. We'll let you know when a new message arrives.",
           icon: '/favicon.ico'
         });
         
@@ -2257,8 +2257,8 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
     setMatches(prev => prev.filter(match => match.id !== selectedMatch?.id));
     setSelectedMatch(null);
     toast({
-      title: "User blocked",
-      description: "This user has been blocked and removed from your matches.",
+      title: "Blocked",
+      description: "They're removed from your matches and can't message you.",
     });
   };
 

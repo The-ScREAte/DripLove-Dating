@@ -16,6 +16,7 @@ import {
 import { getEnabledCountries } from '@/utils/enabledCountries';
 import { autoDetectCountry, checkIfUserIsOutsideCountry } from '@/utils/countryDetection';
 import { searchCitiesForCountry } from '@/utils/citySearch';
+import { nearestWorldPlace, normalizePlaceQuery, placeLabel, searchWorldPlaces } from '@/utils/worldPlaces';
 import { getCurrentLocation, describeLocationError, CurrentLocationFailure } from '@/utils/currentLocation';
 import { canOpenAppSettings, openAppSettings } from '@/utils/openAppSettings';
 import { useTranslation } from 'react-i18next';
@@ -106,13 +107,20 @@ const LocationInput = ({
         link: 'text-pink-600 hover:text-pink-700',
         success: 'text-green-600',
       };
-  const isRemoteCitySearchCountry = (code: string) => ['US', 'CA', 'GB'].includes(code);
 
   const [selectedCountryCode, setSelectedCountryCode] = useState<string>('');
   const [cityInput, setCityInput] = useState<string>(city);
   const [showCitySuggestions, setShowCitySuggestions] = useState(false);
   const [isCustomCity, setIsCustomCity] = useState(false);
   const [suggestedCities, setSuggestedCities] = useState<CityData[]>([]);
+  // The town the person actually picked from the list (or GPS named). Typing again clears it: a city only counts
+  // once it is chosen, so it always exists, sits in the right country and has real coordinates.
+  const [pickedCity, setPickedCity] = useState<string | null>(city || null);
+  const [isSearchingCities, setIsSearchingCities] = useState(false);
+  // The text the current suggestions belong to - results for an older query are never shown.
+  const [suggestionsFor, setSuggestionsFor] = useState('');
+  // "Search more places" (OpenStreetMap, for the smallest villages) - one request per tap, never per keystroke.
+  const [moreSearch, setMoreSearch] = useState<'idle' | 'loading' | 'done'>('idle');
   const [coordinates, setCoordinates] = useState<{lat?: number, lng?: number}>({});
   const [countries, setCountries] = useState<any[]>([]);
   const [loadingCountries, setLoadingCountries] = useState(true);
@@ -231,6 +239,7 @@ const LocationInput = ({
       // Update the country and clear city
       setSelectedCountryCode(newCountryCode);
       setCityInput('');
+      setPickedCity(null);
       setIsCustomCity(false);
       setCoordinates({});
       // Never auto-open the city list - it only opens when the user taps the field.
@@ -381,78 +390,81 @@ const LocationInput = ({
     }
   }, [country, countries]);
 
-  // Update suggested cities when country changes OR when searching without a country
+  // Suggestions: every town, city and village in the chosen country (world places search). While the field is
+  // empty, the country's best-known cities. Offline / service down: the built-in list, then OpenStreetMap.
   useEffect(() => {
     let isDisposed = false;
     const abortController = new AbortController();
+    const q = cityInput.trim();
+    setMoreSearch('idle');
 
-    const loadCities = async () => {
-      if (selectedCountryCode) {
-        // For US/CA/GB, use live lookup when user is typing to support ALL towns/cities.
-        if (isRemoteCitySearchCountry(selectedCountryCode) && cityInput.trim().length >= 2) {
-          try {
-            const results = await searchCitiesForCountry(selectedCountryCode, cityInput, {
-              limit: 10,
-              signal: abortController.signal
-            });
-            if (!isDisposed) setSuggestedCities(results);
-          } catch (e) {
-            // If lookup fails (offline/rate limited), fall back to bundled major cities.
-            if (!isDisposed) {
-              const fallback = getCitiesForCountry(selectedCountryCode)
-                .filter(c => c.name.toLowerCase().includes(cityInput.toLowerCase()))
-                .slice(0, 10);
-              setSuggestedCities(fallback);
-            }
-          }
-          return;
-        }
+    if (!selectedCountryCode) {
+      setSuggestedCities([]);
+      return undefined;
+    }
+    if (!q || (pickedCity && q === pickedCity)) {
+      setSuggestedCities(getCitiesForCountry(selectedCountryCode));
+      setSuggestionsFor('');
+      setIsSearchingCities(false);
+      return undefined;
+    }
 
-        const cities = getCitiesForCountry(selectedCountryCode);
-        if (!isDisposed) setSuggestedCities(cities);
+    setIsSearchingCities(true);
+    const timer = window.setTimeout(async () => {
+      const found = await searchWorldPlaces(selectedCountryCode, q, { limit: 15, signal: abortController.signal });
+      if (isDisposed) return;
+      if (found) {
+        setSuggestedCities(found);
+        setSuggestionsFor(q);
+        setIsSearchingCities(false);
         return;
       }
-
-      // No country selected - don't show any city suggestions
-      // User MUST select a country first before seeing cities
-      if (!isDisposed) setSuggestedCities([]);
-    };
-
-    // Debounce the live search a bit to avoid hammering the endpoint.
-    const shouldDebounce = selectedCountryCode && isRemoteCitySearchCountry(selectedCountryCode) && cityInput.trim().length >= 2;
-    const timer = window.setTimeout(() => {
-      void loadCities();
-    }, shouldDebounce ? 300 : 0);
+      // World places unreachable: built-in list, then OpenStreetMap (still limited to this country).
+      const nq = normalizePlaceQuery(q);
+      const local = getCitiesForCountry(selectedCountryCode).filter((c) => normalizePlaceQuery(c.name).includes(nq));
+      if (local.length > 0 || q.length < 2) {
+        setSuggestedCities(local.slice(0, 15));
+      } else {
+        try {
+          const remote = await searchCitiesForCountry(selectedCountryCode, q, { limit: 10, signal: abortController.signal });
+          if (!isDisposed) setSuggestedCities(remote);
+        } catch {
+          if (!isDisposed) setSuggestedCities([]);
+        }
+      }
+      if (!isDisposed) setSuggestionsFor(q);
+      if (!isDisposed) setIsSearchingCities(false);
+    }, 200);
 
     return () => {
       isDisposed = true;
       abortController.abort();
       window.clearTimeout(timer);
     };
-  }, [selectedCountryCode, cityInput]);
+  }, [selectedCountryCode, cityInput, pickedCity]);
 
-  // Update coordinates when city changes
-  useEffect(() => {
-    // GPS coordinates are more precise than any city-centre lookup - keep them.
-    if (gpsCoordsRef.current) return;
-    // For US/CA/GB we use live city search, so bundled coordinate lookup may be incomplete.
-    if (selectedCountryCode && cityInput && !isRemoteCitySearchCountry(selectedCountryCode)) {
-      const cityData = getCityCoordinates(selectedCountryCode, cityInput);
-      if (cityData) {
-        setCoordinates({ lat: cityData.latitude, lng: cityData.longitude });
-        setIsCustomCity(false);
-      } else {
-        setCoordinates({});
-        setIsCustomCity(true);
-      }
+  const handleSearchMorePlaces = async () => {
+    const q = cityInput.trim();
+    if (!selectedCountryCode || q.length < 2 || moreSearch === 'loading') return;
+    setMoreSearch('loading');
+    try {
+      const remote = await searchCitiesForCountry(selectedCountryCode, q, { limit: 10 });
+      const seen = new Set(suggestedCities.map((c) => `${normalizePlaceQuery(c.name)}|${normalizePlaceQuery(c.state || '')}`));
+      const extra = remote.filter((c) => !seen.has(`${normalizePlaceQuery(c.name)}|${normalizePlaceQuery(c.state || '')}`));
+      setSuggestedCities((prev) => [...prev, ...extra]);
+    } catch {
+      // offline - nothing more to add
+    } finally {
+      setMoreSearch('done');
     }
-  }, [selectedCountryCode, cityInput]);
+  };
 
   const handleCountryChange = (countryCode: string) => {
     const selectedCountry = countries.find(c => c.code === countryCode);
     if (selectedCountry) {
       setSelectedCountryCode(countryCode);
       setCityInput('');
+      setPickedCity(null);
       setIsCustomCity(false);
       setCoordinates({});
       setShowCitySuggestions(false); // Stay closed until the user taps the city field
@@ -484,6 +496,7 @@ const LocationInput = ({
     setIsUsingGps(false);
     setLocationError(null);
     setCityInput(selectedCity.name);
+    setPickedCity(selectedCity.name);
     setShowCitySuggestions(false);
     setIsCustomCity(false);
     setCoordinates({ lat: selectedCity.latitude, lng: selectedCity.longitude });
@@ -533,29 +546,21 @@ const LocationInput = ({
       setLocationPromptAnswered(true);
     }
     setCityInput(value);
-    // Show suggestions when typing (with or without country selected)
-    setShowCitySuggestions(value.length >= 2 || selectedCountryCode !== '');
-
-    // Check if it matches a major city
-    const cityData = selectedCountryCode && !isRemoteCitySearchCountry(selectedCountryCode)
-      ? getCityCoordinates(selectedCountryCode, value)
-      : null;
+    setShowCitySuggestions(selectedCountryCode !== '');
+    // Typing means no town is chosen yet (unless GPS found them and they're only naming the place).
+    setPickedCity(keepGps && value.trim() ? value : null);
     const selectedCountry = countries.find(c => c.code === selectedCountryCode);
+    setCoordinates(keepGps ? { lat: keepGps.lat, lng: keepGps.lng } : {});
+    setIsCustomCity(!keepGps);
 
-    // Keep local coordinates in step with what's sent up - previously a typed
-    // city kept the last picked city's coordinates here (US/CA/GB), so a later
-    // postcode edit re-sent the wrong place.
-    setCoordinates(keepGps ? { lat: keepGps.lat, lng: keepGps.lng } : cityData ? { lat: cityData.latitude, lng: cityData.longitude } : {});
-    setIsCustomCity(!keepGps && !cityData);
-    
     onLocationChange({
       country: selectedCountry?.name || '',
       countryCode: selectedCountryCode,
       city: value,
       zipCode,
-      latitude: keepGps ? keepGps.lat : cityData?.latitude,
-      longitude: keepGps ? keepGps.lng : cityData?.longitude,
-      isCustomCity: keepGps ? false : !cityData
+      latitude: keepGps ? keepGps.lat : undefined,
+      longitude: keepGps ? keepGps.lng : undefined,
+      isCustomCity: !keepGps
     });
   };
 
@@ -614,13 +619,19 @@ const LocationInput = ({
         setDetectionMethod('gps');
       }
 
+      // Name the place: the reverse-geocoded name, or else the nearest town in that country from world places.
+      let cityName = here.city || '';
+      if (!cityName && countryCode) {
+        const nearest = await nearestWorldPlace(here.latitude, here.longitude, countryCode);
+        if (nearest) cityName = nearest.name;
+      }
       gpsCoordsRef.current = { lat: here.latitude, lng: here.longitude };
-      gpsNeedsCityNameRef.current = !here.city;
+      gpsNeedsCityNameRef.current = !cityName;
       setIsUsingGps(true);
       setCoordinates({ lat: here.latitude, lng: here.longitude });
       setIsCustomCity(false);
-      const cityName = here.city || '';
       setCityInput(cityName);
+      setPickedCity(cityName || null);
       onLocationChange({
         country: countryName,
         countryCode,
@@ -664,32 +675,18 @@ const LocationInput = ({
     }
   };
 
-  // A typed city that isn't in our suggestion list has no coordinates, which
-  // left that person with no real distance to anyone. When the field loses
-  // focus, look the typed name up once and attach its coordinates.
+  // Leaving the field with a name typed but not picked: if it matches exactly one listed town, pick that one
+  // (saves a tap); otherwise the field asks them to choose from the list.
   const handleCityBlur = async () => {
     const typed = cityInput.trim();
-    if (disabled || gpsCoordsRef.current || typed.length < 2 || !selectedCountryCode || latestRef.current.hasCoords) return;
-    try {
-      const matches = await searchCitiesForCountry(selectedCountryCode, typed, { limit: 5 });
-      const best = matches.find(m => m.name.toLowerCase() === typed.toLowerCase()) || matches[0];
-      // Ignore if the user has since picked/typed something else.
-      if (!best || latestRef.current.cityInput.trim() !== typed || latestRef.current.hasCoords || gpsCoordsRef.current) return;
-      setCoordinates({ lat: best.latitude, lng: best.longitude });
-      setIsCustomCity(false);
-      const selectedCountry = countries.find(c => c.code === selectedCountryCode);
-      onLocationChange({
-        country: selectedCountry?.name || '',
-        countryCode: selectedCountryCode,
-        city: cityInput,
-        zipCode,
-        latitude: best.latitude,
-        longitude: best.longitude,
-        isCustomCity: false
-      });
-    } catch {
-      // Offline / rate-limited: the save step still falls back to the
-      // country's capital, as before.
+    if (disabled || gpsCoordsRef.current || typed.length < 2 || !selectedCountryCode || pickedCity) return;
+    const nq = normalizePlaceQuery(typed);
+    const found = (await searchWorldPlaces(selectedCountryCode, typed, { limit: 15 })) ?? suggestedCities;
+    const exact = found.filter((c) => normalizePlaceQuery(c.name) === nq || normalizePlaceQuery(placeLabel(c)) === nq);
+    // Ignore if the user has since picked/typed something else.
+    if (latestRef.current.cityInput.trim() !== typed || latestRef.current.hasCoords || gpsCoordsRef.current) return;
+    if (exact.length === 1 || (exact.length > 1 && exact.every((c) => c.state === exact[0].state))) {
+      handleCitySelect(exact[0]);
     }
   };
 
@@ -708,9 +705,15 @@ const LocationInput = ({
 
   latestRef.current = { cityInput, hasCoords: coordinates.lat != null && coordinates.lng != null };
 
-  const filteredCities = suggestedCities.filter(city =>
-    cityInput === '' || city.name.toLowerCase().includes(cityInput.toLowerCase())
-  ).slice(0, 10); // Show max 10 suggestions, all cities when input is empty
+  const typedQuery = cityInput.trim();
+  const showingPopular = !typedQuery || (!!pickedCity && typedQuery === pickedCity);
+  const filteredCities = showingPopular
+    ? suggestedCities.slice(0, 10)
+    : suggestionsFor === typedQuery
+      ? suggestedCities.slice(0, 25)
+      : [];
+  const awaitingResults = !showingPopular && suggestionsFor !== typedQuery;
+  const cityNeedsPick = !!selectedCountryCode && !!cityInput.trim() && !pickedCity && !isUsingGps;
 
   const selectedCountryData = getCountryByCode(selectedCountryCode);
 
@@ -744,7 +747,7 @@ const LocationInput = ({
       {!isProfileEdit && isDetecting && (
         <div className={ui.detecting}>
           <Loader2 className={`w-4 h-4 animate-spin ${isDark ? 'text-pink-400' : 'text-blue-600'}`} />
-          <span className={ui.detectingText}>Detecting your location...</span>
+          <span className={ui.detectingText}>Finding your location…</span>
         </div>
       )}
 
@@ -766,7 +769,7 @@ const LocationInput = ({
             </span>
           )}
           {isProfileEdit && (
-            <span className="flex items-center gap-1 text-xs text-black" aria-label="Location locked">
+            <span className={`flex items-center gap-1 text-xs ${isDark ? "text-white/45" : "text-black"}`} aria-label="Location locked">
               <Lock className="w-3 h-3" />
               <span className="text-[10px]">Auto-detect only</span>
             </span>
@@ -779,7 +782,7 @@ const LocationInput = ({
             <div className="flex items-center gap-2">
               <span className="font-medium">{country || 'Detecting...'}</span>
               {selectedCountryData?.continent === 'Africa' && (
-                <span className={`text-xs ${isDark ? 'text-emerald-400' : 'text-green-600'}`}>🌍 Africa</span>
+                <span className={`text-xs ${isDark ? 'text-emerald-400' : 'text-green-600'}`}>Africa</span>
               )}
             </div>
             <Lock className={`w-4 h-4 ${isDark ? 'text-white/45' : 'text-muted-foreground'}`} />
@@ -803,7 +806,7 @@ const LocationInput = ({
                     <div className="flex items-center justify-between w-full">
                       <span>{countryItem.name}</span>
                       {countryItem.continent === 'Africa' && (
-                        <span className={`text-xs ml-2 ${isDark ? 'text-emerald-400' : 'text-green-600'}`}>🌍 Africa</span>
+                        <span className={`text-xs ml-2 ${isDark ? 'text-emerald-400' : 'text-green-600'}`}>Africa</span>
                       )}
                     </div>
                   </SelectItem>
@@ -821,7 +824,7 @@ const LocationInput = ({
           <div className={ui.readOnlyBox}>
             <div className="flex items-center gap-2">
               <span className="font-medium">
-                Detecting your location...
+                Finding your location…
               </span>
             </div>
             <Loader2 className={`w-4 h-4 animate-spin ${isDark ? 'text-white/45' : 'text-muted-foreground'}`} />
@@ -866,12 +869,11 @@ const LocationInput = ({
             onChange={(e) => !disabled && handleCityInputChange(e.target.value)}
             onFocus={handleCityFocus}
             onBlur={() => { void handleCityBlur(); }}
-            placeholder={isDark
-              ? 'City'
-              : selectedCountryData?.name
-                ? `Select a city in ${selectedCountryData.name} or type to search`
-                : 'Type your city name (at least 2 characters)'}
-            autoComplete="address-level2"
+            placeholder={selectedCountryData?.name ? `Search towns in ${selectedCountryData.name}` : 'Search your town'}
+            autoComplete="off"
+            role="combobox"
+            aria-expanded={locationPrompt === 'closed' && showCitySuggestions}
+            aria-autocomplete="list"
             className={ui.field(!!errors.city)}
             disabled={disabled}
           />
@@ -928,68 +930,54 @@ const LocationInput = ({
               </div>
             )}
 
-            {/* City Suggestions Dropdown */}
-            {locationPrompt === 'closed' && showCitySuggestions && filteredCities.length > 0 && (
+            {/* Town suggestions: pick one (every town, city and village in the country) */}
+            {locationPrompt === 'closed' && showCitySuggestions && !!selectedCountryCode && (filteredCities.length > 0 || cityInput.trim().length > 0) && (
               <Card className={ui.suggestions}>
-                <CardContent className="p-2">
-                  <div className={`text-xs mb-2 px-2 ${ui.muted}`}>
-                    {cityInput === '' && selectedCountryData
-                      ? `📍 Available cities in ${selectedCountryData.name} (click to select):`
-                      : selectedCountryData
-                      ? `🔍 Matching cities in ${selectedCountryData.name}:`
-                      : `🔍 Matching cities (select one):`
-                    }
+                <CardContent className="p-1.5" role="listbox" aria-label={`Towns in ${selectedCountryData?.name || 'your country'}`}>
+                  <div className={`flex items-center justify-between px-2 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wide ${ui.muted}`}>
+                    <span>{showingPopular ? `Popular in ${selectedCountryData?.name || "your country"}` : `In ${selectedCountryData?.name || "your country"}`}</span>
+                    {(isSearchingCities || awaitingResults) && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-label="Searching" />}
                   </div>
-                  {filteredCities.map((city, index) => (
-                    <Button
-                      key={index}
+                  {filteredCities.map((c, index) => (
+                    <button
+                      key={`${c.name}|${c.state || ''}|${index}`}
                       type="button"
-                      variant="ghost"
-                      className={ui.suggestionItem}
-                      onClick={() => handleCitySelect(city)}
+                      role="option"
+                      aria-selected={pickedCity === c.name}
+                      // pointerdown, not click: picking must win over the input's blur
+                      onPointerDown={(e) => { e.preventDefault(); handleCitySelect(c); }}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleCitySelect(c); } }}
+                      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${isDark ? 'hover:bg-white/10 focus-visible:bg-white/10' : 'hover:bg-pink-50 focus-visible:bg-pink-50'} focus-visible:outline-none`}
                     >
-                      <div className="flex items-center justify-between w-full">
-                        <div>
-                          <div className="font-medium">{city.name}</div>
-                          {city.state && (
-                            <div className={`text-xs ${ui.muted}`}>{city.state}</div>
-                          )}
-                          <div className={`flex items-center gap-2 text-xs ${ui.muted}`}>
-                            {city.population && (
-                              <span>~{(city.population / 1000000).toFixed(1)}M people</span>
-                            )}
-                            {city.zipCode && (
-                              <span className={`px-1 py-0.5 rounded text-xs ${isDark ? 'bg-white/10 text-white/80' : 'bg-blue-100 text-blue-600'}`}>
-                                {city.zipCode}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        <Check className={`w-4 h-4 ${isDark ? 'text-emerald-400' : 'text-green-600'}`} />
-                      </div>
-                    </Button>
+                      <MapPin className={`h-4 w-4 shrink-0 ${isDark ? 'text-pink-300/80' : 'text-pink-500'}`} aria-hidden="true" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-medium">{c.name}</span>
+                        {(c.state || selectedCountryData?.name) && (
+                          <span className={`block truncate text-xs ${ui.muted}`}>
+                            {[c.state, selectedCountryData?.name].filter(Boolean).join(', ')}
+                          </span>
+                        )}
+                      </span>
+                    </button>
                   ))}
-                  
-                  {cityInput && !filteredCities.some(c => 
-                    c.name.toLowerCase() === cityInput.toLowerCase()
-                  ) && (
-                    <div className={`border-t pt-2 mt-2 ${isDark ? 'border-white/10' : ''}`}>
-                      <div className={`text-xs px-2 mb-1 ${isDark ? 'text-amber-300/90' : 'text-orange-600'}`}>
-                        Don't see your city? You can still continue:
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className={`w-full justify-start text-left h-auto p-2 ${isDark ? 'text-amber-300 hover:bg-white/10 hover:text-amber-200' : 'text-orange-600'}`}
-                        onClick={() => setShowCitySuggestions(false)}
-                      >
-                        <div className="flex items-center gap-2">
-                          <MapPin className="w-4 h-4" />
-                          Use "{cityInput}" (custom location)
-                        </div>
-                      </Button>
-                    </div>
+                  {awaitingResults && (
+                    <p className={`px-2.5 py-2 text-sm ${ui.muted}`}>Searching…</p>
                   )}
+                  {cityInput.trim().length >= 2 && !awaitingResults && !isSearchingCities && filteredCities.length === 0 && (
+                    <p className={`px-2.5 py-2 text-sm ${ui.muted}`}>No towns found for "{cityInput.trim()}".</p>
+                  )}
+                  {cityInput.trim().length >= 2 && !awaitingResults && !isSearchingCities && moreSearch !== 'done' && (
+                    <button
+                      type="button"
+                      onPointerDown={(e) => { e.preventDefault(); void handleSearchMorePlaces(); }}
+                      className={`mt-1 flex w-full items-center gap-2 border-t px-2.5 pb-1.5 pt-2.5 text-left text-[13px] font-semibold ${isDark ? 'border-white/10 text-pink-300' : 'border-gray-100 text-pink-600'}`}
+                    >
+                      {moreSearch === 'loading' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                      Can't find your town? Search more places
+                    </button>
+                  )}
+                  {/* GeoNames data is CC BY 4.0: credit required */}
+                  <p className={`px-2.5 pb-0.5 pt-1.5 text-right text-[10px] ${ui.muted}`}>Places: GeoNames</p>
                 </CardContent>
               </Card>
             )}
@@ -1065,10 +1053,10 @@ const LocationInput = ({
               <Check className="w-3 h-3" />
               Exact location found
             </span>
-          ) : isCustomCity ? (
+          ) : cityNeedsPick ? (
             <span className={`flex items-center gap-1 ${isDark ? 'text-amber-300/90' : 'text-orange-600'}`}>
               <MapPin className="w-3 h-3" />
-              Custom location (may affect matching accuracy)
+              Choose your town from the list
             </span>
           ) : null}
         </div>

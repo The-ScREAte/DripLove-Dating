@@ -71,5 +71,5 @@ export function extractDuplicateFaceDetails(
 }
 
 export function formatDuplicateFaceMessage(details?: DuplicateFaceDetails | null): string {
-  return `User already exists. Reference code: ${getFaceReferenceCode(details)}.`;
+  return `This face is already on another DripLove account. If it's yours, sign in to that one. Ref: ${getFaceReferenceCode(details)}.`;
 }

@@ -99,7 +99,7 @@ const Unsubscribe: React.FC = () => {
       }
 
       if (!subscription) {
-        throw new Error('No active subscription found');
+        throw new Error("You don't have an active subscription.");
       }
 
       // For iOS/Android IAP subscriptions, redirect to native settings
@@ -128,8 +128,8 @@ const Unsubscribe: React.FC = () => {
         // Only show instructions if redirect failed
         if (showManageInstructions) {
           toast({
-            title: 'Manual Cancellation Required',
-            description: `Please cancel your subscription in ${platform === 'ios' ? 'Apple' : 'Google Play'} Settings.`,
+            title: 'One more step',
+            description: `Finish cancelling in your ${platform === 'ios' ? 'Apple' : 'Google Play'} settings.`,
             variant: 'destructive'
           });
         }
@@ -149,8 +149,8 @@ const Unsubscribe: React.FC = () => {
         }
 
         toast({
-          title: 'Subscription Cancelled',
-          description: `Your subscription has been cancelled. You will remain premium until ${subscription.expires_at ? new Date(subscription.expires_at).toLocaleDateString() : 'the end of your period'}.`,
+          title: 'Subscription cancelled',
+          description: `You'll keep Premium until ${subscription.expires_at ? new Date(subscription.expires_at).toLocaleDateString() : 'the end of your billing period'}.`,
         });
       } else {
         // Fallback for other payment methods
@@ -169,14 +169,14 @@ const Unsubscribe: React.FC = () => {
         }
 
         toast({
-          title: 'Subscription Cancelled',
-          description: 'Your subscription has been successfully cancelled.',
+          title: 'Subscription cancelled',
+          description: 'Your subscription is now cancelled.',
         });
       }
 
       navigate('/');
     } catch (err: any) {
-      setError(err.message || 'Failed to cancel subscription.');
+      setError(err.message || "Couldn't cancel. Please try again or contact support.");
     } finally {
       setLoading(false);
     }
@@ -185,7 +185,7 @@ const Unsubscribe: React.FC = () => {
   return (
   <div className="min-h-fill flex flex-col items-center justify-center bg-gradient-to-br from-pink-400 via-purple-500 to-indigo-600 p-4">
       <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full text-center border-4 border-red-300/60 relative animate-fade-in">
-        <h1 className="text-2xl font-bold mb-4 text-gray-900">Cancel Subscription</h1>
+        <h1 className="text-2xl font-bold mb-4 text-gray-900">Cancel subscription</h1>
         
         {showManageInstructions ? (
           <div className="text-left space-y-4">
@@ -226,11 +226,11 @@ const Unsubscribe: React.FC = () => {
           </div>
         ) : (
           <>
-            <p className="mb-4 text-gray-700">To confirm, type <span className="font-mono bg-gray-100 px-2 py-1 rounded">{REQUIRED_PHRASE}</span> below and click Unsubscribe.</p>
+            <p className="mb-4 text-gray-700">To confirm, type <span className="font-mono bg-gray-100 px-2 py-1 rounded">{REQUIRED_PHRASE}</span> below, then tap Unsubscribe.</p>
             <Input
               value={confirmation}
               onChange={e => setConfirmation(e.target.value)}
-              placeholder="Type the phrase exactly..."
+              placeholder="Type the phrase here"
               className="mb-2"
             />
             {error && <div className="text-red-500 text-sm mb-2">{error}</div>}
@@ -243,7 +243,7 @@ const Unsubscribe: React.FC = () => {
             <Button variant="line" size="md" className="w-full mt-2"
               onClick={() => navigate('/')}
             >
-              Cancel
+              Keep my subscription
             </Button>
           </>
         )}

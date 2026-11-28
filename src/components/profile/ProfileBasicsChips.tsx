@@ -4,6 +4,7 @@ import { Home, Ruler, Briefcase, GraduationCap, User, Heart, Compass, Wine, Plus
 import { FAMILY_PLANS_OPTIONS, SOCIAL_MEDIA_OPTIONS } from '@/constants/profileTraits';
 import { formatHeightShort } from '@/utils/profileFormat';
 import { displayValue } from '../profile-card/profileCardUtils';
+import { SECTION_ACCENTS } from './sectionAccents';
 
 interface ProfileBasicsChipsProps {
   editedProfile: any;
@@ -172,7 +173,11 @@ const ProfileBasicsChips = ({ editedProfile, onOpenSection }: ProfileBasicsChips
       style={{ height: 26, minHeight: 26, padding: '0 10px' }}
       className="flex items-center gap-1.5 rounded-full bg-white/[0.06] text-white/85 text-[12px] leading-none whitespace-nowrap hover:bg-white/10 transition-colors capitalize shrink-0 [&_svg]:text-white/55"
     >
-      {chip.icon}
+      {/* Icon takes the colour of the section the chip opens, so chips and
+          section headers read as one system. */}
+      <span className="flex items-center [&_svg]:!text-current" style={{ color: SECTION_ACCENTS[chip.section]?.fg }}>
+        {chip.icon}
+      </span>
       {chip.label ? <span>{chip.label}</span> : <Plus className="w-3 h-3 opacity-70" />}
     </button>
   );

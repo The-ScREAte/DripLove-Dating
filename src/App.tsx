@@ -60,7 +60,7 @@ const App = ({
             onClick={() => window.location.reload()} 
             className="h-11 px-6 rounded-full bg-brand-gradient text-white font-semibold shadow-dl-brand active:scale-[0.97] dl-focus"
           >
-            Refresh App
+            Refresh app
           </button>
         </div>
       </div>

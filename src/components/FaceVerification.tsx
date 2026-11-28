@@ -123,7 +123,7 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
           }
         } catch (e) {
           console.error('[Camera] Permission request failed', e);
-          setErrorMessage('Camera permission required');
+          setErrorMessage('Please allow camera access to continue.');
           setStep(0);
           return;
         }
@@ -168,7 +168,7 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
       if (isPermissionDeniedError(error)) {
         setCameraDenied(true);
       } else {
-        setErrorMessage('Camera permission required');
+        setErrorMessage('Please allow camera access to continue.');
       }
       setStep(0);
     } finally {
@@ -230,7 +230,7 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
       }
     } catch (error) {
       console.error('Capture error:', error);
-      setErrorMessage('Failed to capture photo');
+      setErrorMessage("Couldn't take the photo. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -292,7 +292,7 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
         
         // Fallback
         setVerificationResult('error');
-        setErrorMessage("Connection error. Please try again.");
+        setErrorMessage("Couldn't connect. Please try again.");
         setStep(3);
         return;
       }
@@ -316,13 +316,13 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
 
       // No data at all
       setVerificationResult('error');
-      setErrorMessage("No response from server. Please try again.");
+      setErrorMessage("We didn't hear back. Please try again.");
       setStep(3);
 
     } catch (err: any) {
       console.error("Submit exception:", err);
       setVerificationResult('error');
-      setErrorMessage("Network error. Check your connection and try again.");
+      setErrorMessage("You seem to be offline. Check your connection and try again.");
       setStep(3);
     } finally {
       setIsLoading(false);
@@ -342,21 +342,21 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
 
     if (code === 'NO_FACE') {
       setVerificationResult('error');
-      setErrorMessage("No face detected in your photo. Make sure your face is clearly visible.");
+      setErrorMessage("We couldn't see your face. Make sure it's fully in the frame.");
       setStep(3);
       return;
     }
 
     if (code === 'LOW_CONFIDENCE') {
       setVerificationResult('error');
-      setErrorMessage("Photo quality too low. Find better lighting and try again.");
+      setErrorMessage("That photo was a bit blurry or dark. Find better light and try again.");
       setStep(3);
       return;
     }
 
     if (code === 'INDEX_FAILED' || code === 'VALIDATION_FAILED') {
       setVerificationResult('error');
-      setErrorMessage("Could not process your photo. Try again with better lighting.");
+      setErrorMessage("Couldn't read that photo. Try again in better light.");
       setStep(3);
       return;
     }
@@ -371,7 +371,7 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
 
     // Generic fallback
     setVerificationResult('error');
-    setErrorMessage("Verification failed. Please try again.");
+    setErrorMessage("Couldn't verify you this time. Please try again.");
     setStep(3);
   }
 
@@ -403,9 +403,9 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
 
   function getCaptureLabel(): string {
     if (currentCapture === 'front') {
-      return "Photo 1 of 2 - Front";
+      return "Photo 1 of 2: Front";
     }
-    return "Photo 2 of 2 - Side";
+    return "Photo 2 of 2: Side";
   }
 
   const isCameraStep = step === 1 || step === 2;
@@ -520,7 +520,7 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
             className="w-full"
           >
             <CameraIcon className="mr-2 h-5 w-5" />
-            {isLoading ? "Capturing..." : "Take Photo"}
+            {isLoading ? "Taking photo..." : "Take photo"}
           </Button>
         </div>
       )}
@@ -529,7 +529,7 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
       {step === 3 && (
         <div className="space-y-4 animate-fade-in">
           <p className="text-center text-gray-200 text-sm font-medium">
-            {verificationResult === 'none' ? 'Looks good - verifying in a moment…' : 'Review your photos'}
+            {verificationResult === 'none' ? 'Looks good. Verifying now…' : 'Review your photos'}
           </p>
 
           <div className="flex justify-center gap-4">
@@ -592,8 +592,8 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
       {step === 4 && (
         <div className="text-center space-y-4 animate-fade-in py-8">
           <div className="animate-spin h-12 w-12 border-4 border-pink-500 border-t-transparent rounded-full mx-auto" />
-          <p className="text-gray-100 font-medium">Verifying your identity...</p>
-          <p className="text-sm text-gray-400">This may take a moment</p>
+          <p className="text-gray-100 font-medium">Checking it's you...</p>
+          <p className="text-sm text-gray-400">This only takes a moment</p>
         </div>
       )}
 
@@ -604,8 +604,8 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
             <CheckCircle2 className="w-10 h-10 text-green-400" />
           </div>
           <div>
-            <p className="text-green-400 font-semibold">Face Verified!</p>
-            <p className="text-sm text-gray-300 mt-1">Your identity has been confirmed</p>
+            <p className="text-green-400 font-semibold">You're verified</p>
+            <p className="text-sm text-gray-300 mt-1">Thanks for helping keep DripLove real</p>
           </div>
         </div>
       )}
@@ -622,10 +622,10 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
             className="w-full"
           >
             <CameraIcon className="mr-2 h-5 w-5" />
-            {isLoading ? "Opening Camera..." : "Start Verification"}
+            {isLoading ? "Opening camera..." : "Start face check"}
           </Button>
           {disabled && (
-            <p className="text-xs text-amber-400 text-center">Enter your first and last name to enable verification</p>
+            <p className="text-xs text-amber-400 text-center">Add your first and last name to start</p>
           )}
           {cameraDenied && (
             <PermissionDeniedPanel kind="camera" onRetry={() => startCamera(currentCapture)} />

@@ -153,8 +153,8 @@ export const useOAuth = () => {
             return;
           }
           toast({
-            title: 'Authentication Error',
-            description: err?.message || 'Failed to open Google Sign-In',
+            title: "Couldn't sign you in",
+            description: err?.message || "Google sign-in didn't open. Please try again.",
             variant: 'destructive',
           });
           setOauthLoading(null);
@@ -193,8 +193,8 @@ export const useOAuth = () => {
             return;
           }
           toast({
-            title: 'Authentication Error',
-            description: err?.message || 'Failed to sign in with Google',
+            title: "Couldn't sign you in",
+            description: err?.message || 'Google sign-in didn\'t finish. Please try again.',
             variant: 'destructive',
           });
           setOauthLoading(null);
@@ -228,7 +228,7 @@ export const useOAuth = () => {
           const popup = window.open(oauthData.url, 'oauth', 'width=500,height=600');
           
           if (!popup) {
-            throw new Error('Popup blocked. Please allow popups for this site.');
+            throw new Error('Your browser blocked the sign-in window. Allow pop-ups for this site and try again.');
           }
 
           let isHandled = false;
@@ -327,8 +327,8 @@ export const useOAuth = () => {
                 cleanup();
                 setOauthLoading(null);
                 toast({
-                  title: 'Authentication Error',
-                  description: event.data?.error || 'Failed to complete sign in. Please try again.',
+                  title: "Couldn't sign you in",
+                  description: event.data?.error || 'Please try again.',
                   variant: 'destructive',
                 });
                 return;
@@ -349,8 +349,8 @@ export const useOAuth = () => {
         } catch (err: any) {
           console.error('[useOAuth Web Google] ❌ Error:', err);
           toast({
-            title: 'Authentication Error',
-            description: err?.message || 'Failed to open Google Sign-In',
+            title: "Couldn't sign you in",
+            description: err?.message || "Google sign-in didn't open. Please try again.",
             variant: 'destructive',
           });
           setOauthLoading(null);
@@ -406,8 +406,8 @@ export const useOAuth = () => {
             return;
           }
           toast({
-            title: 'Authentication Error',
-            description: err?.message || 'Failed to sign in with Apple',
+            title: "Couldn't sign you in",
+            description: err?.message || 'Apple sign-in didn\'t finish. Please try again.',
             variant: 'destructive',
           });
           setOauthLoading(null);
@@ -418,8 +418,8 @@ export const useOAuth = () => {
     } catch (error: any) {
       console.error(`[useOAuth] Unexpected error for ${provider}:`, error);
       toast({
-        title: 'Authentication Error',
-        description: 'An unexpected error occurred. Please try again.',
+        title: "Couldn't sign you in",
+        description: 'Something went wrong. Please try again.',
         variant: 'destructive',
       });
       setOauthLoading(null);

@@ -11,7 +11,7 @@ const RedirectHandler = () => {
   useEffect(() => {
     const handleRedirect = async () => {
       if (!id) {
-        setError('Invalid redirect link');
+        setError("This link isn't valid");
         return;
       }
 
@@ -24,7 +24,7 @@ const RedirectHandler = () => {
           .single();
 
         if (fetchError || !data) {
-          setError('Redirect link not found');
+          setError("We couldn't find this link");
           return;
         }
 
@@ -55,7 +55,7 @@ const RedirectHandler = () => {
 
       } catch (err) {
         console.error('Redirect error:', err);
-        setError('An error occurred while redirecting');
+        setError("Couldn't open this link");
       }
     };
 

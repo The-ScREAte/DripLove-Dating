@@ -790,7 +790,7 @@ const ShootYourShot = () => {
       setBest3(getBestResults(GAME_TYPE));
 
       toast({
-        title: 'Saved locally',
+        title: 'Score saved',
         description: `Level ${selectedLevel} • ${percentage.toFixed(0)}%`,
         duration: 2500,
       });
@@ -829,30 +829,30 @@ const ShootYourShot = () => {
     clearResults(GAME_TYPE);
     await clearGameResultsFromDb(GAME_TYPE);
     setBest3(getBestResults(GAME_TYPE));
-    toast({ title: 'Cleared', description: 'Your game results were cleared on this device.', duration: 2000 });
+    toast({ title: 'Scores cleared', description: 'You can start fresh.', duration: 2000 });
   };
 
   const getLevelSummaryCopy = (percentage: number) => {
     if (percentage >= 85) {
       return {
-        title: 'Certified SWISH 🏀',
+        title: 'Certified SWISH',
         message: 'You referenced their vibe and kept it engaging. This is how you get replies.',
       };
     }
     if (percentage >= 70) {
       return {
-        title: 'Solid shot ✅',
-        message: 'Good instincts. Add one more specific detail + a question to level up.',
+        title: 'Solid shot',
+        message: 'Good instincts. Add one specific detail and a question to level up.',
       };
     }
     if (percentage >= 50) {
       return {
-        title: 'Getting warm 🔥',
+        title: 'Getting warm',
         message: 'You’re close. Be more specific and avoid generic openers.',
       };
     }
     return {
-      title: 'Airball recovery mode 💨',
+      title: 'Airball recovery mode',
       message: 'Read the prompt, name something specific, then ask a playful question.',
     };
   };
@@ -873,23 +873,23 @@ const ShootYourShot = () => {
   const getResultMessage = (): { title: string; message: string; emoji: string; color: string } => {
     if (result === 'swish') {
       return {
-        title: "SWISH! 🔥",
-        message: "Perfect shot! Great reference to their interests and you asked a question. That's how you stand out!",
+        title: "SWISH!",
+        message: "Perfect shot. You picked up on their interests and asked a question. That's how you stand out.",
         emoji: "🏀✨",
         color: "green"
       };
     }
     if (result === 'brick') {
       return {
-        title: "BRICK 📦",
-        message: "Hit the rim but didn't go in. Try referencing something specific from their bio or prompt, and ask an engaging question!",
+        title: "BRICK",
+        message: "Hit the rim but didn't go in. Mention something specific from their bio or prompt, then ask a question.",
         emoji: "📦",
         color: "orange"
       };
     }
     return {
-      title: "AIRBALL 💨",
-      message: "Completely missed! Too generic or too short. Show you read their profile and bring some personality!",
+      title: "AIRBALL",
+      message: "Missed this time. It was too short or too general. Show you read their profile and let your personality in.",
       emoji: "💨",
       color: "red"
     };
@@ -916,12 +916,12 @@ const ShootYourShot = () => {
                 <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate(-1)} title="Home">
                   <Home className="w-5 h-5" />
                 </Button>
-                <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to Games">
+                <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to games">
                   <ArrowLeft className="w-5 h-5" />
                 </Button>
                 <div>
                   <h1 className="text-lg font-bold bg-gradient-to-r from-pink-500 to-purple-600 bg-clip-text text-transparent">DripLove</h1>
-                  <p className="text-xs text-gray-300">Shoot Your Shot 🎯</p>
+                  <p className="text-xs text-gray-300">Shoot Your Shot</p>
                 </div>
               </div>
               <Button variant="line" size="sm" className="text-white"
@@ -965,7 +965,7 @@ const ShootYourShot = () => {
           {best3.length > 0 && (
             <Card variant="surface">
               <CardContent className="pt-6 space-y-2">
-                <div className="font-semibold text-white">Your best 3 (this device)</div>
+                <div className="font-semibold text-white">Your top 3 on this device</div>
                 {best3.map((r, idx) => (
                   <div key={`${r.playedAt}-${idx}`} className="flex items-center justify-between text-sm">
                     <div className="text-gray-200">Level {r.level} • {r.percentage.toFixed(0)}%</div>
@@ -991,12 +991,12 @@ const ShootYourShot = () => {
             <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/')} title="Home">
                 <Home className="w-5 h-5" />
               </Button>
-              <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to Games">
+              <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to games">
                 <ArrowLeft className="w-5 h-5" />
               </Button>
               <div>
                 <h1 className="text-lg font-bold bg-gradient-to-r from-pink-500 to-purple-600 bg-clip-text text-transparent">DripLove</h1>
-                <p className="text-xs text-gray-300">Shoot Your Shot 🎯</p>
+                <p className="text-xs text-gray-300">Shoot Your Shot</p>
               </div>
             </div>
           </div>
@@ -1051,7 +1051,7 @@ const ShootYourShot = () => {
           {best3.length > 0 && (
             <Card variant="surface">
               <CardContent className="pt-6 space-y-2">
-                <div className="font-semibold text-white">Your best 3 (this device)</div>
+                <div className="font-semibold text-white">Your top 3 on this device</div>
                 {best3.map((r, idx) => (
                   <div key={`${r.playedAt}-${idx}`} className="flex items-center justify-between text-sm">
                     <div className="text-gray-200">Level {r.level} • {r.percentage.toFixed(0)}%</div>
@@ -1077,12 +1077,12 @@ const ShootYourShot = () => {
               <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/')} title="Home">
                 <Home className="w-5 h-5" />
               </Button>
-              <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to Games">
+              <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to games">
                 <ArrowLeft className="w-5 h-5" />
               </Button>
               <div>
                 <h1 className="text-sm font-bold bg-gradient-to-r from-pink-500 to-purple-600 bg-clip-text text-transparent">DripLove</h1>
-                <p className="text-xs text-gray-300">Shoot Your Shot 🎯 • {currentChallenge + 1}/{levelChallenges.length}</p>
+                <p className="text-xs text-gray-300">Shoot Your Shot • {currentChallenge + 1}/{levelChallenges.length}</p>
               </div>
             </div>
             <div className="text-right text-xs text-gray-400">Timer-based</div>
@@ -1097,7 +1097,7 @@ const ShootYourShot = () => {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Zap className="w-4 h-4 text-orange-400" />
-                <span className="text-sm font-medium text-gray-200">Time Remaining</span>
+                <span className="text-sm font-medium text-gray-200">Time left</span>
               </div>
               <div className={`text-2xl font-bold ${timeLeft <= 10 ? 'text-red-400 animate-pulse' : 'text-white'}`}>
                 {timeLeft}s
@@ -1203,7 +1203,7 @@ const ShootYourShot = () => {
                 disabled={savingResult}
                
               >
-                {savingResult ? 'Saving…' : currentChallenge < levelChallenges.length - 1 ? 'Next Challenge' : 'See Results'}
+                {savingResult ? 'Saving…' : currentChallenge < levelChallenges.length - 1 ? 'Next challenge' : 'See results'}
               </Button>
             </CardContent>
           </Card>

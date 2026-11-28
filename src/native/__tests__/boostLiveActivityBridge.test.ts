@@ -9,6 +9,7 @@ import type { BoostStartedInfo } from '@/services/boost';
 import { initBoostLiveActivityBridge, type BoostLiveActivityBridgeDeps } from '../boostLiveActivityBridge';
 
 const NOW = 1_800_000_000_000;
+let clock = NOW;
 
 function setup(opts: { native?: boolean; running?: BoostStartedInfo } = {}) {
   let startedCb: ((b: BoostStartedInfo) => void) | null = null;
@@ -39,9 +40,9 @@ function setup(opts: { native?: boolean; running?: BoostStartedInfo } = {}) {
         endedCb = null;
       };
     },
-    t: (_k, fallback) => fallback,
+    t: (_k, fallback, vars) => fallback.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => String(vars?.[k] ?? '')),
     openBoost,
-    now: () => NOW,
+    now: () => clock,
   };
   const stop = initBoostLiveActivityBridge(deps);
   return {
@@ -57,6 +58,7 @@ function setup(opts: { native?: boolean; running?: BoostStartedInfo } = {}) {
 
 let current: ReturnType<typeof setup> | null = null;
 afterEach(() => {
+  clock = NOW;
   current?.stop();
   current = null;
 });
@@ -73,6 +75,8 @@ describe('boostLiveActivityBridge', () => {
       startedAt: NOW,
       title: 'Boost is on',
       subtitle: "You're boosted",
+      endedTitle: 'Boost ended',
+      endedSubtitle: 'You were seen first for 15 min',
     });
   });
 
@@ -83,13 +87,32 @@ describe('boostLiveActivityBridge', () => {
     expect(current.plugin.start).toHaveBeenCalledWith(expect.objectContaining({ boostId: 'p1', endsAt, startedAt: NOW - 15 * 60_000 }));
   });
 
-  it('ends the native countdown when the boost ends', () => {
+  it('removes the native countdown at once when the boost is stopped early (sign out etc.)', () => {
     current = setup();
     current.fireStarted({ boostId: 'b1', endsAt: NOW + 60_000, kind: 'free' });
     current.plugin.end.mockClear();
     current.fireEnded();
     expect(current.plugin.end).toHaveBeenCalledTimes(1);
-    expect(current.plugin.end).toHaveBeenCalledWith();
+    expect(current.plugin.end).toHaveBeenCalledWith(undefined);
+  });
+
+  it('shows "Boost ended" when the boost runs its full time', () => {
+    current = setup();
+    current.fireStarted({ boostId: 'b1', endsAt: NOW + 60_000, kind: 'premium' });
+    expect(current.plugin.start).toHaveBeenCalledWith(expect.objectContaining({ endedSubtitle: 'You were seen first for 20 min' }));
+    current.plugin.end.mockClear();
+    clock = NOW + 60_000 + 800;
+    current.fireEnded();
+    expect(current.plugin.end).toHaveBeenCalledWith({ finished: true });
+  });
+
+  it('just clears (no stale "Boost ended") when the end is noticed long after', () => {
+    current = setup();
+    current.fireStarted({ boostId: 'b1', endsAt: NOW + 60_000, kind: 'free' });
+    current.plugin.end.mockClear();
+    clock = NOW + 60_000 + 3 * 60 * 60_000;
+    current.fireEnded();
+    expect(current.plugin.end).toHaveBeenCalledWith(undefined);
   });
 
   it('clears only an expired leftover at start-up when nothing is running', () => {

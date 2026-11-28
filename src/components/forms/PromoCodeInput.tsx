@@ -48,7 +48,7 @@ const PromoCodeInput = ({ value, onChange, disabled, className }: PromoCodeInput
       } else {
         setValidationResult({
           valid: false,
-          error: result.error || 'Invalid promo code'
+          error: result.error || "That code doesn't work"
         });
         onChange(value);
       }
@@ -56,7 +56,7 @@ const PromoCodeInput = ({ value, onChange, disabled, className }: PromoCodeInput
       console.error('Error validating promo code:', error);
       setValidationResult({
         valid: false,
-        error: 'Could not validate code'
+        error: "Couldn't check that code. Try again."
       });
       onChange(value);
     } finally {

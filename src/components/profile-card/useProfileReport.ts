@@ -181,7 +181,7 @@ export const useProfileReport = (options: UseProfileReportOptions) => {
         optionsRef.current.onBlocked?.(reportedUserId);
       }, BLOCK_UNDO_WINDOW_MS);
     } catch (err: unknown) {
-      setReportError(getSupabaseErrorMessage(err) || 'Failed to block user');
+      setReportError(getSupabaseErrorMessage(err) || "Couldn't block. Please try again.");
     } finally {
       setIsBlocking(false);
     }
@@ -206,7 +206,7 @@ export const useProfileReport = (options: UseProfileReportOptions) => {
       resetForm();
       // Deliberately no onBlocked(): the parent is untouched, as if nothing happened.
     } catch (err: unknown) {
-      setReportError(getSupabaseErrorMessage(err) || 'Failed to undo block');
+      setReportError(getSupabaseErrorMessage(err) || "Couldn't undo. Please try again.");
     } finally {
       setIsUndoingBlock(false);
     }

@@ -102,10 +102,15 @@ export const isLocalCountryForFreeUser = (
   return (cc || cn) === baseCountryCode;
 };
 
+/**
+ * Alternates countries (A, B, C, A...) in small random runs. With keepOrder each country's own list keeps the order
+ * it came in (the server's fair, closer-first order); without it each list is shuffled with the seed.
+ */
 export const mixByCountryRoundRobin = <T extends { country_code?: string | null; id: string }>(
   profiles: T[],
   countryCodes: string[],
-  seed: string
+  seed: string,
+  keepOrder = false
 ): T[] => {
   const orderedCountries = countryCodes.map(normalizeCountryCode).filter(Boolean);
   if (orderedCountries.length <= 1) return profiles;
@@ -119,9 +124,11 @@ export const mixByCountryRoundRobin = <T extends { country_code?: string | null;
     buckets.get(cc)!.push(p);
   }
 
-  for (const c of orderedCountries) {
-    const list = buckets.get(c)!;
-    buckets.set(c, createDeterministicShuffle(list, `${seed}_${c}`));
+  if (!keepOrder) {
+    for (const c of orderedCountries) {
+      const list = buckets.get(c)!;
+      buckets.set(c, createDeterministicShuffle(list, `${seed}_${c}`));
+    }
   }
 
   const rand = seededRandomFromString(seed);
@@ -168,7 +175,7 @@ export const buildFeedSignature = (
   const unlockedSignature = isPremium
     ? unlockedCountries.map(normalizeCountryCode).filter(Boolean).sort().join(',')
     : '';
-  return `v10_${hashStringToInt(`${base}|${unlockedSignature}|${maxDistance}|${isPremium ? 'premium' : 'free'}`).toString(36)}`;
+  return `v11_${hashStringToInt(`${base}|${unlockedSignature}|${maxDistance}|${isPremium ? 'premium' : 'free'}`).toString(36)}`;
 };
 
 export const buildSavedOrderKey = (userId: string, feedSignature: string) =>

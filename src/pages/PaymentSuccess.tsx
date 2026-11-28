@@ -1,7 +1,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Crown, Heart, RotateCcw, Users, Check, AlertCircle, ArrowLeft, Globe, Circle, SlidersHorizontal, X as XIcon } from 'lucide-react';
+import { Crown, Heart, RotateCcw, Users, AlertCircle, ArrowLeft, Globe, Circle, SlidersHorizontal, Zap, Sparkles, ChevronRight } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
@@ -13,15 +13,14 @@ import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
 // list than what Premium actually includes (Circle Up, Filtered Search and Ad
 // Frequency were missing entirely).
 const premiumFeatures = [
-  { name: 'Unlimited Daily Swipes', icon: Heart },
-  { name: 'Reverse Dislikes', icon: RotateCcw },
-  { name: 'See All Who Liked You', icon: Users },
-  { name: 'Unlock Countries', icon: Globe },
+  { name: 'Unlimited swipes', icon: Heart },
+  { name: 'See who liked you', icon: Users },
+  { name: 'Match in other countries', icon: Globe },
+  { name: 'Boost any time', icon: Zap },
+  { name: 'Undo a pass', icon: RotateCcw },
   { name: 'Circle Up', icon: Circle },
-  { name: 'Filtered Search', icon: SlidersHorizontal },
-  { name: 'Fewer Ads', icon: XIcon },
-  { name: 'Priority Support', icon: Crown },
-  { name: 'All future premium features included!', icon: Check },
+  { name: 'Filtered search', icon: SlidersHorizontal },
+  { name: 'Fewer ads', icon: Sparkles },
 ];
 
 // Single source of truth for entitlement (grace period, cancelled-until-expiry, payment_pending).
@@ -123,7 +122,7 @@ const PaymentSuccess: React.FC = () => {
         // activate premium server-side. We just need the user to log back in to see it.
         setIsAuthenticated(false);
         setIsLoading(false);
-        setError('Your session expired while you were paying. Please go back home and log in again to confirm your premium status. If you already paid, premium should activate automatically within a few minutes.');
+        setError("You were signed out while paying. Sign in again to see your Premium. If you paid, it will switch on by itself within a few minutes.");
         return;
       }
       setIsAuthenticated(true);
@@ -212,7 +211,7 @@ const PaymentSuccess: React.FC = () => {
           setUpgradeSuccess(true);
         } else {
           setError(
-            'Payment verified, but premium activation is taking a little longer than expected. It should appear automatically within a few minutes -- please reopen the app shortly. Contact support if it does not.'
+            "Payment confirmed. Premium is taking a little longer to switch on. It should appear within a few minutes, so reopen the app shortly. If it doesn't, contact support."
           );
         }
       })();
@@ -223,8 +222,8 @@ const PaymentSuccess: React.FC = () => {
     // Otherwise, redirect home.
     if (!status && !tx_ref && !transaction_id && !txnId && !fallbackReference) {
       toast({
-        title: 'Invalid Access',
-        description: 'Please initiate payment to access this page.',
+        title: 'No payment to show',
+        description: 'This page opens after you pay for Premium.',
         variant: 'default',
       });
       navigate('/');
@@ -234,8 +233,8 @@ const PaymentSuccess: React.FC = () => {
     // Handle different payment statuses
     if (status === 'cancelled') {
       toast({
-        title: 'Payment Cancelled',
-        description: 'Your payment was cancelled. No charges were made.',
+        title: 'Payment cancelled',
+        description: 'Nothing was charged.',
         variant: 'default',
       });
       setTimeout(() => navigate('/'), 2000);
@@ -244,8 +243,8 @@ const PaymentSuccess: React.FC = () => {
 
     if (status === 'failed') {
       toast({
-        title: 'Payment Failed',
-        description: 'Your payment could not be processed. Please try again.',
+        title: "Payment didn't go through",
+        description: 'Please try again.',
         variant: 'destructive',
       });
       setTimeout(() => navigate('/'), 2000);
@@ -257,7 +256,7 @@ const PaymentSuccess: React.FC = () => {
     const effectiveStatus = status || (effectiveTxnId ? 'successful' : '');
 
     if (effectiveStatus !== 'successful' || !effectiveTxnId) {
-      setError('Payment verification failed. Please contact support if money was deducted.');
+      setError("We couldn't confirm this payment. If money was taken, please contact support.");
       setRedirectCountdown(10);
       const timer = setTimeout(() => {
         navigate('/');
@@ -283,7 +282,7 @@ const PaymentSuccess: React.FC = () => {
       const { data: { session } } = await supabase.auth.getSession();
       const user = session?.user;
       if (!user) {
-        setError('Your session expired while processing this payment. Please go back home and log in again to confirm your premium status.');
+        setError('You were signed out while we checked this payment. Sign in again to see your Premium.');
         setUpgrading(false);
         setTimeout(() => navigate('/'), 2000);
         return;
@@ -301,7 +300,7 @@ const PaymentSuccess: React.FC = () => {
         if (verifyError || !verifyData?.ok || !verifyData?.verified) {
           const details = getErrorMessage(verifyError) || verifyData?.error || 'Verification failed';
           setError(
-            `Payment verification failed: ${details}. If money was deducted, contact support with reference: ${referenceToVerify}`
+            `We couldn't confirm this payment (${details}). If money was taken, contact support with this reference: ${referenceToVerify}`
           );
           return;
         }
@@ -310,7 +309,7 @@ const PaymentSuccess: React.FC = () => {
         const activated = await waitForPremiumActivation(user.id);
         if (!activated) {
           setError(
-            `Payment verified, but premium activation is taking longer than expected. If it doesn't activate soon, contact support with reference: ${referenceToVerify}`
+            `Payment confirmed. Premium is taking longer than usual to switch on. If it doesn't appear soon, contact support with this reference: ${referenceToVerify}`
           );
           return;
         }
@@ -325,7 +324,7 @@ const PaymentSuccess: React.FC = () => {
         }
       } catch (err: unknown) {
         console.error('Payment processing error:', err);
-        setError(`Payment processing failed: ${getErrorMessage(err) || 'Unknown error'}`);
+        setError(`We couldn't finish checking your payment (${getErrorMessage(err) || 'unknown error'}). If money was taken, please contact support.`);
       } finally {
         setUpgrading(false);
       }
@@ -338,7 +337,7 @@ const PaymentSuccess: React.FC = () => {
   <div className="min-h-fill flex flex-col items-center justify-center bg-gradient-to-br from-pink-400 via-purple-500 to-indigo-600 p-4">
         <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-pink-500 mx-auto mb-4"></div>
-          <p className="text-gray-600">Checking authentication...</p>
+          <p className="text-gray-600">One moment...</p>
         </div>
       </div>
     );
@@ -352,14 +351,14 @@ const PaymentSuccess: React.FC = () => {
           <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-gradient-to-br from-yellow-300 to-yellow-500 rounded-full p-3 shadow-lg">
             <AlertCircle className="w-14 h-14 text-white" />
           </div>
-          <h1 className="text-3xl font-extrabold mb-3 mt-8 text-gray-900 tracking-tight">Login Required</h1>
+          <h1 className="text-3xl font-extrabold mb-3 mt-8 text-gray-900 tracking-tight">Please sign in</h1>
           <div className="mb-6 text-gray-700 bg-yellow-50 p-4 rounded-lg border border-yellow-200">
-            {error || 'Please log in to view and confirm your payment status.'}
+            {error || 'Sign in to see and confirm your payment.'}
           </div>
           <Button variant="premium" size="lg" className="w-full"
             onClick={() => navigate('/')}
           >
-            Go to Home
+            Go home
           </Button>
         </div>
       </div>
@@ -374,12 +373,12 @@ const PaymentSuccess: React.FC = () => {
           <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-gradient-to-br from-red-400 to-red-600 rounded-full p-3 shadow-lg">
             <AlertCircle className="w-14 h-14 text-white" />
           </div>
-          <h1 className="text-3xl font-extrabold mb-3 mt-8 text-gray-900 tracking-tight">Payment Issue</h1>
+          <h1 className="text-3xl font-extrabold mb-3 mt-8 text-gray-900 tracking-tight">Payment problem</h1>
           <div className="mb-6 text-red-600 font-semibold bg-red-50 p-4 rounded-lg border border-red-200">
             {error}
             {redirectCountdown && (
               <div className="mt-2 text-sm text-gray-600">
-                Redirecting in {redirectCountdown} seconds...
+                Taking you home in {redirectCountdown}s...
               </div>
             )}
           </div>
@@ -388,16 +387,16 @@ const PaymentSuccess: React.FC = () => {
               onClick={() => navigate('/')}
             >
               <ArrowLeft className="w-5 h-5 mr-2" />
-              Try Payment Again
+              Try again
             </Button>
             <Button variant="line" size="md"
               onClick={() => navigate('/')}
             >
-              Go to Home
+              Go home
             </Button>
           </div>
           <div className="mt-6 text-xs text-gray-400">
-            Need help? Contact support with your transaction details.
+            Need help? Contact support with your payment details.
           </div>
         </div>
       </div>
@@ -422,33 +421,66 @@ const PaymentSuccess: React.FC = () => {
   }
 
   // Show success state
+  const leave = (to: string) => {
+    clearPaymentCompletedFlag();
+    navigate(to);
+  };
+  const ready = !upgrading && upgradeSuccess;
   return (
-  <div className="min-h-fill flex flex-col items-center justify-center bg-gradient-to-br from-pink-400 via-purple-500 to-indigo-600 p-3">
-      <div className="bg-white rounded-3xl shadow-2xl p-4 max-w-md w-full text-center border-4 border-yellow-300/60 relative animate-fade-in">
-        <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-gradient-to-br from-yellow-300 to-yellow-500 rounded-full p-1.5 shadow-lg animate-bounce">
-          <Crown className="w-8 h-8 text-yellow-600" />
+    <div
+      className="min-h-fill flex flex-col items-center justify-center px-4 py-8 text-white"
+      style={{ background: 'radial-gradient(120% 70% at 50% 0%, rgba(236,72,153,0.28) 0%, rgba(168,85,247,0.14) 38%, #07030a 72%)' }}
+    >
+      <div className="w-full max-w-md animate-fade-in">
+        <div className="flex flex-col items-center text-center">
+          <span
+            className="grid h-16 w-16 place-items-center rounded-full shadow-[0_10px_40px_-8px_rgba(236,72,153,0.7)]"
+            style={{ background: 'linear-gradient(135deg, #fcd34d 0%, #f59e0b 100%)' }}
+            aria-hidden="true"
+          >
+            <Crown className="h-8 w-8 text-amber-900" />
+          </span>
+          <h1 className="mt-4 text-[26px] font-extrabold leading-tight tracking-tight">You're Premium</h1>
+          <p className="mt-1.5 text-[15px] text-white/65">Payment confirmed. All of this is now yours.</p>
         </div>
-        <h1 className="text-xl font-extrabold mb-1 mt-4 text-gray-900 tracking-tight drop-shadow-lg">Welcome to Premium!</h1>
-        <p className="mb-3 text-xs text-gray-700 font-medium">Your payment was successful.<br/>You now have access to:</p>
-        <ul className="mb-3 text-left space-y-1.5">
-          {premiumFeatures.map((feature, idx) => (
-            <li key={feature.name} className="flex items-center gap-1.5 bg-gradient-to-r from-pink-600/10 to-yellow-100 rounded-lg px-2.5 py-1 shadow-sm">
-              <span className="inline-flex items-center justify-center bg-pink-600 rounded-full p-1"><feature.icon className="w-3.5 h-3.5 text-white" /></span>
-              <span className="text-gray-900 font-semibold text-xs">{feature.name}</span>
+
+        <ul className="mt-6 grid grid-cols-2 gap-2.5">
+          {premiumFeatures.map((feature) => (
+            <li key={feature.name} className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.05] px-3 py-2.5">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-pink-500/15 text-pink-300" aria-hidden="true">
+                <feature.icon className="h-4 w-4" />
+              </span>
+              <span className="text-[13px] font-semibold leading-tight text-white/90">{feature.name}</span>
             </li>
           ))}
         </ul>
-        {error && <div className="mb-2 text-xs text-red-600 font-semibold animate-shake">{error}</div>}
-        <Button variant="premium" size="md" className="w-full mt-1"
-          onClick={() => {
-            clearPaymentCompletedFlag();
-            navigate('/?premium=activated');
-          }}
-          disabled={upgrading || !upgradeSuccess}
+
+        {error && <div className="mt-4 text-center text-xs font-semibold text-red-300">{error}</div>}
+
+        {/* Main next step: pick the countries to meet people in (opens Profile > preferences > Unlock countries). */}
+        <button
+          type="button"
+          disabled={!ready}
+          onClick={() => leave('/?tab=profile&premium=activated&open=countries')}
+          className="dl-press dl-focus mt-6 flex w-full items-center gap-3 rounded-2xl bg-brand-gradient px-4 py-3.5 text-left shadow-dl-brand transition-opacity disabled:opacity-50"
         >
-          Start Dripcheck Now
-        </Button>
-        <div className="mt-3 text-[10px] text-gray-400">Enjoy your premium experience! 🎉</div>
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/20" aria-hidden="true">
+            <Globe className="h-5 w-5 text-white" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[16px] font-bold leading-tight">Explore overseas</span>
+            <span className="mt-0.5 block text-[13px] leading-tight text-white/80">Pick up to 3 countries to meet people in</span>
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-white/85" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          disabled={!ready}
+          onClick={() => leave('/?premium=activated')}
+          className="dl-focus mt-2 w-full rounded-2xl py-3 text-[14px] font-semibold text-white/70 transition-colors hover:text-white disabled:opacity-50"
+        >
+          Maybe later, start swiping
+        </button>
       </div>
     </div>
   );

@@ -132,8 +132,8 @@ const TestYourToast = () => {
         if (cancelled) return;
         console.error('Failed to load scenarios:', error);
         toast({
-          title: "Error",
-          description: "Failed to load game scenarios. Please try again.",
+          title: "Couldn't load the game",
+          description: "Check your connection and try again.",
           variant: "destructive",
         });
       } finally {
@@ -195,7 +195,7 @@ const TestYourToast = () => {
       const bonusPoints = newStreak >= 3 && newStreak % 3 === 0 ? 1 : 0;
       setScore(s => s + 1 + bonusPoints);
       if (bonusPoints > 0 && showImmediateFeedback) {
-        toast({ title: '🔥 Streak Bonus!', description: '+1 bonus point', duration: 1500 });
+        toast({ title: 'Streak bonus', description: '+1 point', duration: 1500 });
       }
     } else {
       setStreak(0);
@@ -266,7 +266,7 @@ const TestYourToast = () => {
       }
 
       toast({
-        title: 'Saved locally',
+        title: 'Score saved',
         description: `Level ${selectedLevel} • ${percentage.toFixed(0)}%`,
         duration: 2500,
       });
@@ -288,12 +288,12 @@ const TestYourToast = () => {
     const total = scenarios.length || 1;
     const percentage = (score / total) * 100;
     if (gameOver && selectedLevel && selectedLevel >= 4) {
-      return { title: "💀 Sudden Death", message: "One wrong answer ended it. Try again!" };
+      return { title: "Sudden death", message: "One wrong answer ends the round. Have another go." };
     }
-    if (percentage === 100) return { title: "🏆 Perfect Run", message: "Flawless! You're a natural." };
-    if (percentage >= 80) return { title: "🔥 Smooth", message: "Great instincts. Keep it up!" };
-    if (percentage >= 60) return { title: "💪 Solid", message: "Good work. Room to improve!" };
-    return { title: "📚 Learning", message: "Keep practicing!" };
+    if (percentage === 100) return { title: "Perfect run", message: "Flawless. You're a natural." };
+    if (percentage >= 80) return { title: "Smooth", message: "Great instincts. Keep it up." };
+    if (percentage >= 60) return { title: "Solid", message: "Good work. A little more and you're there." };
+    return { title: "Still learning", message: "Every round makes you sharper. Try again." };
   };
 
   const handleClearResults = async () => {
@@ -302,7 +302,7 @@ const TestYourToast = () => {
     await clearGameResultsFromDb(GAME_TYPE);
     setBest3([]);
     setBestByLevel({});
-    toast({ title: 'Cleared', description: 'Your game results were cleared on this device.', duration: 2000 });
+    toast({ title: 'Scores cleared', description: 'You can start fresh.', duration: 2000 });
   };
 
   if (!selectedLevel) {
@@ -315,12 +315,12 @@ const TestYourToast = () => {
                 <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate(-1)} title="Home">
                   <Home className="w-5 h-5" />
                 </Button>
-                <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to Games">
+                <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to games">
                   <ArrowLeft className="w-5 h-5" />
                 </Button>
                 <div>
                   <h1 className="text-lg font-bold bg-gradient-to-r from-pink-500 to-purple-600 bg-clip-text text-transparent">DripLove</h1>
-                  <p className="text-xs text-gray-300">Test Your Toast 🥂</p>
+                  <p className="text-xs text-gray-300">Test Your Toast</p>
                 </div>
               </div>
               <Button variant="line" size="sm" className="text-white"
@@ -336,7 +336,7 @@ const TestYourToast = () => {
           <div className="max-w-2xl mx-auto px-4 pt-2 pb-6 space-y-4">
           <Card variant="surface">
             <CardHeader>
-              <CardTitle className="text-white">Select a level</CardTitle>
+              <CardTitle className="text-white">Pick a level</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               {Object.entries(levelConfig).map(([levelStr, config]) => {
@@ -357,7 +357,7 @@ const TestYourToast = () => {
                           ))}
                         </div>
                       </div>
-                      <p className="text-sm text-gray-300">{config.difficulty} • {config.questionCount} questions{level >= 4 ? ' • 💀 Sudden Death' : ''}</p>
+                      <p className="text-sm text-gray-300">{config.difficulty} • {config.questionCount} questions{level >= 4 ? ' • Sudden death' : ''}</p>
                     </div>
                     <div className="text-right text-sm font-semibold text-white shrink-0 min-w-[48px]">
                       {levelBest ? `${levelBest.percentage.toFixed(0)}%` : '—'}
@@ -372,7 +372,7 @@ const TestYourToast = () => {
           {best3.length > 0 && (
             <Card variant="surface">
               <CardHeader>
-                <CardTitle className="text-white">Your best 3 (this device)</CardTitle>
+                <CardTitle className="text-white">Your top 3 on this device</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
                 {best3.map((r, idx) => (
@@ -404,12 +404,12 @@ const TestYourToast = () => {
             <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/')} title="Home">
                 <Home className="w-5 h-5" />
               </Button>
-              <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to Games">
+              <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to games">
                 <ArrowLeft className="w-5 h-5" />
               </Button>
               <div>
                 <h1 className="text-lg font-bold bg-gradient-to-r from-pink-500 to-purple-600 bg-clip-text text-transparent">DripLove</h1>
-                <p className="text-xs text-gray-300">Test Your Toast 🥂</p>
+                <p className="text-xs text-gray-300">Test Your Toast</p>
               </div>
             </div>
           </div>
@@ -461,7 +461,7 @@ const TestYourToast = () => {
               <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate(-1)} title="Home">
                 <Home className="w-5 h-5" />
               </Button>
-              <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to Games">
+              <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to games">
                 <ArrowLeft className="w-5 h-5" />
               </Button>
               <div>
@@ -507,14 +507,14 @@ const TestYourToast = () => {
             <CardContent className="flex items-center justify-center py-12">
               <div className="flex flex-col items-center gap-3">
                 <Loader2 className="w-8 h-8 animate-spin text-orange-400" />
-                <p className="text-gray-300">Loading scenarios...</p>
+                <p className="text-gray-300">Loading...</p>
               </div>
             </CardContent>
           </Card>
         ) : !currentScenario ? (
           <Card variant="surface" className="mb-6">
             <CardContent className="py-12 text-center text-gray-300">
-              No scenarios available
+              Nothing to play right now. Please check back soon.
             </CardContent>
           </Card>
         ) : (
@@ -582,7 +582,7 @@ const TestYourToast = () => {
                 onClick={handleNext}
                
               >
-                {questionIndex < scenarios.length - 1 ? 'Next Question' : 'See Results'}
+                {questionIndex < scenarios.length - 1 ? 'Next question' : 'See results'}
               </Button>
             </CardContent>
           </Card>

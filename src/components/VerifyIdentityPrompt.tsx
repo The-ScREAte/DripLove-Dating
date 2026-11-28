@@ -25,9 +25,9 @@ const VerifyIdentityPrompt = ({ open, onClose, onVerifyNow }: VerifyIdentityProm
           <div className="w-14 h-14 bg-purple-500/10 rounded-full flex items-center justify-center mx-auto mb-2">
             <ShieldCheck className="w-7 h-7 text-purple-400" />
           </div>
-          <DialogTitle className="text-white text-center">Verify Your Identity</DialogTitle>
+          <DialogTitle className="text-white text-center">Show you're really you</DialogTitle>
           <DialogDescription className="text-gray-300 text-center">
-            Verified profiles get more matches and show others you're really you. It only takes a minute.
+            A quick face check adds a verified badge to your profile, so people know you're real. It takes about a minute.
           </DialogDescription>
         </DialogHeader>
 
@@ -35,12 +35,12 @@ const VerifyIdentityPrompt = ({ open, onClose, onVerifyNow }: VerifyIdentityProm
           <Button variant="primary" size="md" className="w-full"
             onClick={handleVerifyNow}
           >
-            Verify Now
+            Verify now
           </Button>
           <Button variant="quiet" size="md" className="w-full"
             onClick={onClose}
           >
-            Maybe Later
+            Maybe later
           </Button>
         </div>
       </DialogContent>

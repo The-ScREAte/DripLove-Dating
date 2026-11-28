@@ -411,7 +411,7 @@ const CircleUpCall = () => {
             <div className="w-16 h-16 rounded-full bg-white/10 flex items-center justify-center">
               <VideoOff className="w-7 h-7 text-white/60" />
             </div>
-            <p className="text-white font-semibold text-center">Call could not start</p>
+            <p className="text-white font-semibold text-center">Couldn't start the call</p>
             <p className="text-white/45 text-sm text-center max-w-xs">{errorText}</p>
             <button
               type="button"

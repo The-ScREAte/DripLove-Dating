@@ -62,7 +62,7 @@ const MusicPlayerModal = ({ link, label, onClose }: MusicPlayerModalProps) => {
         <div className="flex items-center justify-between px-3 py-2 border-b border-pink-500/20">
           <span className="text-xs font-medium text-white/85 truncate flex items-center gap-1.5">
             <EqualizerBars animate={isPlaying} />
-            {label || 'Now Playing'}
+            {label || 'Now playing'}
           </span>
           <button
             onClick={onClose}
@@ -86,7 +86,7 @@ const MusicPlayerModal = ({ link, label, onClose }: MusicPlayerModalProps) => {
           />
         ) : (
           <div className="p-4 text-center space-y-2">
-            <p className="text-xs text-gray-400">This link can't be embedded for in-app playback.</p>
+            <p className="text-xs text-gray-400">This link can't play inside the app.</p>
             <a
               href={link}
               target="_blank"

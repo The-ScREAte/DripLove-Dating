@@ -194,37 +194,40 @@ export function validateStep(step: StepId, ctx: StepContext): StepErrors {
 
   switch (step) {
     case 'account': {
-      if (!f.email.trim()) e.email = 'Email is required';
-      else if (!EMAIL_RE.test(f.email.trim())) e.email = 'Please enter a valid email address (e.g., name@domain.com)';
+      if (!f.email.trim()) e.email = 'Please add your email';
+      else if (!EMAIL_RE.test(f.email.trim())) e.email = "That email doesn't look right. Try name@example.com";
       else {
         const fix = emailTypoFix(f.email.trim());
         if (fix) e.email = `Did you mean ${fix}?`;
       }
-      if (!f.password) e.password = 'Password is required';
-      else if (f.password.length < MIN_PASSWORD) e.password = 'Password must be at least 6 characters long';
-      if (!f.confirmPassword) e.confirmPassword = 'Please confirm your password';
+      if (!f.password) e.password = 'Please create a password';
+      else if (f.password.length < MIN_PASSWORD) e.password = 'Use at least 6 characters';
+      if (!f.confirmPassword) e.confirmPassword = 'Please type your password again';
       else if (f.password !== f.confirmPassword) e.confirmPassword = "Passwords don't match";
       break;
     }
     case 'you': {
-      if (!f.firstName.trim()) e.firstName = 'First name is required';
-      if (!f.lastName.trim()) e.lastName = 'Last name is required';
-      if (!f.dateOfBirth) e.dateOfBirth = 'Date of birth is required';
+      if (!f.firstName.trim()) e.firstName = 'Please add your first name';
+      if (!f.lastName.trim()) e.lastName = 'Please add your last name';
+      if (!f.dateOfBirth) e.dateOfBirth = 'Please add your date of birth';
       else {
         const dob = getDateOfBirthError(f.dateOfBirth);
         if (dob) e.dateOfBirth = dob;
       }
-      if (!f.gender) e.gender = 'Gender is required';
+      if (!f.gender) e.gender = 'Please choose your gender';
       break;
     }
     case 'looking': {
-      if (!f.preference) e.preference = 'Preference is required';
-      if (!f.relationshipIntent) e.relationshipIntent = 'Relationship intent is required';
+      if (!f.preference) e.preference = "Please choose who you'd like to meet";
+      if (!f.relationshipIntent) e.relationshipIntent = "Please choose what you're looking for";
       break;
     }
     case 'location': {
       // Country is optional (Apple's guidelines); a city is what matters.
-      if (!f.city.trim()) e.city = 'City is required';
+      if (!f.city.trim()) e.city = 'Please add your town or city';
+      // A town counts only once it is picked from the list (or found by GPS): that guarantees it exists, is in
+      // their country and has real coordinates for distances. Typed text alone is not accepted.
+      else if (f.isCustomCity) e.city = 'Please choose your town from the list';
       break;
     }
     case 'work': {
@@ -237,12 +240,12 @@ export function validateStep(step: StepId, ctx: StepContext): StepErrors {
     }
     case 'signs': {
       if ((!Array.isArray(f.adinkraSymbols) || f.adinkraSymbols.length < MIN_SIGNS)) {
-        e.adinkraSymbols = 'Please select at least one cultural sign';
+        e.adinkraSymbols = 'Pick at least one sign';
       }
       break;
     }
     case 'face': {
-      if (!ctx.faceVerified) e.faceVerification = 'Face verification is required to continue';
+      if (!ctx.faceVerified) e.faceVerification = 'Verify your face to continue';
       break;
     }
     case 'photos': {

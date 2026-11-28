@@ -157,22 +157,22 @@ const ProfileSummaryCard = ({ currentUser }: ProfileSummaryCardProps) => {
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4">
-      <Card className="shadow-none bg-white/[0.04] border-0 rounded-2xl w-full">
+      <Card className="shadow-none border border-white/[0.05] rounded-2xl w-full bg-gradient-to-r from-pink-500/[0.08] via-purple-500/[0.06] to-sky-500/[0.06]">
         <CardContent className="px-4 py-3">
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="space-y-0.5">
-              <div className="text-lg font-semibold text-white">{stats.totalMatches}</div>
-              <p className="text-[10.5px] leading-tight text-white/50 whitespace-nowrap">{t('profile.totalMatches')}</p>
+              <div className="text-lg font-semibold text-pink-300">{stats.totalMatches}</div>
+              <p className="text-[10.5px] leading-tight text-white/60 whitespace-nowrap">{t('profile.totalMatches')}</p>
             </div>
 
             <div className="space-y-0.5">
-              <div className="text-lg font-semibold text-white">{stats.activeChats}</div>
-              <p className="text-[10.5px] leading-tight text-white/50 whitespace-nowrap">{t('profile.activeChats')}</p>
+              <div className="text-lg font-semibold text-purple-300">{stats.activeChats}</div>
+              <p className="text-[10.5px] leading-tight text-white/60 whitespace-nowrap">{t('profile.activeChats')}</p>
             </div>
 
             <div className="space-y-0.5">
-              <div className="text-lg font-semibold text-white">{stats.totalLikes}</div>
-              <p className="text-[10.5px] leading-tight text-white/50 whitespace-nowrap">{t('profile.likesGiven')}</p>
+              <div className="text-lg font-semibold text-sky-300">{stats.totalLikes}</div>
+              <p className="text-[10.5px] leading-tight text-white/60 whitespace-nowrap">{t('profile.likesGiven')}</p>
             </div>
           </div>
         </CardContent>

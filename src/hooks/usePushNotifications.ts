@@ -4,7 +4,7 @@ import {
   initializePushNotifications, 
   sendPushNotification,
   markNotificationRead,
-  getUnreadNotifications,
+  getUnreadNotificationCount,
   cleanupPushNotifications,
   NotificationPayload
 } from '@/services/pushNotifications';
@@ -78,8 +78,7 @@ export const usePushNotifications = (userId?: string) => {
               setIsInitialized(true);
               setError(null);
               // Load unread notifications count
-              const unreadNotifications = await getUnreadNotifications(userId);
-              setUnreadCount(unreadNotifications.length);
+              setUnreadCount(await getUnreadNotificationCount(userId));
               break;
             }
           } catch (initError) {
@@ -211,8 +210,7 @@ export const usePushNotifications = (userId?: string) => {
       const success = await markNotificationRead(notificationId);
       if (success && userId) {
         // Refresh unread count
-        const unreadNotifications = await getUnreadNotifications(userId);
-        setUnreadCount(unreadNotifications.length);
+        setUnreadCount(await getUnreadNotificationCount(userId));
       }
       return success;
     } catch (err) {
@@ -223,8 +221,7 @@ export const usePushNotifications = (userId?: string) => {
   const refreshUnreadCount = async () => {
     if (!userId) return;
     try {
-      const unreadNotifications = await getUnreadNotifications(userId);
-      setUnreadCount(unreadNotifications.length);
+      setUnreadCount(await getUnreadNotificationCount(userId));
     } catch (err) {
       // Silently handle errors
     }

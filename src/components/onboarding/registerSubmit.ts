@@ -52,7 +52,7 @@ export async function submitRegistration(ctx: RegisterSubmitContext): Promise<bo
   if (images.some((img) => img.status === 'moderating')) {
     toast({
       title: 'Still checking your photos',
-      description: 'Give it just a moment - photos are quick to check.',
+      description: 'Just a moment. This only takes a few seconds.',
       variant: 'default',
     });
     return false;
@@ -113,7 +113,7 @@ export async function submitRegistration(ctx: RegisterSubmitContext): Promise<bo
       if (existingProfile) {
         setCreatingAccount(false);
         onRegistrationInProgressChange?.(false);
-        onAccountProblem('email', 'This email already has an account - go back and sign in instead.');
+        onAccountProblem('email', 'This email already has an account. Go back and sign in instead.');
         return false;
       }
 
@@ -142,11 +142,11 @@ export async function submitRegistration(ctx: RegisterSubmitContext): Promise<bo
       if (signUpError) {
         setCreatingAccount(false);
         onRegistrationInProgressChange?.(false);
-        const msg = signUpError.message || 'Registration failed';
-        if (/already|registered|exists/i.test(msg)) onAccountProblem('email', 'This email already has an account - go back and sign in instead.');
+        const msg = signUpError.message || "We couldn't create your account. Please try again.";
+        if (/already|registered|exists/i.test(msg)) onAccountProblem('email', 'This email already has an account. Go back and sign in instead.');
         else if (/password/i.test(msg)) onAccountProblem('password', msg);
         else if (/email/i.test(msg)) onAccountProblem('email', msg);
-        else toast({ title: 'Registration failed', description: msg, variant: 'destructive' });
+        else toast({ title: "Couldn't create your account", description: msg, variant: 'destructive' });
         return false;
       }
 
@@ -154,15 +154,15 @@ export async function submitRegistration(ctx: RegisterSubmitContext): Promise<bo
       if (signUpData?.user && Array.isArray(signUpData.user.identities) && signUpData.user.identities.length === 0) {
         setCreatingAccount(false);
         onRegistrationInProgressChange?.(false);
-        onAccountProblem('email', 'This email already has an account - go back and sign in instead.');
+        onAccountProblem('email', 'This email already has an account. Go back and sign in instead.');
         return false;
       }
 
       userId = signUpData?.user?.id ?? null;
       if (!userId) {
         toast({
-          title: 'Registration failed',
-          description: 'Could not create your account. Please try again.',
+          title: "Couldn't create your account",
+          description: 'Check your connection and try again.',
           variant: 'destructive',
         });
         setCreatingAccount(false);
@@ -188,7 +188,7 @@ export async function submitRegistration(ctx: RegisterSubmitContext): Promise<bo
           if (/confirm/i.test(signInError?.message || '') || !signInError) {
             onNeedsEmailConfirmation();
           } else {
-            toast({ title: 'Registration failed', description: signInError.message, variant: 'destructive' });
+            toast({ title: "Couldn't sign you in", description: signInError.message, variant: 'destructive' });
           }
           return false;
         }
@@ -197,10 +197,10 @@ export async function submitRegistration(ctx: RegisterSubmitContext): Promise<bo
       setCreatingAccount(false);
       onRegistrationInProgressChange?.(false);
       toast({
-        title: 'Account Creation Error',
+        title: "Couldn't create your account",
         description:
           (err as { message?: string })?.message ||
-          'Failed to create account. Please try a different email or sign in if you already have an account.',
+          'Try a different email, or sign in if you already have an account.',
         variant: 'destructive',
       });
       return false;
@@ -290,8 +290,8 @@ export async function submitRegistration(ctx: RegisterSubmitContext): Promise<bo
     } catch (err: unknown) {
       setCreatingAccount(false);
       toast({
-        title: 'Profile Save Error',
-        description: (err as { message?: string })?.message || 'Failed to save profile.',
+        title: "Couldn't save your profile",
+        description: (err as { message?: string })?.message || 'Check your connection and try again.',
         variant: 'destructive',
       });
       return false;
@@ -405,7 +405,7 @@ export async function submitRegistration(ctx: RegisterSubmitContext): Promise<bo
           );
           toast({
             title: 'Photo removed',
-            description: modDecision.message || 'One of your photos was removed for violating our content guidelines.',
+            description: modDecision.message || 'We removed a photo that broke our photo rules. Please choose another.',
             variant: 'destructive',
           });
         }
@@ -415,8 +415,8 @@ export async function submitRegistration(ctx: RegisterSubmitContext): Promise<bo
     } catch (error) {
       console.error('Image upload error:', error);
       toast({
-        title: 'Image Upload Error',
-        description: `Image ${imageOrder} failed to upload. Please try again.`,
+        title: "Couldn't upload a photo",
+        description: `Photo ${imageOrder} didn't upload. Please try again.`,
         variant: 'destructive',
       });
     }
@@ -429,8 +429,8 @@ export async function submitRegistration(ctx: RegisterSubmitContext): Promise<bo
   // retries whatever photos are left instead of silently finishing with none.
   if (successfulUploads < 2) {
     toast({
-      title: 'Photos failed to upload',
-      description: 'At least 2 photos are required. Please try uploading again before continuing.',
+      title: "Photos didn't upload",
+      description: 'You need at least 2 photos. Please try again before you continue.',
       variant: 'destructive',
     });
     return false;

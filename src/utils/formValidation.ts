@@ -48,7 +48,7 @@ export const validateRegistrationForm = (formData: any) => {
     }
     
     if (age < 18) {
-      newErrors.dateOfBirth = 'You must be at least 18 years old';
+      newErrors.dateOfBirth = 'You need to be 18 or older to join';
     }
   }
 
@@ -72,9 +72,9 @@ export const getDateOfBirthError = (dateOfBirth: string): string => {
   const birthDate = new Date(dateOfBirth);
   if (Number.isNaN(birthDate.getTime())) return 'Please enter a valid date';
   const today = new Date();
-  if (birthDate > today) return 'Date of birth can\'t be in the future';
+  if (birthDate > today) return 'That date is in the future';
   let age = today.getFullYear() - birthDate.getFullYear();
   const monthDiff = today.getMonth() - birthDate.getMonth();
   if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) age--;
-  return age < MINIMUM_AGE ? `You must be at least ${MINIMUM_AGE} years old` : '';
+  return age < MINIMUM_AGE ? `You need to be ${MINIMUM_AGE} or older to join` : '';
 };

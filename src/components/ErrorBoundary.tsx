@@ -52,13 +52,13 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
           <div className="text-center bg-white rounded-lg p-8 shadow-lg max-w-md w-full">
             <h2 className="text-xl font-bold text-gray-800 mb-4">Something went wrong</h2>
             <p className="text-gray-600 mb-6">
-              The app encountered an error. Please restart the app or contact support if the issue persists.
+              Sorry about that. Restart the app to carry on. If it keeps happening, contact support.
             </p>
             <button 
               onClick={this.handleRestart}
               className="h-11 px-6 rounded-full bg-brand-gradient text-white font-semibold shadow-dl-brand active:scale-[0.97] dl-focus"
             >
-              Restart App
+              Restart app
             </button>
           </div>
         </div>

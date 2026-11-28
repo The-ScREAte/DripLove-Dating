@@ -212,7 +212,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
         setIapLoading(false);
         toast({
           title: 'Purchase cancelled',
-          description: '',
+          description: 'Nothing was charged.',
         });
       }
     }
@@ -384,8 +384,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
     // Don't allow upgrade if price is still loading
     if (pricingConfig.loading) {
       toast({
-        title: 'Loading...',
-        description: 'Please wait while we load pricing information.',
+        title: 'One moment',
+        description: 'Prices are still loading.',
       });
       return;
     }
@@ -393,8 +393,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
     // Check if we're on iOS and IAP initialization has failed
     if (isIosNative && isFlagEnabled('iapInitializationFailed')) {
       toast({
-        title: 'Connection Failed',
-        description: 'Please try again later.',
+        title: "Couldn't reach the App Store",
+        description: 'Check your connection and try again.',
         variant: 'destructive',
       });
       return;
@@ -431,8 +431,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
       const timeoutId = setTimeout(() => {
         setIapLoading(false);
         toast({
-          title: 'Request timeout',
-          description: 'The payment request is taking longer than expected. Please try again.',
+          title: 'Taking longer than usual',
+          description: 'Please try again in a moment.',
         });
       }, 180000);
       try {
@@ -445,8 +445,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
 
         if (!isCancellationError(err)) {
           toast({
-            title: 'Unable to complete purchase',
-            description: 'Please check your connection and try again.',
+            title: "Couldn't finish your purchase",
+            description: 'Check your connection and try again.',
           });
         }
       }
@@ -459,7 +459,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
       const timeoutId = setTimeout(() => {
         toast({
           title: 'Still waiting for Google Play',
-          description: 'If you are still on the Google Play payment screen, please finish the purchase. Do not retry unless Google Play shows an error.',
+          description: "If Google Play's payment screen is still open, finish there. Only try again if Google Play shows an error.",
         });
       }, 180000);
       try {
@@ -472,8 +472,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
 
         if (!isCancellationError(err)) {
           toast({
-            title: 'Unable to complete purchase',
-            description: 'Please check your connection and try again.',
+            title: "Couldn't finish your purchase",
+            description: 'Check your connection and try again.',
           });
         }
       }
@@ -532,9 +532,9 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
           .maybeSingle();
         
         if (subData?.status === 'active' && new Date(subData.expires_at) > new Date()) {
-          restoreResult = { restored: true, message: 'Subscription restored successfully' };
+          restoreResult = { restored: true, message: 'Your Premium is back.' };
         } else {
-          restoreResult = { restored: false, message: 'No active subscription found' };
+          restoreResult = { restored: false, message: "We couldn't find an active subscription." };
         }
       }
       
@@ -546,10 +546,10 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
         toast({
           title: (
             <span className="inline-flex items-center gap-1.5">
-              <CheckCircle className="w-4 h-4 text-green-500" /> Subscription Restored
+              <CheckCircle className="w-4 h-4 text-green-500" /> Premium restored
             </span>
           ),
-          description: 'Redirecting to your premium account...',
+          description: 'Taking you there now...',
         });
         // Small delay for toast to show
         setTimeout(() => {
@@ -559,8 +559,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
       } else {
         // No subscription found to restore - show the message from restore result
         toast({
-          title: 'No Purchase Found',
-          description: restoreResult.message || 'No active subscription found. If you previously purchased, it may have expired.',
+          title: 'Nothing to restore',
+          description: restoreResult.message || "We couldn't find an active subscription. If you bought one before, it may have ended.",
           variant: 'destructive',
         });
       }
@@ -579,10 +579,10 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
           toast({
             title: (
             <span className="inline-flex items-center gap-1.5">
-              <CheckCircle className="w-4 h-4 text-green-500" /> Subscription Active
+              <CheckCircle className="w-4 h-4 text-green-500" /> Premium is active
             </span>
           ),
-            description: 'Your subscription is active. Redirecting...',
+            description: 'Taking you there now...',
           });
           setTimeout(() => {
             window.location.href = '/payment-success?status=successful&payment_type=restore';
@@ -594,8 +594,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
       }
       
       toast({
-        title: 'Restore Failed',
-        description: 'Unable to restore purchases. Please try again.',
+        title: "Couldn't restore",
+        description: 'Check your connection and try again.',
         variant: 'destructive',
       });
     } finally {
@@ -714,7 +714,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
                 {pageTrialEligible && (
                   <div className="mx-auto mb-2 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-pink-500/20 to-purple-500/20 border border-pink-500/40 px-2.5 py-1 text-[10px] md:text-xs font-semibold uppercase tracking-wide text-pink-300">
                     <Sparkles className="w-3 h-3" />
-                    {pageTrialOfferInfo.trialPeriodLabel || 'Free trial'} free
+                    {pageTrialOfferInfo.trialPeriodLabel ? `${pageTrialOfferInfo.trialPeriodLabel} free` : 'Free trial'}
                   </div>
                 )}
                 <CardTitle className="text-lg sm:text-xl md:text-2xl lg:text-3xl font-bold flex items-center justify-center text-white responsive-text">
@@ -785,7 +785,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
                     onClick={handleUpgrade}
                   >
                     <Crown className="w-4 h-4 md:w-5 md:h-5 mr-1.5 md:mr-2" />
-                    {pageTrialEligible ? 'Start Free Trial' : t('premium.upgradeButton')}
+                    {pageTrialEligible ? 'Start free trial' : t('premium.upgradeButton')}
                   </Button>
                   
                   {/* Restore Purchases Link for iOS and Android */}
@@ -891,7 +891,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
                         {iapLoading
                           ? t('premium.paymentOptions.iap.processing')
                           : pageTrialEligible
-                            ? 'Start Free Trial'
+                            ? 'Start free trial'
                             : t('premium.paymentOptions.iap.button')}
                       </span>
                     </div>
@@ -932,7 +932,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
                   onClick={() => handlePaymentTypeSelection('subscription')}
                  
                 >
-                  <div className="text-sm sm:text-base">💳 Pay with Paystack</div>
+                  <div className="text-sm sm:text-base">Pay with Paystack</div>
                   <div className="text-xs opacity-90 mt-0.5">{paystackButtonSubtitle}</div>
                 </Button>
               )}
@@ -962,7 +962,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
                             <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
                             <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
                           </svg>
-                          Start Free Trial
+                          Start free trial
                         </>
                       ) : (
                         <>
@@ -986,7 +986,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
                   {/* Show status message if Google IAP not available */}
                   {!canBuyGoogle && googleIapLoadingTimeout && (
                     <div className="text-center text-xs text-gray-400 -mt-1">
-                      Google Play billing isn't available right now. Please try again shortly.
+                      Google Play payments aren't available right now. Please try again soon.
                     </div>
                   )}
                 </>

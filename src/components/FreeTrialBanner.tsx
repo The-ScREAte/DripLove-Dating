@@ -5,11 +5,11 @@ import { Sparkles, Globe, MessageCircle, Heart, MapPin, Compass, X, Loader2 } fr
 import { useFreeTrialOffer } from '@/hooks/useFreeTrialOffer';
 
 const FEATURES: { icon: typeof Globe; label: string }[] = [
-  { icon: Globe, label: 'Match people across the world' },
-  { icon: MessageCircle, label: 'Unlimited chats' },
+  { icon: Globe, label: 'Meet people in up to 3 more countries' },
+  { icon: MessageCircle, label: 'See everyone who liked you' },
   { icon: Heart, label: 'Unlimited swipes' },
-  { icon: MapPin, label: 'Access to multiple countries' },
-  { icon: Compass, label: 'Open Range of Love' },
+  { icon: MapPin, label: 'Filters to find your type' },
+  { icon: Compass, label: 'Boost any time' },
 ];
 
 interface FreeTrialBannerProps {
@@ -106,12 +106,12 @@ const FreeTrialBanner = ({ userId, onDismiss, dismissible, className = '' }: Fre
               {starting ? 'Processing...' : 'Preparing...'}
             </>
           ) : (
-            'Start Free Trial →'
+            'Start free trial'
           )}
         </Button>
 
         <p className="mt-2.5 text-center text-[11px] text-white/45">
-          {offerInfo.trialPeriodLabel ? `No charge for ${offerInfo.trialPeriodLabel}.` : 'No charge during your trial.'} Cancel anytime.
+          {offerInfo.trialPeriodLabel ? `No charge for ${offerInfo.trialPeriodLabel}.` : 'No charge during your trial.'} Cancel any time.
           {/* Google Play trials end the moment they're cancelled (see
               supabase/functions/_shared/google-trial.ts). */}
           {Capacitor.getPlatform() === 'android' && ' Cancelling during the free trial ends Premium immediately.'}

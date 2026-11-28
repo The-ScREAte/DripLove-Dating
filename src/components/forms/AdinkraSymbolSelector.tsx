@@ -101,11 +101,11 @@ const AdinkraSymbolSelector: React.FC<AdinkraSymbolSelectorProps> = ({ selectedS
       <div>
         <div className="flex items-center justify-between gap-3 mb-1">
           <div className="flex items-center gap-2">
-            <Label className="text-[15px] font-semibold tracking-tight text-white">Cultural Signs <span className="text-pink-400">*</span></Label>
+            <Label className="text-[15px] font-semibold tracking-tight text-white">Cultural signs <span className="text-pink-400">*</span></Label>
             <div className="relative info-tooltip-container">
               <button
                 type="button"
-                aria-label="About Cultural Signs" className="w-5 h-5 min-w-5 min-h-5 p-0 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors flex-shrink-0"
+                aria-label="About cultural signs" className="w-5 h-5 min-w-5 min-h-5 p-0 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors flex-shrink-0"
                 onClick={() => setShowInfoTooltip(!showInfoTooltip)}
               >
                 <span className="text-white/80 text-[11px] font-bold leading-none">i</span>
@@ -114,10 +114,10 @@ const AdinkraSymbolSelector: React.FC<AdinkraSymbolSelectorProps> = ({ selectedS
                 <div className="absolute top-full left-1/2 transform -translate-x-1/2 mt-2 z-30 w-64">
                   <div className="bg-popover text-popover-foreground p-2.5 rounded-lg shadow-lg border">
                     <p className="text-xs">
-                      <span className="font-semibold text-pink-400">Cultural Signs</span>
+                      <span className="font-semibold text-pink-400">Cultural signs</span>
                       <br />
                       <span className="text-muted-foreground">
-                        Pick up to {MAX_CULTURAL_SIGNS} symbols that resonate with you and reflect your personality and values.
+                        Pick up to {MAX_CULTURAL_SIGNS} symbols that feel like you: your personality, roots and values.
                       </span>
                     </p>
                     <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 -mb-1">
