@@ -87,6 +87,7 @@ export const NextCardPreview: React.FC<NextCardPreviewProps> = React.memo(({
           matchLastName={name.last}
           preloadedBlobImages={blobUrls}
           getOptimizedUrl={getOptimizedUrl}
+          fetchPriority="low"
         />
       </div>
       {/* dark tint over the blur, fading out in step with it */}

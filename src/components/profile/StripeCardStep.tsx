@@ -73,14 +73,14 @@ const CardForm: React.FC<StripeCardStepProps> = ({ clientSecret, submitting, can
         payment_method: { card: cardElement },
       });
       if (confirmError) {
-        setError(confirmError.message || 'Failed to save card');
+        setError(confirmError.message || "Couldn't save your card. Check the details and try again.");
         return;
       }
       const paymentMethodId = typeof setupIntent?.payment_method === 'string'
         ? setupIntent.payment_method
         : setupIntent?.payment_method?.id;
       if (!paymentMethodId) {
-        setError('Failed to save card');
+        setError("Couldn't save your card. Check your connection and try again.");
         return;
       }
       onCardSaved(paymentMethodId);

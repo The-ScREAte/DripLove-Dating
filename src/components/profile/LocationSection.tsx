@@ -223,7 +223,7 @@ const LocationSection = ({
               </div>
             )}
 
-            <Button variant="line" size="sm" className="text-black justify-between"
+            <Button variant="line" size="sm" className="text-white justify-between"
               onClick={() => setShowCountryDialog(true)}
               disabled={!isEditing}
             >
@@ -234,7 +234,7 @@ const LocationSection = ({
                   : t('profile.selectCountries')}
               </span>
               <div className="flex items-center gap-1">
-                <span className="text-xs text-black">
+                <span className="text-xs text-white/70">
                   {unlockedCountries.length}/3
                 </span>
                 <ChevronRight className="w-3.5 h-3.5" />

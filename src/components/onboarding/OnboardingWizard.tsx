@@ -101,6 +101,9 @@ const OnboardingWizard = ({
   onCancel,
 }: OnboardingWizardProps) => {
   const { t, i18n } = useTranslation();
+  // Sentence case in English; other languages keep their existing translations.
+  const english = (i18n.resolvedLanguage || i18n.language || 'en').toLowerCase().startsWith('en');
+  const signInLabel = english ? 'Sign in' : t('auth.signIn');
   const { toast } = useToast();
   const { isEnabled: promoEnabled } = usePromoCodeEnabled();
   const maxPhotos = MAX_PHOTOS[mode];
@@ -663,7 +666,7 @@ const OnboardingWizard = ({
       ? t('onboarding.face.verify', 'Verify')
       : isLast
       ? mode === 'register'
-        ? t('registration.createAccount')
+        ? english ? 'Create account' : t('registration.createAccount')
         : t('profileCompletion.completeProfile')
       : t('onboarding.continue');
   // One quiet link per screen: skip a bonus question, or skip the whole bonus flow.
@@ -722,7 +725,7 @@ const OnboardingWizard = ({
         <footer className="ob-footer">
           <div className="ob-footer-inner">
             <Button type="button" variant="primary" size="lg" className="w-full" onClick={onBackToLogin}>
-              {t('auth.signIn')}
+              {signInLabel}
             </Button>
           </div>
         </footer>
@@ -750,7 +753,7 @@ const OnboardingWizard = ({
               </Button>
             ) : mode === 'register' && activeStep === 'account' && onBackToLogin ? (
               <Button variant="link" onClick={onBackToLogin} disabled={busy} className="whitespace-nowrap px-1 text-white/70">
-                {t('auth.signIn')}
+                {signInLabel}
               </Button>
             ) : undefined
           }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
@@ -28,17 +28,49 @@ interface PremiumStatus {
 }
 
 interface ManualPremiumManagerProps {
-  users: UserProfile[];
   onRefreshStats: () => void;
 }
 
-const ManualPremiumManager: React.FC<ManualPremiumManagerProps> = ({ users, onRefreshStats }) => {
+const SEARCH_LIMIT = 30;
+
+// The user picker searches on the server (admin_search_users_page, 30 rows at a time). It used to
+// render every member (~5,000) as a dropdown item from a bulk download made when the Dashboard opened.
+const ManualPremiumManager: React.FC<ManualPremiumManagerProps> = ({ onRefreshStats }) => {
   const [selectedUser, setSelectedUser] = useState('');
+  const [selectedUserInfo, setSelectedUserInfo] = useState<UserProfile | null>(null);
   const [months, setMonths] = useState('1');
   const [loading, setLoading] = useState(false);
   const [premiumStatuses, setPremiumStatuses] = useState<Record<string, PremiumStatus>>({});
   const [searchTerm, setSearchTerm] = useState('');
+  const [results, setResults] = useState<UserProfile[]>([]);
+  const [resultTotal, setResultTotal] = useState(0);
+  const [searching, setSearching] = useState(false);
   const { toast } = useToast();
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      const { data, error } = await supabase.rpc('admin_search_users_page', {
+        p_search: searchTerm.trim() || null,
+        p_status: 'all', p_gender: 'all', p_preference: 'all', p_country: 'all',
+        p_relationship_intent: 'all', p_premium: 'all', p_activity: 'all', p_archive: 'all',
+        p_limit: SEARCH_LIMIT, p_offset: 0,
+      });
+      if (cancelled) return;
+      setSearching(false);
+      if (error) {
+        console.error('Error searching users for premium manager:', error);
+        setResults([]);
+        setResultTotal(0);
+        return;
+      }
+      const rows = (data || []) as unknown as Array<UserProfile & { total_count: number }>;
+      setResults(rows);
+      setResultTotal(Number(rows[0]?.total_count) || 0);
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [searchTerm]);
 
   const fetchUserPremiumStatus = async (userId: string) => {
     try {
@@ -64,24 +96,11 @@ const ManualPremiumManager: React.FC<ManualPremiumManagerProps> = ({ users, onRe
 
   const handleUserSelection = async (userId: string) => {
     setSelectedUser(userId);
+    setSelectedUserInfo(results.find(u => u.id === userId) || null);
     if (userId) {
       await fetchUserPremiumStatus(userId);
     }
   };
-
-  // Filter users based on search term
-  const filteredUsers = React.useMemo(() => {
-    if (!searchTerm.trim()) {
-      return users;
-    }
-    
-    const searchLower = searchTerm.toLowerCase().trim();
-    return users.filter(user => {
-      const fullName = `${user.first_name} ${user.last_name}`.toLowerCase();
-      const email = user.email.toLowerCase();
-      return fullName.includes(searchLower) || email.includes(searchLower);
-    });
-  }, [users, searchTerm]);
 
   const setPremium = async () => {
     if (!selectedUser || !months) {
@@ -103,9 +122,12 @@ const ManualPremiumManager: React.FC<ManualPremiumManagerProps> = ({ users, onRe
       return;
     }
 
+    const who = selectedUserInfo ? `${selectedUserInfo.first_name} ${selectedUserInfo.last_name}`.trim() : 'this person';
+    if (!confirm(`Give ${who} ${monthsNum} month(s) of Premium for free?\n\nIt starts now and is not charged.`)) return;
+
     setLoading(true);
     try {
-      const { data, error } = await supabase.rpc('admin_set_premium_subscription', {
+      const { error } = await supabase.rpc('admin_set_premium_subscription', {
         target_user_id: selectedUser,
         months_count: monthsNum
       });
@@ -143,9 +165,12 @@ const ManualPremiumManager: React.FC<ManualPremiumManagerProps> = ({ users, onRe
       return;
     }
 
+    const who = selectedUserInfo ? `${selectedUserInfo.first_name} ${selectedUserInfo.last_name}`.trim() : 'this person';
+    if (!confirm(`Cancel Premium for ${who} now?\n\nThey lose Premium features straight away.`)) return;
+
     setLoading(true);
     try {
-      const { data, error } = await supabase.rpc('admin_cancel_premium_subscription', {
+      const { error } = await supabase.rpc('admin_cancel_premium_subscription', {
         target_user_id: selectedUser
       });
 
@@ -179,57 +204,50 @@ const ManualPremiumManager: React.FC<ManualPremiumManagerProps> = ({ users, onRe
   };
 
   const selectedUserStatus = getSelectedUserStatus();
-  const selectedUserInfo = users.find(user => user.id === selectedUser);
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-3">
-        {/* User Selection with search inside dropdown */}
-        <div>
-          <label className="block text-sm font-medium mb-2">Select User to Manage Premium</label>
+        {/* User picker: search box (server-side) + the matching people */}
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium">Select User to Manage Premium</label>
+          <Input
+            type="text"
+            placeholder="Search by name, email or ID..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="text-sm"
+          />
           <Select value={selectedUser} onValueChange={handleUserSelection}>
             <SelectTrigger className="text-sm">
-              <SelectValue placeholder="Choose a user to manage premium" />
+              <SelectValue placeholder={searching ? 'Searching...' : 'Choose a user to manage premium'}>
+                {selectedUserInfo ? `${selectedUserInfo.first_name} ${selectedUserInfo.last_name}` : undefined}
+              </SelectValue>
             </SelectTrigger>
-            <SelectContent className="max-h-[400px]">
-              <div className="sticky top-0 bg-white z-10 p-2 border-b">
-                <Input
-                  type="text"
-                  placeholder="Filter by name or email..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="text-sm"
-                  onClick={(e) => e.stopPropagation()}
-                  // Radix's Select captures keydown on its content for keyboard
-                  // type-ahead navigation, which steals every keystroke typed into
-                  // this nested input (each character registers, then focus/typing
-                  // gets interrupted). Stop it from propagating past this field.
-                  onKeyDown={(e) => e.stopPropagation()}
-                />
-                {searchTerm && (
-                  <p className="text-xs text-gray-600 mt-1">
-                    {filteredUsers.length} user(s) {filteredUsers.length === users.length ? 'shown' : 'matched'}
-                  </p>
-                )}
-              </div>
-              <div className="overflow-y-auto max-h-[280px]">
-                {filteredUsers.length === 0 ? (
-                  <div className="p-3 text-sm text-gray-500 text-center">
-                    No users match your filter
-                  </div>
-                ) : (
-                  filteredUsers.map((user) => (
-                    <SelectItem key={user.id} value={user.id}>
-                      <div className="flex items-center gap-2">
-                        <span>{user.first_name} {user.last_name}</span>
-                        <span className="text-xs text-gray-500">({user.email})</span>
-                      </div>
-                    </SelectItem>
-                  ))
-                )}
-              </div>
+            <SelectContent className="max-h-[320px]">
+              {results.length === 0 ? (
+                <div className="p-3 text-sm text-gray-500 text-center">
+                  {searching ? 'Searching...' : 'No users match your search'}
+                </div>
+              ) : (
+                results.map((user) => (
+                  <SelectItem key={user.id} value={user.id}>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="truncate">{user.first_name} {user.last_name}</span>
+                      <span className="text-xs text-gray-500 truncate">({user.email})</span>
+                    </div>
+                  </SelectItem>
+                ))
+              )}
             </SelectContent>
           </Select>
+          <p className="text-[11px] text-gray-500">
+            {searching
+              ? 'Searching...'
+              : resultTotal > results.length
+                ? `Showing ${results.length} of ${resultTotal.toLocaleString()} - type a name or email to narrow it down.`
+                : `${results.length} user(s) found.`}
+          </p>
         </div>
 
         {/* Current Status Display */}

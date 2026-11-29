@@ -75,7 +75,10 @@ import { noteBoostSwipe } from '@/components/boost/boostAttention';
 import { useCardSwipe, CARD_EXIT_MS, CARD_EXIT_EASE, CARD_REST_TRANSFORM, exitTransform, type SwipeDir } from './discover/useCardSwipe';
 import AdCard from './discover/AdCard';
 import DiscoverTopBar, { type DiscoverCategory } from './discover/DiscoverTopBar';
-import DiscoverFiltersModal from './discover/DiscoverFiltersModal';
+// The filters sheet pulls in the profile editors (location search, chips) - ~40 KB that the first card does not need.
+// It is loaded when the phone is idle after the first cards (or on the first tap of the filter button) instead.
+const loadFiltersModal = () => import('./discover/DiscoverFiltersModal');
+const DiscoverFiltersModal = React.lazy(loadFiltersModal);
 import { hasSignCompatibility } from '@/utils/signCompatibility';
 import { useFreeTrialOffer } from '@/hooks/useFreeTrialOffer';
 import { recordRatingNegative } from '@/rating/ratingMoments';
@@ -411,6 +414,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     discoverCategoryRef.current = discoverCategory;
   }, [discoverCategory]);
   const [showFiltersModal, setShowFiltersModal] = useState(false);
+  // Mount the (lazy) filters sheet once it has been asked for or once the phone is idle after the first cards.
+  const [filtersModalMounted, setFiltersModalMounted] = useState(false);
   const [potentialMatches, setPotentialMatches] = useState<MatchOrAd[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [imageIndex, setImageIndex] = useState(0);
@@ -428,6 +433,23 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
   useEffect(() => {
     if (hasCompletedInitialFetch) markAppContentReady();
   }, [hasCompletedInitialFetch]);
+  useEffect(() => {
+    if (showFiltersModal) setFiltersModalMounted(true);
+  }, [showFiltersModal]);
+  useEffect(() => {
+    if (!hasCompletedInitialFetch || filtersModalMounted) return undefined;
+    let idleId: number | null = null;
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+    const timer = window.setTimeout(() => {
+      const warm = () => { void loadFiltersModal().then(() => setFiltersModalMounted(true), () => {}); };
+      if (typeof w.requestIdleCallback === 'function') idleId = w.requestIdleCallback(warm, { timeout: 4000 });
+      else warm();
+    }, 4000);
+    return () => {
+      window.clearTimeout(timer);
+      if (idleId !== null) w.cancelIdleCallback?.(idleId);
+    };
+  }, [hasCompletedInitialFetch, filtersModalMounted]);
   // First real card after the loading skeleton: one soft fade/rise. The class is on from the very first
   // content render (sawSkeletonRef) so there is no full-opacity frame before it, and removed again after
   // it has played so tab switches - which restart CSS animations - never replay it.
@@ -864,37 +886,52 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     const held = gate.held;
     gate.held = [];
     held.forEach(([urls, priority]) => queueImagePreload(urls, priority));
-    // Signal for the app shell (nothing listens yet: MainApp could wait for it before warming the other tabs).
-    try { window.dispatchEvent(new Event('dl:first-photo')); } catch { /* older WebView without the Event constructor */ }
   }, [queueImagePreload]);
+  // Tells the app shell the first card's photo is on screen (or the person already swiped / there is no photo), so
+  // MainApp can start fetching the other tabs' code and data - before this they shared the connection with the one
+  // photo the person was waiting for. Fired once; MainApp has its own fallback timer in case it never comes.
+  const firstPhotoSignalledRef = useRef(false);
+  const signalFirstPhoto = useCallback(() => {
+    if (firstPhotoSignalledRef.current) return;
+    firstPhotoSignalledRef.current = true;
+    try { window.dispatchEvent(new Event('dl:first-photo')); } catch { /* older WebView without the Event constructor */ }
+  }, []);
   const gateTopCard = potentialMatches[0];
   const gateTopPhoto = gateTopCard && !isAd(gateTopCard) ? userImages[gateTopCard.id]?.[0] : undefined;
   useEffect(() => {
     const gate = firstPhotoGateRef.current;
-    if (gate.open || !hasCompletedInitialFetch) return undefined;
+    if (!hasCompletedInitialFetch) return undefined;
+    const swiped = !!gate.firstUrl && gate.firstUrl !== gateTopPhoto;
+    if (gate.open) {
+      // The 2.5s cap below opened the queue while the photo was still on its way; a swipe also counts as "settled".
+      if (swiped) signalFirstPhoto();
+      return undefined;
+    }
     // Swiped already (a different card is on top): nothing to wait for any more.
-    if (gate.firstUrl && gate.firstUrl !== gateTopPhoto) {
+    if (swiped) {
       openFirstPhotoGate();
+      signalFirstPhoto();
       return undefined;
     }
     if (!gateTopPhoto) {
       // Empty deck, an ad, or a card whose photos are still being looked up: don't hold the queue for long.
-      const timer = window.setTimeout(openFirstPhotoGate, 1200);
+      const timer = window.setTimeout(() => { openFirstPhotoGate(); signalFirstPhoto(); }, 1200);
       return () => window.clearTimeout(timer);
     }
     gate.firstUrl = gateTopPhoto;
     queueImagePreload([gateTopPhoto], 'high');
     const probe = new Image();
-    probe.onload = openFirstPhotoGate;
-    probe.onerror = openFirstPhotoGate;
+    // This probe is the request that actually fetches the first card's photo (the card's <img> reuses it), and a
+    // script-made Image() starts at low priority - ask for it first instead.
+    try { (probe as HTMLImageElement & { fetchPriority?: string }).fetchPriority = 'high'; } catch { /* older WebView */ }
+    // Both are idempotent, so the handlers stay attached even if this effect re-runs: the app shell still hears
+    // when the photo finally arrives after the cap.
+    probe.onload = () => { openFirstPhotoGate(); signalFirstPhoto(); };
+    probe.onerror = probe.onload;
     probe.src = getOptimizedUrl(gateTopPhoto); // same URL the card renders: one download, shared by the browser
     const cap = window.setTimeout(openFirstPhotoGate, 2500);
-    return () => {
-      window.clearTimeout(cap);
-      probe.onload = null;
-      probe.onerror = null;
-    };
-  }, [hasCompletedInitialFetch, gateTopPhoto, openFirstPhotoGate, queueImagePreload, getOptimizedUrl]);
+    return () => window.clearTimeout(cap);
+  }, [hasCompletedInitialFetch, gateTopPhoto, openFirstPhotoGate, signalFirstPhoto, queueImagePreload, getOptimizedUrl]);
 
 
   // Track in-flight image load requests to avoid duplicate DB calls
@@ -6014,15 +6051,17 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         onCategoryChange={setDiscoverCategory}
         onFilterClick={() => setShowFiltersModal(true)}
       />
-      {currentUser && (
-        <DiscoverFiltersModal
-          isOpen={showFiltersModal}
-          onClose={() => setShowFiltersModal(false)}
-          currentUser={currentUser}
-          isPremium={premiumActive}
-          onUpgradeClick={() => openPremiumUpgrade()}
-          onNavigateToProfileSection={onNavigateToProfileSection}
-        />
+      {currentUser && filtersModalMounted && (
+        <React.Suspense fallback={null}>
+          <DiscoverFiltersModal
+            isOpen={showFiltersModal}
+            onClose={() => setShowFiltersModal(false)}
+            currentUser={currentUser}
+            isPremium={premiumActive}
+            onUpgradeClick={() => openPremiumUpgrade()}
+            onNavigateToProfileSection={onNavigateToProfileSection}
+          />
+        </React.Suspense>
       )}
     </>
   );
@@ -6184,15 +6223,17 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         onCategoryChange={setDiscoverCategory}
         onFilterClick={() => setShowFiltersModal(true)}
       />
-      {currentUser && (
-        <DiscoverFiltersModal
-          isOpen={showFiltersModal}
-          onClose={() => setShowFiltersModal(false)}
-          currentUser={currentUser}
-          isPremium={premiumActive}
-          onUpgradeClick={() => openPremiumUpgrade()}
-          onNavigateToProfileSection={onNavigateToProfileSection}
-        />
+      {currentUser && filtersModalMounted && (
+        <React.Suspense fallback={null}>
+          <DiscoverFiltersModal
+            isOpen={showFiltersModal}
+            onClose={() => setShowFiltersModal(false)}
+            currentUser={currentUser}
+            isPremium={premiumActive}
+            onUpgradeClick={() => openPremiumUpgrade()}
+            onNavigateToProfileSection={onNavigateToProfileSection}
+          />
+        </React.Suspense>
       )}
 
       {/* Double Date / Astrology are placeholders for now - a "coming soon"

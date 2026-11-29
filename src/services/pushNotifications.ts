@@ -5,12 +5,16 @@ import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 import { RealtimeChannel } from '@supabase/supabase-js';
 
 import { uniqueTopic } from '@/utils/realtime';
+import { thumbnailUrlFor } from '@/utils/photoThumbnails';
 export interface NotificationPayload {
   title: string;
   body: string;
   data?: Record<string, string | number | boolean>;
   userId?: string;
   type?: 'match' | 'message' | 'like' | 'system' | 'admin' | 'image_rejected';
+  /** Optional - send-push-notification infers it from `type` when absent. */
+  category?: 'transactional' | 'event' | 'engagement';
+  kind?: string;
 }
 
 interface RealtimeNotification {
@@ -25,6 +29,21 @@ interface RealtimeNotification {
   data?: unknown;
 }
 
+// Push data values are strings, so a missing id used to arrive as the text "null" (a Break the ice push once
+// carried chatId "null" and opened a conversation that doesn't exist). Those count as absent.
+const ID_KEYS = ['chatId', 'matchId', 'profileId', 'suggestionId', 'senderId'];
+const dropEmptyIds = (input: Record<string, unknown>): Record<string, unknown> => {
+  let out = input;
+  for (const k of ID_KEYS) {
+    const v = input[k];
+    if (v === null || v === '' || v === 'null' || v === 'undefined') {
+      if (out === input) out = { ...input };
+      delete out[k];
+    }
+  }
+  return out;
+};
+
 const normalizeNotificationData = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== 'object') return {};
   const input = value as Record<string, unknown>;
@@ -32,12 +51,12 @@ const normalizeNotificationData = (value: unknown): Record<string, unknown> => {
   if (typeof nested === 'string') {
     try {
       const parsed = JSON.parse(nested);
-      if (parsed && typeof parsed === 'object') return { ...input, ...(parsed as Record<string, unknown>) };
+      if (parsed && typeof parsed === 'object') return dropEmptyIds({ ...input, ...(parsed as Record<string, unknown>) });
     } catch {
       // Keep the original native payload when a provider sends a plain string.
     }
   }
-  return input;
+  return dropEmptyIds(input);
 };
 
 // Where every notification tap/click goes - ONE table, used by the OS
@@ -58,8 +77,9 @@ const normalizeNotificationData = (value: unknown): Record<string, unknown> => {
 //   anything else -> Discover, never Chat by default
 export const resolveNotificationRoute = (
   type: string | undefined,
-  data: Record<string, unknown> | undefined
+  rawData: Record<string, unknown> | undefined
 ): string => {
+  const data = rawData ? dropEmptyIds(rawData) : rawData;
   // showStreakBanner (set only by the streak-reminder push, never the
   // streak-broken one - current_streak is 0 by then, nothing to celebrate)
   // needs to survive as a query param, same as circle/chat's ids below, so a
@@ -184,6 +204,252 @@ export const isRepeatBanner = (type: string | undefined, data: Record<string, un
   const repeat = keys.some((k) => recentBanners.has(k));
   keys.forEach((k) => recentBanners.set(k, now));
   return repeat;
+};
+
+// ---- The in-app banner -------------------------------------------------------------------------------
+// One small dark card at the top (below the notch / status bar): the person's photo when the notification
+// is about someone, otherwise a brand icon; a title line and a short body. It slides in, stays 5 seconds
+// (longer while a finger is on it), and can be flicked up or to either side. Only one is on screen at a
+// time - a newer one replaces it. transform/opacity only; no blur (cheap on low-end Android).
+
+const PLAIN_MESSAGE_WAIT_MS = 1800;
+const BANNER_VISIBLE_MS = 5000;
+
+/** The chat trigger's generic row ("New message" / "Kayly sent you a message"), as opposed to the push's own. */
+const isPlainMessageRow = (title: string | undefined, data: Record<string, unknown>): boolean =>
+  title === 'New message' && !data.imageUrl;
+
+type BannerIcon = 'chat' | 'heart' | 'bolt' | 'game' | 'photo' | 'spark';
+
+const bannerIconFor = (type: string | undefined, data: Record<string, unknown>): BannerIcon => {
+  const action = String(data.action ?? '');
+  if (action === 'open_boost') return 'bolt';
+  if (action === 'open_games') return 'game';
+  if (action === 'open_liked' || action === 'open_liked_me' || type === 'like' || type === 'match') return 'heart';
+  if (action === 'open_chat' || type === 'message') return 'chat';
+  if (type === 'image_rejected') return 'photo';
+  return 'spark';
+};
+
+// 24x24 outline icons (constant markup - never built from notification text).
+const BANNER_ICON_PATHS: Record<BannerIcon, string> = {
+  chat: 'M21 11.5a8.4 8.4 0 0 1-9 8.4 9.4 9.4 0 0 1-3.6-.7L3 21l1.6-4.4A8 8 0 0 1 3 11.5 8.6 8.6 0 0 1 12 3a8.6 8.6 0 0 1 9 8.5z',
+  heart: 'M12 20.5s-7.5-4.6-9.3-9.1C1.5 8.3 3.4 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.5 3.8 4.3 6.9-1.8 4.5-9.3 9.1-9.3 9.1z',
+  bolt: 'M13 2 4 14h7l-1 8 9-12h-7l1-8z',
+  game: 'M6 11h4M8 9v4M15 12h.01M18 10h.01M17.3 5H6.7a4 4 0 0 0-3.9 3.2l-1 5.3A3 3 0 0 0 6.6 16l2.4-2.5h6l2.4 2.5a3 3 0 0 0 4.8-2.5l-1-5.3A4 4 0 0 0 17.3 5z',
+  photo: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm4.5 5.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5-11 9',
+  spark: 'M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4L12 3z',
+};
+
+const reducedMotion = (): boolean => {
+  try {
+    return document.documentElement.getAttribute('data-motion') === 'reduced'
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+};
+
+let activeBanner: { el: HTMLElement; dismiss: (how?: 'up' | 'left' | 'right' | 'fade') => void } | null = null;
+
+const bannerLeading = (type: string | undefined, data: Record<string, unknown>): HTMLElement => {
+  const box = document.createElement('div');
+  Object.assign(box.style, {
+    width: '40px', height: '40px', borderRadius: '50%', flex: '0 0 auto', overflow: 'hidden',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    background: 'linear-gradient(135deg, #ec4899 0%, #a855f7 100%)',
+  });
+  const icon = () => {
+    box.replaceChildren();
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '20');
+    svg.setAttribute('height', '20');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', '#fff');
+    svg.setAttribute('stroke-width', '1.9');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', BANNER_ICON_PATHS[bannerIconFor(type, data)]);
+    svg.appendChild(path);
+    box.appendChild(svg);
+  };
+  const photo = typeof data.imageUrl === 'string' && /^https:\/\//.test(data.imageUrl) ? data.imageUrl : '';
+  if (!photo) {
+    icon();
+    return box;
+  }
+  // The small copy of the photo first (a 40px circle never needs the full ~1024px photo), then the photo
+  // itself (older uploads have no small copy), then the icon.
+  const sources = [thumbnailUrlFor(photo), photo].filter(Boolean);
+  const img = document.createElement('img');
+  img.alt = '';
+  img.decoding = 'async';
+  Object.assign(img.style, { width: '100%', height: '100%', objectFit: 'cover', display: 'block' });
+  let i = 0;
+  img.onerror = () => {
+    i += 1;
+    if (i < sources.length) img.src = sources[i];
+    else icon();
+  };
+  img.src = sources[0];
+  box.style.background = '#2a2a31';
+  box.appendChild(img);
+  return box;
+};
+
+/** Shows the in-app banner. Exported for tests; the app calls it through showInAppNotification. */
+export const showNotificationBanner = (
+  payload: { title?: string; body?: string; type?: string; data?: Record<string, unknown> },
+  onTap: () => void,
+): HTMLElement | null => {
+  if (typeof document === 'undefined' || !document.body) return null;
+  const data = payload.data ?? {};
+  const title = String(payload.title ?? '').trim();
+  const body = String(payload.body ?? '').trim();
+  if (!title && !body) return null;
+  activeBanner?.dismiss('fade');
+
+  const still = reducedMotion();
+  const wrap = document.createElement('div');
+  wrap.setAttribute('role', 'status');
+  wrap.setAttribute('aria-live', 'polite');
+  wrap.dataset.dlBanner = '1';
+  Object.assign(wrap.style, {
+    position: 'fixed', left: '0', right: '0', top: '0', zIndex: '2147483000', pointerEvents: 'none',
+    display: 'flex', justifyContent: 'center',
+    padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 10px 0',
+  });
+
+  const card = document.createElement('div');
+  card.tabIndex = 0;
+  Object.assign(card.style, {
+    pointerEvents: 'auto', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', cursor: 'pointer',
+    width: '100%', maxWidth: '440px', boxSizing: 'border-box',
+    display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 14px 10px 10px',
+    borderRadius: '18px', background: '#18181d', color: '#fff',
+    border: '1px solid rgba(255, 255, 255, 0.08)',
+    boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3)',
+    transform: still ? 'none' : 'translateY(calc(-100% - 24px))', opacity: '0',
+    transition: still ? 'opacity 160ms linear' : 'transform 320ms cubic-bezier(0.2, 0.9, 0.25, 1), opacity 220ms ease-out',
+    willChange: 'transform, opacity',
+    fontFamily: 'inherit',
+  });
+
+  const text = document.createElement('div');
+  Object.assign(text.style, { minWidth: '0', flex: '1 1 auto' });
+  const titleEl = document.createElement('div');
+  titleEl.textContent = title || body;
+  Object.assign(titleEl.style, {
+    fontSize: '14px', fontWeight: '600', lineHeight: '19px', letterSpacing: '-0.005em',
+    whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+  });
+  text.appendChild(titleEl);
+  if (title && body) {
+    const bodyEl = document.createElement('div');
+    bodyEl.textContent = body;
+    Object.assign(bodyEl.style, {
+      fontSize: '13px', lineHeight: '18px', color: 'rgba(255, 255, 255, 0.7)', marginTop: '1px',
+      whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+    });
+    text.appendChild(bodyEl);
+  }
+  card.append(bannerLeading(payload.type, data), text);
+  wrap.appendChild(card);
+  document.body.appendChild(wrap);
+
+  let gone = false;
+  let timer = 0;
+  const remove = () => wrap.remove();
+  const dismiss = (how: 'up' | 'left' | 'right' | 'fade' = 'up') => {
+    if (gone) return;
+    gone = true;
+    window.clearTimeout(timer);
+    if (activeBanner?.el === wrap) activeBanner = null;
+    card.style.transition = still ? 'opacity 140ms linear' : 'transform 220ms ease-in, opacity 200ms ease-in';
+    if (!still) {
+      card.style.transform = how === 'left' ? 'translateX(-110%)' : how === 'right' ? 'translateX(110%)'
+        : how === 'fade' ? 'translateY(-8px) scale(0.98)' : 'translateY(calc(-100% - 24px))';
+    }
+    card.style.opacity = '0';
+    window.setTimeout(remove, 240);
+  };
+  const arm = (ms: number) => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => dismiss('up'), ms);
+  };
+  activeBanner = { el: wrap, dismiss };
+
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (gone) return;
+    card.style.transform = still ? 'none' : 'translateY(0)';
+    card.style.opacity = '1';
+  }));
+  arm(BANNER_VISIBLE_MS);
+
+  // Drag: up to put it away, sideways to flick it off; a still tap opens it.
+  let startX = 0;
+  let startY = 0;
+  let dx = 0;
+  let dy = 0;
+  let pressed = false;
+  let moved = false;
+  card.addEventListener('pointerdown', (e) => {
+    pressed = true;
+    moved = false;
+    startX = e.clientX;
+    startY = e.clientY;
+    dx = 0;
+    dy = 0;
+    window.clearTimeout(timer);
+    card.style.transition = 'none';
+    try { card.setPointerCapture(e.pointerId); } catch { /* not supported */ }
+  });
+  card.addEventListener('pointermove', (e) => {
+    if (!pressed || gone) return;
+    dx = e.clientX - startX;
+    dy = e.clientY - startY;
+    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
+    if (!moved || still) return;
+    const horizontal = Math.abs(dx) > Math.abs(dy);
+    // Downwards it only gives a little (rubber band); up and sideways it follows the finger.
+    const x = horizontal ? dx : 0;
+    const y = horizontal ? 0 : dy < 0 ? dy : dy / 4;
+    card.style.transform = `translate(${x}px, ${y}px)`;
+    card.style.opacity = String(Math.max(0.2, 1 - (horizontal ? Math.abs(dx) / 260 : Math.max(0, -dy) / 120)));
+  });
+  const release = () => {
+    if (!pressed || gone) return;
+    pressed = false;
+    if (!moved) {
+      dismiss('fade');
+      onTap();
+      return;
+    }
+    if (dy < -28 && Math.abs(dy) >= Math.abs(dx)) return dismiss('up');
+    if (Math.abs(dx) > 80) return dismiss(dx < 0 ? 'left' : 'right');
+    card.style.transition = 'transform 260ms cubic-bezier(0.2, 0.9, 0.25, 1), opacity 200ms ease-out';
+    card.style.transform = still ? 'none' : 'translate(0, 0)';
+    card.style.opacity = '1';
+    arm(2500);
+  };
+  card.addEventListener('pointerup', release);
+  card.addEventListener('pointercancel', () => {
+    moved = true;
+    release();
+  });
+  card.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      dismiss('fade');
+      onTap();
+    } else if (e.key === 'Escape') {
+      dismiss('up');
+    }
+  });
+  return wrap;
 };
 
 /** Route a tap on something that is not a push but should land in the same place as one (e.g. the Boost Live
@@ -536,7 +802,10 @@ class SupabasePushNotificationService {
 
     // If on web and browser supports notifications, show browser notification
     // (this is the actual push-equivalent on web, so likes still surface here).
-    if (!Capacitor.isNativePlatform() && 'Notification' in window && Notification.permission === 'granted') {
+    // Only while the page is in the background - in front, the in-app banner already shows it.
+    const inOpenChat = notification.type === 'message' && typeof nData.chatId === 'string' && nData.chatId === openConversationId;
+    if (!Capacitor.isNativePlatform() && 'Notification' in window && Notification.permission === 'granted'
+        && document.visibilityState === 'hidden' && !inOpenChat) {
       new Notification(notification.title, {
         body: notification.message,
         icon: '/favicon.ico',
@@ -556,138 +825,37 @@ class SupabasePushNotificationService {
     });
   }
 
-  // Single source of truth for "where does tapping/clicking this
-  // notification go" - the shared module-level resolveNotificationRoute /
-  // navigateFromNotification at the top of this file, used by the OS
-  // notification tap (ensureNotificationTapListener, top of file), the
-  // in-app toast's own click handler, and MainApp's in-app tab navigation
-  // alike.
+  // Where a tap on the banner goes is the same table as an OS notification tap
+  // (resolveNotificationRoute / navigateFromNotification, top of this file).
   private showInAppNotification(payload: NotificationPayload): void {
     const bannerType = payload.type || (payload.data?.type as string | undefined);
     const bannerData = normalizeNotificationData(payload.data);
+    const chatId = typeof bannerData.chatId === 'string' ? bannerData.chatId : null;
     // Already reading this conversation: no banner over it.
-    if (bannerType === 'message' && typeof bannerData.chatId === 'string' && bannerData.chatId === openConversationId) return;
-    if (isRepeatBanner(bannerType, bannerData)) return;
-    // Compact, native-notification-style card (small, dark, title + body
-    // only) instead of the previous full-width bright-purple "flash" banner
-    // with a raw "• type" debug footer.
-    const toast = document.createElement('div');
-    toast.className = 'fixed top-3 inset-x-3 sm:left-auto sm:right-3 sm:w-80 bg-neutral-900/95 text-white rounded-xl shadow-lg border border-white/10 z-50 cursor-pointer transition-all';
-    toast.style.transform = 'translateY(0)';
-    toast.style.transition = 'transform 0.3s ease-out, opacity 0.3s ease-out';
-
-    // Built via DOM nodes (not innerHTML) so a title/body containing another
-    // user's display name or message text can never be interpreted as HTML.
-    const content = document.createElement('div');
-    content.className = 'flex items-start gap-2.5 px-3 py-2.5';
-
-    const dot = document.createElement('div');
-    dot.className = 'mt-1 w-2 h-2 rounded-full bg-pink-500 shrink-0';
-    content.appendChild(dot);
-
-    const text = document.createElement('div');
-    text.className = 'min-w-0 flex-1';
-
-    const titleEl = document.createElement('div');
-    titleEl.className = 'text-[13px] font-semibold leading-tight truncate';
-    titleEl.textContent = payload.title;
-    text.appendChild(titleEl);
-
-    const bodyEl = document.createElement('div');
-    bodyEl.className = 'text-[12px] text-white/70 leading-snug mt-0.5 line-clamp-2';
-    bodyEl.textContent = payload.body;
-    text.appendChild(bodyEl);
-
-    content.appendChild(text);
-    toast.appendChild(content);
-
-    document.body.appendChild(toast);
-    
-    // Auto-remove after 5 seconds
-    const timeout = setTimeout(() => {
-      this.removeToast(toast);
-    }, 5000);
-
-    // Add swipe gesture support
-    let startX = 0;
-    let startY = 0;
-    let currentX = 0;
-    let isSwiping = false;
-
-    const handleTouchStart = (e: TouchEvent) => {
-      startX = e.touches[0].clientX;
-      startY = e.touches[0].clientY;
-      isSwiping = false;
-      toast.style.transition = 'none'; // Disable transition during swipe
+    if (bannerType === 'message' && chatId && chatId === openConversationId) return;
+    const show = () => {
+      if (bannerType === 'message' && chatId && chatId === openConversationId) return; // opened meanwhile
+      if (isRepeatBanner(bannerType, bannerData)) return;
+      showNotificationBanner(
+        { title: payload.title, body: payload.body, type: bannerType, data: bannerData },
+        () => {
+          // Counts as opening it, same as tapping the OS notification.
+          if (typeof bannerData.notificationId === 'string') {
+            supabase
+              .rpc('mark_notification_opened', { p_notification_id: bannerData.notificationId })
+              .then(() => undefined, () => undefined);
+          }
+          navigateFromNotification(bannerType, bannerData);
+        },
+      );
     };
-
-    const handleTouchMove = (e: TouchEvent) => {
-      if (!startX) return;
-      
-      currentX = e.touches[0].clientX;
-      const currentY = e.touches[0].clientY;
-      const deltaX = currentX - startX;
-      const deltaY = currentY - startY;
-      
-      // Only allow horizontal swipes (prevent vertical scroll interference)
-      if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 10) {
-        isSwiping = true;
-        e.preventDefault();
-        
-        // Allow swipe right or up to dismiss
-        if (deltaX > 0 || deltaY < -10) {
-          toast.style.transform = `translateX(${deltaX}px) translateY(${Math.min(0, deltaY)}px)`;
-          toast.style.opacity = String(Math.max(0, 1 - Math.abs(deltaX) / 200));
-        }
-      }
-    };
-
-    const handleTouchEnd = () => {
-      const deltaX = currentX - startX;
-      
-      toast.style.transition = 'transform 0.3s ease-out, opacity 0.3s ease-out';
-      
-      // If swiped more than 100px or with velocity, dismiss
-      if (Math.abs(deltaX) > 100) {
-        clearTimeout(timeout);
-        toast.style.transform = `translateX(${deltaX > 0 ? '400px' : '-400px'})`;
-        toast.style.opacity = '0';
-        setTimeout(() => this.removeToast(toast), 300);
-      } else {
-        // Return to original position
-        toast.style.transform = 'translateX(0) translateY(0)';
-        toast.style.opacity = '1';
-      }
-      
-      startX = 0;
-      currentX = 0;
-    };
-
-    // Add touch event listeners for swipe
-    toast.addEventListener('touchstart', handleTouchStart, { passive: false });
-    toast.addEventListener('touchmove', handleTouchMove, { passive: false });
-    toast.addEventListener('touchend', handleTouchEnd);
-
-    // Add click handler to dismiss and potentially navigate
-    toast.addEventListener('click', () => {
-      if (isSwiping) return; // Don't navigate if user was swiping
-
-      clearTimeout(timeout);
-      this.removeToast(toast);
-
-      // A native foreground push's own `type` lives inside payload.data.type
-      // (that's how the FCM data payload is shaped), not payload.type - only
-      // the realtime/web path sets payload.type directly. Checking both here
-      // is what makes match/like taps on this toast actually navigate.
-      const type = payload.type || (payload.data?.type as string | undefined);
-      navigateFromNotification(type, payload.data);
-    });
-  }
-
-  private removeToast(toast: HTMLElement): void {
-    if (toast.parentNode) {
-      toast.parentNode.removeChild(toast);
+    // The chat trigger's plain "New message" row lands a moment before the push's own row, which has the
+    // sender's name, photo and the message itself. Give that one a moment to arrive and show it instead.
+    if (bannerType === 'message' && chatId && isPlainMessageRow(payload.title, bannerData)) {
+      window.setTimeout(show, PLAIN_MESSAGE_WAIT_MS);
+      return;
     }
+    show();
   }
 
   async sendNotification(payload: NotificationPayload): Promise<boolean> {
@@ -699,6 +867,8 @@ class SupabasePushNotificationService {
           body: payload.body,
           userId: payload.userId,
           type: payload.type || 'system',
+          ...(payload.category ? { category: payload.category } : {}),
+          ...(payload.kind ? { kind: payload.kind } : {}),
           data: payload.data || {}
         }
       });

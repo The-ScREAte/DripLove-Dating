@@ -52,16 +52,17 @@ describe('isMissingRpcError', () => {
 });
 
 describe('fetchMyProfile', () => {
-  it('uses the RPC when it exists', async () => {
-    rpcMock.mockReturnValue({ maybeSingle: () => Promise.resolve({ data: { id: 'u1', email: 'a@b.c' }, error: null }) });
-    const res = await fetchMyProfile('u1');
-    expect(res.data).toEqual({ id: 'u1', email: 'a@b.c' });
-    expect(rpcMock).toHaveBeenCalledWith('get_my_profile');
-    expect(fromMock).not.toHaveBeenCalled();
+  const mem = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, String(v)),
+    removeItem: (k: string) => void mem.delete(k),
+    clear: () => mem.clear(),
   });
+  const denied = { code: '42501', message: 'permission denied for table profiles' };
+  beforeEach(() => localStorage.clear());
 
-  it("falls back to select('*') when the RPC is not deployed yet", async () => {
-    rpcMock.mockReturnValue({ maybeSingle: () => Promise.resolve({ data: null, error: missingFn }) });
+  it("reads the own row with select('*') first - no RPC request while table SELECT is granted", async () => {
     const calls: Array<[string, unknown[]]> = [];
     fromMock.mockReturnValue(chain({ data: { id: 'u1', zip_code: '1' }, error: null }, calls));
     const res = await fetchMyProfile('u1');
@@ -69,14 +70,36 @@ describe('fetchMyProfile', () => {
     expect(fromMock).toHaveBeenCalledWith('profiles');
     expect(calls).toContainEqual(['select', ['*']]);
     expect(calls).toContainEqual(['eq', ['id', 'u1']]);
+    expect(rpcMock).not.toHaveBeenCalled();
   });
 
-  it('does NOT fall back on a real RPC error', async () => {
+  it('switches to get_my_profile once the direct read is denied (column lockdown), and remembers it', async () => {
+    fromMock.mockReturnValue(chain({ data: null, error: denied }));
+    rpcMock.mockReturnValue({ maybeSingle: () => Promise.resolve({ data: { id: 'u1', email: 'a@b.c' }, error: null }) });
+    const first = await fetchMyProfile('u1');
+    expect(first.data).toEqual({ id: 'u1', email: 'a@b.c' });
+    expect(rpcMock).toHaveBeenCalledWith('get_my_profile');
+    fromMock.mockClear();
+    const second = await fetchMyProfile('u1');
+    expect(second.data).toEqual({ id: 'u1', email: 'a@b.c' });
+    expect(fromMock).not.toHaveBeenCalled();
+  });
+
+  it('goes back to the direct read when a remembered RPC has disappeared', async () => {
+    localStorage.setItem('dl_my_profile_via_rpc', '1');
+    rpcMock.mockReturnValue({ maybeSingle: () => Promise.resolve({ data: null, error: missingFn }) });
+    fromMock.mockReturnValue(chain({ data: { id: 'u1' }, error: null }));
+    const res = await fetchMyProfile('u1');
+    expect(res.data).toEqual({ id: 'u1' });
+    expect(localStorage.getItem('dl_my_profile_via_rpc')).toBeNull();
+  });
+
+  it('does not call the RPC on other direct-read errors', async () => {
     const boom = { code: '57014', message: 'timeout' };
-    rpcMock.mockReturnValue({ maybeSingle: () => Promise.resolve({ data: null, error: boom }) });
+    fromMock.mockReturnValue(chain({ data: null, error: boom }));
     const res = await fetchMyProfile('u1');
     expect(res.error).toBe(boom);
-    expect(fromMock).not.toHaveBeenCalled();
+    expect(rpcMock).not.toHaveBeenCalled();
   });
 });
 

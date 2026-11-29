@@ -106,7 +106,10 @@ export async function searchCitiesForCountry(
 
     const raw: any[] = await res.json();
 
+  const wantedCountry = countryCode.toLowerCase();
   const mapped = raw
+    // Only places in the selected country, even if the search service ever ignored countrycodes.
+    .filter((item) => String(item?.address?.country_code || '').toLowerCase() === wantedCountry)
     .filter((item) => {
       const cls = String(item?.class || '');
       const type = String(item?.type || '');

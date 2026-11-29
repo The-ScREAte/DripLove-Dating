@@ -52,7 +52,7 @@ const PaymentMethodsManager: React.FC = () => {
       setCards(result.cards || []);
     } catch (error) {
       console.error('Error fetching payment methods:', error);
-      toast({ title: 'Error', description: 'Failed to load your payment methods', variant: 'destructive' });
+      toast({ title: "Couldn't load your cards", description: 'Check your connection and try again.', variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -71,7 +71,7 @@ const PaymentMethodsManager: React.FC = () => {
       setShowAddCard(true);
     } catch (error) {
       console.error('Error starting card setup:', error);
-      toast({ title: 'Error', description: 'Failed to start adding a new card. Please try again.', variant: 'destructive' });
+      toast({ title: "Couldn't start adding a card", description: 'Check your connection and try again.', variant: 'destructive' });
     } finally {
       setLoadingAdd(false);
     }
@@ -87,7 +87,7 @@ const PaymentMethodsManager: React.FC = () => {
       fetchCards();
     } catch (error) {
       console.error('Error saving new card:', error);
-      toast({ title: 'Error', description: 'Failed to save your card', variant: 'destructive' });
+      toast({ title: "Couldn't save your card", description: 'Nothing was charged. Check your connection and try again.', variant: 'destructive' });
     } finally {
       setSavingCard(false);
     }
@@ -95,7 +95,7 @@ const PaymentMethodsManager: React.FC = () => {
 
   const handleRemove = async (cardId: string) => {
     if (cards.length <= 1) {
-      toast({ title: 'Error', description: 'You must keep at least one card on file.', variant: 'destructive' });
+      toast({ title: 'Keep at least one card', description: 'Add a new card first, then remove this one.', variant: 'destructive' });
       return;
     }
     if (!confirm('Remove this card?')) return;
@@ -107,7 +107,7 @@ const PaymentMethodsManager: React.FC = () => {
       fetchCards();
     } catch (error) {
       console.error('Error removing card:', error);
-      toast({ title: 'Error', description: error instanceof Error ? error.message : 'Failed to remove card', variant: 'destructive' });
+      toast({ title: "Couldn't remove the card", description: 'Check your connection and try again.', variant: 'destructive' });
     } finally {
       setRemovingId(null);
     }

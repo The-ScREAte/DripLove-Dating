@@ -293,8 +293,8 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
       if (imageToApprove?.user_id) {
         try {
           await sendAdminNotification(
-            '✅ Photos Approved',
-            'Your images have been approved! Keep swiping and have fun finding someone made just for you.',
+            'Your photo is approved',
+            "It's now on your profile for people to see.",
             imageToApprove.user_id
           );
           void 0;
@@ -578,8 +578,8 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <Eye className="w-4 h-4 text-blue-600" />
-        <h2 className="text-base font-semibold">Image Moderation</h2>
+        <Eye className="w-4 h-4 text-pink-200" />
+        <h2 className="text-base font-semibold text-white">Image Moderation</h2>
       </div>
 
       <ImageViewer

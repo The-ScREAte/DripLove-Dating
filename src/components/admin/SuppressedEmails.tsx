@@ -5,15 +5,17 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, ShieldOff, RotateCw, Trash2, Search } from 'lucide-react';
+import { Loader2, ShieldOff, RotateCw, Search } from 'lucide-react';
+import { friendlyAdminError } from '@/utils/adminErrors';
 
 interface SuppressedEmail {
   email: string;
   reason: string;
   last_error: string | null;
   created_at: string;
-  failure_count: number;
-  next_check_at: string | null;
+  /** Only on databases with the automatic re-check columns (not on every deployment). */
+  failure_count?: number | null;
+  next_check_at?: string | null;
 }
 
 const REASON_LABELS: Record<string, string> = {
@@ -26,6 +28,7 @@ const REASON_LABELS: Record<string, string> = {
 
 const nextCheckLabel = (entry: SuppressedEmail): string => {
   if (entry.reason === 'unsubscribed') return 'never emailed again';
+  if (entry.next_check_at === undefined) return 'checked again automatically';
   if (!entry.next_check_at) return 'check pending';
   const when = new Date(entry.next_check_at);
   return when.getTime() <= Date.now() ? 'checking now' : `next check ${when.toLocaleString()}`;
@@ -47,19 +50,20 @@ export default function SuppressedEmails() {
   const loadEntries = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) setIsLoading(true);
     try {
+      // select('*'): failure_count / next_check_at only exist on some databases. Naming them made the whole
+      // tab fail with a 400 (42703) where they are missing; '*' returns whichever columns this one has.
       const { data, error } = await supabase
         .from('email_suppression_list')
-        .select('email, reason, last_error, created_at, failure_count, next_check_at')
+        .select('*')
         // Released entries are kept for the record but no longer block anyone.
         .is('released_at', null)
         .order('created_at', { ascending: false })
         .limit(1000);
-
       if (error) throw error;
-      setEntries(data || []);
+      setEntries((data || []) as unknown as SuppressedEmail[]);
     } catch (error) {
       console.error('Error loading suppressed emails:', error);
-      toast({ title: 'Error', description: 'Failed to load suppressed emails', variant: 'destructive' });
+      toast({ title: 'Error', description: friendlyAdminError(error, 'Could not load the addresses on hold.'), variant: 'destructive' });
     } finally {
       if (!opts?.silent) setIsLoading(false);
     }
@@ -69,7 +73,10 @@ export default function SuppressedEmails() {
     loadEntries();
   }, [loadEntries]);
 
-  const handleRetry = async (email: string) => {
+  const handleRetry = async (entry: SuppressedEmail) => {
+    const { email } = entry;
+    // An unsubscribe is the person's own choice - releasing it means emailing someone who asked not to be.
+    if (entry.reason === 'unsubscribed' && !confirm(`${email} unsubscribed from DripLove emails.\n\nRelease it anyway? Emails waiting for this address go out now and future emails reach them again. Only do this if they asked to be subscribed again.`)) return;
     setRemovingEmail(email);
     try {
       const { error } = await supabase.rpc('remove_email_suppression', { target_email: email });
@@ -78,7 +85,7 @@ export default function SuppressedEmails() {
       toast({ title: 'Released', description: `${email} is back in the queue - its waiting emails are going out now.` });
     } catch (error) {
       console.error('Error removing suppression:', error);
-      toast({ title: 'Error', description: 'Failed to remove from suppression list', variant: 'destructive' });
+      toast({ title: 'Error', description: friendlyAdminError(error, 'Could not release this address.'), variant: 'destructive' });
     } finally {
       setRemovingEmail(null);
     }
@@ -112,7 +119,7 @@ export default function SuppressedEmails() {
         <p className="text-[10px] text-gray-500 mt-1">
           Addresses whose emails failed or bounced back. Their emails wait here and each address is checked
           again automatically - once it works, it's released and everything waiting goes out. Retry releases
-          one now. Unsubscribed addresses are never emailed unless released here.
+          one now. Unsubscribed addresses are never emailed unless you release them here (asks first).
         </p>
       </CardHeader>
       <CardContent className="pt-0">
@@ -147,7 +154,7 @@ export default function SuppressedEmails() {
                     <div className="font-medium text-[11px] truncate">{entry.email}</div>
                     <div className="text-[9px] text-gray-500 truncate">
                       {REASON_LABELS[entry.reason] || entry.reason}
-                      {entry.failure_count > 1 ? ` · failed ${entry.failure_count}x` : ''} · {nextCheckLabel(entry)}
+                      {(entry.failure_count ?? 0) > 1 ? ` · failed ${entry.failure_count}x` : ''} · {nextCheckLabel(entry)}
                     </div>
                     <div className="text-[9px] text-gray-400 truncate" title={entry.last_error || ''}>
                       {entry.last_error || '-'} · since {new Date(entry.created_at).toLocaleDateString()}
@@ -156,7 +163,7 @@ export default function SuppressedEmails() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => handleRetry(entry.email)}
+                    onClick={() => handleRetry(entry)}
                     disabled={removingEmail === entry.email}
                     className="h-6 text-[10px] px-2 text-purple-600 hover:bg-purple-50 shrink-0"
                     title="Release now - its waiting emails go back in the queue"
@@ -165,8 +172,8 @@ export default function SuppressedEmails() {
                       <Loader2 className="w-3 h-3 animate-spin" />
                     ) : (
                       <>
-                        <Trash2 className="w-3 h-3 mr-1" />
-                        Retry
+                        <RotateCw className="w-3 h-3 mr-1" />
+                        {entry.reason === 'unsubscribed' ? 'Release' : 'Retry'}
                       </>
                     )}
                   </Button>

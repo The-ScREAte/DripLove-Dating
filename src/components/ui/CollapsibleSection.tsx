@@ -27,7 +27,10 @@ interface CollapsibleSectionProps {
   icon?: LucideIcon;
 }
 
-const iconButtonStyle = { width: 26, height: 26, minWidth: 26, minHeight: 26, padding: 0 } as const;
+// Each control is a full 44px tap target; the visible circle stays 30px, and the negative
+// margin keeps the header's height exactly as it was.
+const iconButtonStyle = { width: 44, height: 44, minWidth: 44, minHeight: 44, padding: 0, margin: '-9px -4px' } as const;
+const dotClass = 'flex h-[30px] w-[30px] items-center justify-center rounded-full transition-colors';
 
 const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
   title,
@@ -90,9 +93,11 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
                     disabled={isSaving}
                     aria-label="Save"
                     style={iconButtonStyle}
-                    className="flex items-center justify-center shrink-0 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50 transition-colors"
+                    className="group flex items-center justify-center shrink-0 rounded-full text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500/60"
                   >
-                    <Save size={13} style={{ width: 13, height: 13 }} />
+                    <span className={`${dotClass} bg-emerald-600 group-hover:bg-emerald-700`}>
+                      <Save size={14} style={{ width: 14, height: 14 }} aria-hidden="true" />
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -100,9 +105,11 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
                     disabled={isSaving}
                     aria-label="Cancel"
                     style={iconButtonStyle}
-                    className="flex items-center justify-center shrink-0 rounded-full bg-red-600 hover:bg-red-700 text-white disabled:opacity-50 transition-colors"
+                    className="group flex items-center justify-center shrink-0 rounded-full text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500/60"
                   >
-                    <X size={13} style={{ width: 13, height: 13 }} />
+                    <span className={`${dotClass} bg-red-600 group-hover:bg-red-700`}>
+                      <X size={14} style={{ width: 14, height: 14 }} aria-hidden="true" />
+                    </span>
                   </button>
                 </>
               ) : (
@@ -112,9 +119,11 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
                     onClick={(e) => { e.stopPropagation(); onEdit(); }}
                     aria-label="Edit"
                     style={iconButtonStyle}
-                    className="flex items-center justify-center shrink-0 rounded-full bg-white/[0.06] text-white/80 hover:bg-white/10 transition-colors"
+                    className="group flex items-center justify-center shrink-0 rounded-full text-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500/60"
                   >
-                    <Pencil size={13} style={{ width: 13, height: 13 }} />
+                    <span className={`${dotClass} bg-white/[0.06] group-hover:bg-white/10`}>
+                      <Pencil size={14} style={{ width: 14, height: 14 }} aria-hidden="true" />
+                    </span>
                   </button>
                 )
               )

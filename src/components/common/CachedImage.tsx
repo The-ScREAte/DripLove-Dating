@@ -18,7 +18,7 @@ type CachedImageProps = Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src'> &
 // still renders with no internet the next time this mounts. Every
 // successfully loaded image is opportunistically stored for next time.
 const CachedImage = React.forwardRef<HTMLImageElement, CachedImageProps>(
-  ({ src, onError, onLoad, onLoadError, fallbackSrc, onFallback, ...rest }, ref) => {
+  ({ src, onError, onLoad, onLoadError, fallbackSrc, onFallback, fetchPriority, ...rest }, ref) => {
     // Resets effectiveSrc/triedCache the moment `src` changes, computed
     // during render (React's sanctioned "adjust state while rendering"
     // pattern) rather than in a useEffect - setState inside an effect body
@@ -80,7 +80,9 @@ const CachedImage = React.forwardRef<HTMLImageElement, CachedImageProps>(
     );
 
     // lazy/async are defaults only - callers (hero/current-card images) can still pass loading="eager".
-    return <img ref={ref} loading="lazy" decoding="async" src={effectiveSrc} onLoad={handleLoad} onError={handleError} {...rest} />;
+    // React 18 doesn't know the camelCase fetchPriority prop (it warns and drops it); the lowercase attribute works.
+    const priorityAttr = fetchPriority ? ({ fetchpriority: fetchPriority } as Record<string, string>) : undefined;
+    return <img ref={ref} loading="lazy" decoding="async" src={effectiveSrc} onLoad={handleLoad} onError={handleError} {...priorityAttr} {...rest} />;
   }
 );
 CachedImage.displayName = 'CachedImage';

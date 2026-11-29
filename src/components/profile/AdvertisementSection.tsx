@@ -29,6 +29,7 @@ import PaymentMethodsManager from './PaymentMethodsManager';
 import { estimateImpressions, formatImpressions, DEFAULT_AD_RATES, type AdRates } from '@/utils/adEstimator';
 import { computeSpentSoFar, computeDeliveryProgress } from '@/utils/adSpend';
 import { Rocket, TrendingUp } from 'lucide-react';
+import { COMPANY } from '@/components/legal/legalInfo';
 
 // Same frame Discover's real card actually crops to (object-cover, full-bleed).
 const AD_IMAGE_ASPECT = 9 / 16;
@@ -240,7 +241,7 @@ const AdvertisementSection: React.FC<AdvertisementSectionProps> = ({ currentUser
     e.preventDefault();
     if (!currentUser?.id) return;
     if (!onboardingForm.businessName || !onboardingForm.contactEmail || !onboardingForm.contactPhone) {
-      toast({ title: 'Error', description: 'Please fill all required fields', variant: 'destructive' });
+      toast({ title: 'A few details are missing', description: 'Fill in the fields marked with *.', variant: 'destructive' });
       return;
     }
 
@@ -252,7 +253,7 @@ const AdvertisementSection: React.FC<AdvertisementSectionProps> = ({ currentUser
       setOnboardingStep('payment');
     } catch (error) {
       console.error('Error starting card setup:', error);
-      toast({ title: 'Error', description: 'Failed to start payment setup. Please try again.', variant: 'destructive' });
+      toast({ title: "Couldn't start card setup", description: 'Check your connection and try again.', variant: 'destructive' });
     } finally {
       setLoadingPayment(false);
     }
@@ -303,7 +304,7 @@ const AdvertisementSection: React.FC<AdvertisementSectionProps> = ({ currentUser
       fetchAdvertiserProfile();
     } catch (error) {
       console.error('Error submitting advertiser application:', error);
-      toast({ title: 'Error', description: 'Failed to save your card and submit your application', variant: 'destructive' });
+      toast({ title: "Couldn't send your application", description: 'Your card was not charged. Check your connection and try again.', variant: 'destructive' });
     } finally {
       setSubmittingOnboarding(false);
     }
@@ -366,7 +367,7 @@ const AdvertisementSection: React.FC<AdvertisementSectionProps> = ({ currentUser
       setFormData(prev => ({ ...prev, image_url: publicUrl }));
     } catch (error) {
       console.error('Error uploading ad image:', error);
-      toast({ title: 'Error', description: 'Failed to upload image', variant: 'destructive' });
+      toast({ title: "Couldn't upload the image", description: 'Check your connection and try again.', variant: 'destructive' });
     } finally {
       setUploading(false);
       if (croppingFileUrl) URL.revokeObjectURL(croppingFileUrl);
@@ -378,7 +379,7 @@ const AdvertisementSection: React.FC<AdvertisementSectionProps> = ({ currentUser
     const file = e.target.files?.[0];
     if (!file || !currentUser?.id) return;
     if (file.size > 50 * 1024 * 1024) {
-      toast({ title: 'Error', description: 'Video must be smaller than 50MB', variant: 'destructive' });
+      toast({ title: 'Video too large', description: 'Choose a video under 50 MB.', variant: 'destructive' });
       return;
     }
     setUploading(true);
@@ -393,7 +394,7 @@ const AdvertisementSection: React.FC<AdvertisementSectionProps> = ({ currentUser
       setFormData(prev => ({ ...prev, video_url: publicUrl }));
     } catch (error) {
       console.error('Error uploading ad video:', error);
-      toast({ title: 'Error', description: 'Failed to upload video', variant: 'destructive' });
+      toast({ title: "Couldn't upload the video", description: 'Check your connection and try again.', variant: 'destructive' });
     } finally {
       setUploading(false);
     }
@@ -408,15 +409,15 @@ const AdvertisementSection: React.FC<AdvertisementSectionProps> = ({ currentUser
     if (!currentUser?.id) return;
 
     if (!formData.name || !formData.about) {
-      toast({ title: 'Error', description: 'Please fill all required fields', variant: 'destructive' });
+      toast({ title: 'A few details are missing', description: 'Fill in the fields marked with *.', variant: 'destructive' });
       return;
     }
     if (formData.media_type === 'image' && !formData.image_url) {
-      toast({ title: 'Error', description: 'Please upload an image', variant: 'destructive' });
+      toast({ title: 'Add an image', description: 'Your ad needs an image.', variant: 'destructive' });
       return;
     }
     if (formData.media_type === 'video' && !formData.video_url) {
-      toast({ title: 'Error', description: 'Please upload a video', variant: 'destructive' });
+      toast({ title: 'Add a video', description: 'Your ad needs a video.', variant: 'destructive' });
       return;
     }
 
@@ -451,7 +452,7 @@ const AdvertisementSection: React.FC<AdvertisementSectionProps> = ({ currentUser
       fetchAds();
     } catch (error) {
       console.error('Error saving ad:', error);
-      toast({ title: 'Error', description: 'Failed to save your ad', variant: 'destructive' });
+      toast({ title: "Couldn't save your ad", description: 'Check your connection and try again.', variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -468,11 +469,11 @@ const AdvertisementSection: React.FC<AdvertisementSectionProps> = ({ currentUser
     const budgetPerDay = Number(formData.budgetPerDay);
     const durationDays = Number(formData.durationDays);
     if (!budgetPerDay || budgetPerDay <= 0) {
-      toast({ title: 'Error', description: 'Please choose a daily budget', variant: 'destructive' });
+      toast({ title: 'Choose a daily budget', variant: 'destructive' });
       return;
     }
     if (!durationDays || durationDays <= 0) {
-      toast({ title: 'Error', description: 'Please choose a duration', variant: 'destructive' });
+      toast({ title: 'Choose how long it runs', variant: 'destructive' });
       return;
     }
 
@@ -535,8 +536,8 @@ const AdvertisementSection: React.FC<AdvertisementSectionProps> = ({ currentUser
     } catch (error) {
       console.error('Error launching campaign:', error);
       toast({
-        title: 'Error',
-        description: error instanceof Error ? error.message : 'Failed to launch your campaign',
+        title: "Couldn't launch your campaign",
+        description: 'Nothing was charged. Check your connection and try again.',
         variant: 'destructive',
       });
     } finally {
@@ -552,7 +553,7 @@ const AdvertisementSection: React.FC<AdvertisementSectionProps> = ({ currentUser
       fetchAds();
     } catch (error) {
       console.error('Error deleting ad:', error);
-      toast({ title: 'Error', description: 'Failed to delete ad', variant: 'destructive' });
+      toast({ title: "Couldn't delete the ad", description: 'Check your connection and try again.', variant: 'destructive' });
     }
   };
 
@@ -564,15 +565,15 @@ const AdvertisementSection: React.FC<AdvertisementSectionProps> = ({ currentUser
     return (
       <div className="text-center py-4 space-y-3">
         <Megaphone className="w-8 h-8 text-pink-400 mx-auto" />
-        <h3 className="text-white font-semibold">Setup to advertise on DripLove</h3>
+        <h3 className="text-white font-semibold">Advertise on DripLove</h3>
         <p className="text-xs text-white/60 max-w-xs mx-auto">
-          Get access to millions of users on DripLove all over the world and reach a larger, specific audience.
+          Show your business to daters in the countries you choose.
         </p>
         <Button variant="primary" size="md"
           type="button"
           onClick={() => setShowOnboardingForm(true)}
         >
-          Advertise Now
+          Get started
         </Button>
       </div>
     );
@@ -730,7 +731,7 @@ const AdvertisementSection: React.FC<AdvertisementSectionProps> = ({ currentUser
         <XCircle className="w-8 h-8 text-red-400 mx-auto" />
         <h3 className="text-white font-semibold">Application not approved</h3>
         <p className="text-xs text-white/60 max-w-xs mx-auto">
-          Your advertiser application wasn't approved. Contact driploveofficial@gmail.com for details.
+          Your advertiser application wasn't approved. Contact {COMPANY.email} for details.
         </p>
       </div>
     );

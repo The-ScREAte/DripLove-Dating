@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Trash2, CheckCircle2, Scan, RefreshCw, User, Search } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { getFaceReferenceCode } from "@/utils/faceReference";
+import { friendlyAdminError, serverMessageOr } from "@/utils/adminErrors";
 
 interface Face {
   faceId: string;
@@ -45,17 +46,19 @@ export default function FaceManagement() {
       });
 
       if (fnError) {
-        setError(fnError.message);
+        console.error("face-verify list_faces failed:", fnError);
+        setError(friendlyAdminError(fnError, "Could not load the registered faces."));
         return;
       }
 
       if (data.success) {
         setFaces(data.faces || []);
       } else {
-        setError(data.error || "Failed to load faces");
+        setError(serverMessageOr(data.error, "Could not load the registered faces."));
       }
-    } catch (err: any) {
-      setError(err.message || "Something went wrong");
+    } catch (err) {
+      console.error("face-verify list_faces failed:", err);
+      setError(friendlyAdminError(err, "Could not load the registered faces."));
     } finally {
       setIsLoading(false);
     }
@@ -74,9 +77,10 @@ export default function FaceManagement() {
       });
 
       if (fnError) {
+        console.error("face-verify delete_face failed:", fnError);
         toast({
           title: "Error",
-          description: fnError.message,
+          description: friendlyAdminError(fnError, "Could not delete this face."),
           variant: "destructive",
         });
         return;
@@ -92,14 +96,15 @@ export default function FaceManagement() {
       } else {
         toast({
           title: "Error",
-          description: data.error || "Failed to delete face",
+          description: serverMessageOr(data.error, "Could not delete this face."),
           variant: "destructive",
         });
       }
-    } catch (err: any) {
+    } catch (err) {
+      console.error("face-verify delete_face failed:", err);
       toast({
         title: "Error",
-        description: err.message || "Something went wrong",
+        description: friendlyAdminError(err, "Could not delete this face."),
         variant: "destructive",
       });
     } finally {
@@ -122,10 +127,12 @@ export default function FaceManagement() {
       });
 
       if (fnError) {
-        setError(fnError.message);
+        console.error("face-verify clear_collection failed:", fnError);
+        const msg = friendlyAdminError(fnError, "Could not clear the faces.");
+        setError(msg);
         toast({
           title: "Error",
-          description: fnError.message,
+          description: msg,
           variant: "destructive",
         });
         return;
@@ -139,18 +146,21 @@ export default function FaceManagement() {
           description: data.message,
         });
       } else {
-        setError(data.error || "Failed to clear faces");
+        const msg = serverMessageOr(data.error, "Could not clear the faces.");
+        setError(msg);
         toast({
           title: "Error",
-          description: data.error || "Failed to clear faces",
+          description: msg,
           variant: "destructive",
         });
       }
-    } catch (err: any) {
-      setError(err.message || "Something went wrong");
+    } catch (err) {
+      console.error("face-verify clear_collection failed:", err);
+      const msg = friendlyAdminError(err, "Could not clear the faces.");
+      setError(msg);
       toast({
         title: "Error",
-        description: err.message || "Something went wrong",
+        description: msg,
         variant: "destructive",
       });
     } finally {

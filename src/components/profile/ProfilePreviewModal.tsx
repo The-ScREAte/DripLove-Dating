@@ -473,8 +473,8 @@ const ProfilePreviewModal: React.FC<ProfilePreviewModalProps> = ({ profile, imag
             type="button"
             onClick={(e) => { e.stopPropagation(); onBack(); }}
             aria-label="Back"
-            className="absolute left-2 top-4 z-10 flex items-center justify-center text-white active:opacity-60 transition-opacity"
-            style={{ background: 'none', border: 'none', padding: 0 }}
+            className="dl-hit absolute left-0.5 top-4 z-10 flex items-center justify-center text-white active:opacity-60 transition-opacity"
+            style={{ background: 'none', border: 'none', padding: 0, minWidth: 44, minHeight: 44 }}
           >
             <ChevronLeft className="w-8 h-8" strokeWidth={3} />
           </button>

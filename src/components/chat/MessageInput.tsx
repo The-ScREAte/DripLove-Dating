@@ -15,8 +15,18 @@ const MAX_FIELD_HEIGHT_PX = 120;
 
 interface MessageInputProps {
   matchId: string | null;
-  onSendMessage: (text: string) => void;
+  /** Sends the message. Returning false means it was refused (e.g. still sending the previous one,
+   * or too long) - the draft is then kept instead of cleared. */
+  onSendMessage: (text: string) => boolean | void;
+  /** Turns the whole composer off. */
   disabled?: boolean;
+  /** A message is on its way: only the send action waits. The field stays enabled and focused -
+   * disabling it would drop focus and close the phone keyboard after every message. */
+  sending?: boolean;
+  /** Puts a message that could not be sent back into the draft (only in the chat it came from). */
+  restore?: { text: string; nonce: number; matchId: string } | null;
+  /** Longest message the server accepts; longer drafts are held back with a hint, never lost. */
+  maxLength?: number;
   replyingTo?: ChatMessage | null;
   onCancelReply?: () => void;
   /** Fired on every draft keystroke (already throttled by the caller) so the
@@ -32,6 +42,9 @@ const MessageInput: React.FC<MessageInputProps> = ({
   matchId,
   onSendMessage,
   disabled = false,
+  sending = false,
+  restore,
+  maxLength,
   replyingTo,
   onCancelReply,
   onTyping,
@@ -79,6 +92,13 @@ const MessageInput: React.FC<MessageInputProps> = ({
   if (prefill && prefill.nonce !== appliedPrefillNonce) {
     setAppliedPrefillNonce(prefill.nonce);
     setDraft(prefill.text);
+  }
+
+  // Put an unsent message back - in front of anything typed since, so nothing is lost either way.
+  const [appliedRestoreNonce, setAppliedRestoreNonce] = useState<number | null>(null);
+  if (restore && restore.nonce !== appliedRestoreNonce && restore.matchId === matchId) {
+    setAppliedRestoreNonce(restore.nonce);
+    setDraft((prev) => (prev.trim() ? `${restore.text}\n${prev}` : restore.text));
   }
 
   // ...then focus the field with the cursor at the end.
@@ -134,16 +154,20 @@ const MessageInput: React.FC<MessageInputProps> = ({
     };
   }, []);
 
+  const tooLong = !!maxLength && draft.trim().length > maxLength;
   const submit = () => {
+    if (!draft.trim() || disabled || sending) return;
     if (containsBadWords(draft)) {
       setWarning(t('chat.inappropriateLanguage'));
       return;
     }
-    if (draft.trim()) {
-      onSendMessage(draft.trim());
-      setDraft('');
-      setWarning(null);
+    if (tooLong) {
+      setWarning(t('chat.tooLong', { max: maxLength, defaultValue: "That's a long one. Keep it under {{max}} characters." }));
+      return;
     }
+    if (onSendMessage(draft.trim()) === false) return; // refused: keep the draft
+    setDraft('');
+    setWarning(null);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -154,7 +178,9 @@ const MessageInput: React.FC<MessageInputProps> = ({
     }
   };
 
-  const canSend = !!draft.trim() && !disabled;
+  const canSend = !!draft.trim() && !disabled && !sending && !tooLong;
+  // A quiet count only near the limit, so a long message never surprises anyone at send time.
+  const showCount = !!maxLength && draft.length > maxLength - 200;
 
   return (
     <div
@@ -193,6 +219,11 @@ const MessageInput: React.FC<MessageInputProps> = ({
           {warning}
         </p>
       )}
+      {showCount && (
+        <p className={`px-4 pt-2 text-right text-[11px] tabular-nums ${tooLong ? 'font-semibold text-danger' : 'text-white/45'}`} aria-live="polite">
+          {draft.trim().length}/{maxLength}
+        </p>
+      )}
 
       <div className="relative py-2" style={{ paddingLeft: 'max(0.5rem, env(safe-area-inset-left))', paddingRight: 'max(0.5rem, env(safe-area-inset-right))' }}>
         {showEmojiPicker && (
@@ -209,7 +240,7 @@ const MessageInput: React.FC<MessageInputProps> = ({
                   setShowEmojiPicker(false);
                   inputRef.current?.focus();
                 }}
-                className="dl-press grid h-10 w-10 place-items-center rounded-full text-xl transition-colors hover:bg-white/10"
+                className="dl-press grid h-11 w-11 place-items-center rounded-full text-xl transition-colors hover:bg-white/10"
               >
                 {emoji}
               </button>
@@ -250,6 +281,8 @@ const MessageInput: React.FC<MessageInputProps> = ({
           <button
             type="button"
             onClick={submit}
+            // Keep the focus (and so the phone keyboard) in the message field when Send is tapped.
+            onMouseDown={(e) => e.preventDefault()}
             disabled={!canSend}
             key={canSend ? 'send-on' : 'send-off'}
             className={`grid h-11 w-11 shrink-0 place-items-center rounded-full transition-[background-color,box-shadow,color] duration-150 disabled:pointer-events-none [&_svg]:pointer-events-none ${

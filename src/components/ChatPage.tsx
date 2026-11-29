@@ -102,6 +102,8 @@ const isAutoDeletableDormantChat = (match: ChatMatch) => {
 
 // Mirrors the DB CHECK (chats_message_length_chk) - keep in sync with the migration.
 const MAX_CHAT_MESSAGE_LENGTH = 2000;
+// Sender id of the app's own system messages (e.g. "Is this connection heading somewhere?").
+const SYSTEM_SENDER_ID = '00000000-0000-0000-0000-000000000000';
 
 // Global cache for chat matches - persists across component mounts
 const chatMatchesCache = new Map<string, { matches: ChatMatch[], timestamp: number }>();
@@ -210,6 +212,11 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Icebreaker chosen on the empty conversation - placed in the composer, never sent automatically.
   const [composerPrefill, setComposerPrefill] = useState<{ text: string; nonce: number } | null>(null);
+  // A message that could not be sent goes back into the composer of the chat it was written in.
+  const [composerRestore, setComposerRestore] = useState<{ text: string; nonce: number; matchId: string } | null>(null);
+  // Whether this viewer already answered the "Is this connection heading somewhere?" question for
+  // the open match (only looked up when that question is actually in the conversation).
+  const [dormancyAnswered, setDormancyAnswered] = useState<{ matchId: string; answered: boolean } | null>(null);
   // "Jump to latest" button + how many partner messages arrived while scrolled up.
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const [unseenBelow, setUnseenBelow] = useState(0);
@@ -1685,22 +1692,53 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
     }
   };
 
-  const sendMessage = async (rawText: string) => {
-    const messageText = rawText.trim();
-    if (!messageText || !selectedMatch || isSending) return;
-    if (messageText.length > MAX_CHAT_MESSAGE_LENGTH) {
-      toast({ title: t('chat.cannotSend'), description: `That's a long one. Keep it under ${MAX_CHAT_MESSAGE_LENGTH} characters.`, variant: 'destructive' });
-      return;
-    }
+  // The "heading somewhere?" question is rare: only when it is in the open conversation, read whether
+  // this viewer already answered it, so the answered state survives leaving and reopening the chat.
+  const hasDormancyQuestion = messages.some((m) => m.sender_id === SYSTEM_SENDER_ID);
+  const openMatchId = selectedMatch?.id ?? null;
+  useEffect(() => {
+    if (!openMatchId || !hasDormancyQuestion || !currentUser?.id) return undefined;
+    let cancelled = false;
+    void (async () => {
+      const { data } = await supabase
+        .from('matches')
+        .select('user1_id, user1_heading_somewhere, user2_heading_somewhere')
+        .eq('id', openMatchId)
+        .maybeSingle();
+      if (cancelled || !data) return;
+      const mine = data.user1_id === currentUser.id ? data.user1_heading_somewhere : data.user2_heading_somewhere;
+      setDormancyAnswered((prev) => (prev?.matchId === openMatchId && prev.answered ? prev : { matchId: openMatchId, answered: mine !== null && mine !== undefined }));
+    })();
+    return () => { cancelled = true; };
+  }, [openMatchId, hasDormancyQuestion, currentUser?.id]);
 
+  // The composer's send: checks that can refuse a message run BEFORE the composer clears, so a
+  // refused message stays in the box (returns false) instead of being lost.
+  const handleComposerSend = (rawText: string): boolean => {
+    const messageText = rawText.trim();
+    if (!messageText || !selectedMatch || isSending) return false;
+    if (messageText.length > MAX_CHAT_MESSAGE_LENGTH) {
+      toast({ title: t('chat.cannotSend'), description: t('chat.tooLong', { max: MAX_CHAT_MESSAGE_LENGTH, defaultValue: "That's a long one. Keep it under {{max}} characters." }), variant: 'destructive' });
+      return false;
+    }
     if (selectedMatch.partner?.is_admin) {
       toast({
         title: t('chat.cannotSendToAdmin'),
         description: t('chat.cannotSendToAdminDesc'),
         variant: 'destructive'
       });
-      return;
+      return false;
     }
+    void sendMessage(messageText);
+    return true;
+  };
+
+  const sendMessage = async (rawText: string) => {
+    const messageText = rawText.trim();
+    if (!messageText || !selectedMatch || isSending) return;
+    if (messageText.length > MAX_CHAT_MESSAGE_LENGTH) return;
+    if (selectedMatch.partner?.is_admin) return;
+    const restoreDraft = () => setComposerRestore({ text: messageText, nonce: Date.now(), matchId: selectedMatch.id });
 
     setIsSending(true);
 
@@ -1720,9 +1758,10 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
         if (blockCounterpartIdSet(blockRows, currentUser.id).has(partnerId)) {
           toast({
             title: t('chat.cannotSend'),
-            description: "You can't message this person.",
+            description: t('chat.cannotMessagePerson', "You can't message this person."),
             variant: 'destructive'
           });
+          restoreDraft();
           return;
         }
       } catch {
@@ -1785,13 +1824,13 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
       });
       
       const { data, error } = await withTimeout(queryPromise, 12000, 'sendMessage');
-      
-      // Clear reply state after sending
-      setReplyingTo(null);
 
       if (error) {
         throw error;
       }
+
+      // Clear reply state once it is really sent (a failed send keeps the reply for the retry)
+      setReplyingTo(null);
 
 
       // Replace optimistic message with real one from server
@@ -1867,6 +1906,8 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
           : t('chat.failedToSend'),
         variant: waitForReply ? undefined : 'destructive'
       });
+      // The text goes back into the composer so nothing typed is lost.
+      restoreDraft();
       return;
       }
 
@@ -2044,8 +2085,8 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
 
   // NOTE: This handles user feedback prompts (separate from dormant conversations feature).
   // The "heading somewhere" prompt asks users if they're progressing with a conversation.
-  const handleDormancyResponse = async (response: boolean) => {
-    if (!selectedMatch) return;
+  const handleDormancyResponse = async (response: boolean): Promise<boolean> => {
+    if (!selectedMatch) return false;
 
     try {
       const isUser1 = selectedMatch.user1_id === currentUser.id;
@@ -2063,9 +2104,11 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
           ? t('chat.keepTheConversationGoing') 
           : t('chat.weWillCleanThingsUp'),
       });
-
+      setDormancyAnswered({ matchId: selectedMatch.id, answered: true });
+      return true;
     } catch (error) {
-      // ignore update errors
+      toast({ title: t('chat.error'), description: t('chat.answerNotSaved', "Couldn't save your answer. Please try again."), variant: 'destructive' });
+      return false;
     }
   };
 
@@ -2466,6 +2509,7 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
                       onDeleteForMe={deleteMessageForMe}
                       onDeleteForEveryone={deleteMessageForEveryone}
                       onDormancyResponse={handleDormancyResponse}
+                      dormancyAnswered={dormancyAnswered?.matchId === selectedMatch.id && dormancyAnswered.answered}
                       onReply={(msg) => setReplyingTo(msg)}
                       repliedMessage={repliedMessage}
                       onReplyClick={handleScrollToMessage}
@@ -2487,8 +2531,10 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
       <div className="shrink-0 z-20">
         <MessageInput
           matchId={selectedMatch?.id || null}
-          onSendMessage={sendMessage}
-          disabled={isSending}
+          onSendMessage={handleComposerSend}
+          sending={isSending}
+          restore={composerRestore}
+          maxLength={MAX_CHAT_MESSAGE_LENGTH}
           replyingTo={replyingTo}
           onCancelReply={() => setReplyingTo(null)}
           onTyping={broadcastTyping}

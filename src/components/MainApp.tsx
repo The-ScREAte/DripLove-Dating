@@ -140,19 +140,52 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
     const initialTab = getInitialTab();
     return new Set([initialTab]);
   });
+  // "Launch settled": the first DripCheck photo is on screen (DiscoverPage fires 'dl:first-photo' when it arrives,
+  // or on the first swipe / when there is no photo). The other tabs' code, data and the hidden Circle start only
+  // then - they used to start ~1.5s after the profile loaded and shared a slow connection with that one photo.
+  // Fallbacks: 12s when opening on DripCheck, 1.5s when the app opens on another tab (nothing to wait for there).
+  const [launchSettled, setLaunchSettled] = useState(false);
+  const opensOnDripCheckRef = useRef(activeTab === 'dripcheck');
+  useEffect(() => {
+    if (launchSettled) return undefined;
+    const settle = () => setLaunchSettled(true);
+    window.addEventListener('dl:first-photo', settle);
+    const fallback = window.setTimeout(settle, opensOnDripCheckRef.current ? 12000 : 1500);
+    return () => {
+      window.removeEventListener('dl:first-photo', settle);
+      window.clearTimeout(fallback);
+    };
+  }, [launchSettled]);
   const [profileTabSignal, setProfileTabSignal] = useState(0);
   const [advertiseSignal, setAdvertiseSignal] = useState(0);
-  const handleNavigateToAdvertise = () => {
+  // (Declared up here so the navigation callbacks below can be stable useCallbacks: DripCheck, Chat, Circle and
+  // Profile are React.memo pages, and a new function prop on every MainApp render re-rendered them all.)
+  const handleTabChange = useCallback((tab: string) => {
+    setVisitedTabs((prev) => {
+      if (prev.has(tab)) return prev;
+      const next = new Set(prev);
+      next.add(tab);
+      return next;
+    });
+    setActiveTab(tab);
+    // Bump a signal every time Profile is (re-)selected, including taps while it's
+    // already the active tab, so ProfilePage always drops its preview screen and
+    // shows the real profile instead of leaving the preview stuck open.
+    if (tab === 'profile') {
+      setProfileTabSignal((s) => s + 1);
+    }
+  }, []);
+  const handleNavigateToAdvertise = useCallback(() => {
     setActiveTab('profile');
     setAdvertiseSignal(prev => prev + 1);
-  };
+  }, []);
   // Jump to Profile with the Photos section expanded (revealing the "Verify
   // Identity" card) - used by DiscoverPage's swipe-triggered verify prompt.
   const [verifySignal, setVerifySignal] = useState(0);
-  const handleNavigateToVerify = () => {
+  const handleNavigateToVerify = useCallback(() => {
     setActiveTab('profile');
     setVerifySignal(prev => prev + 1);
-  };
+  }, []);
   // Jump to Profile with a specific section expanded and scrolled into view -
   // used by the profile summary chips in Discover's filter sheet, so tapping
   // e.g. "male" or "Artist" there takes you straight to the field that sets
@@ -177,10 +210,20 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
       return null;
     }
   });
-  const handleNavigateToProfileSection = (section: string) => {
+  const handleNavigateToProfileSection = useCallback((section: string) => {
     handleTabChange('profile');
     setProfileSectionSignal({ section, nonce: Date.now() });
-  };
+  }, [handleTabChange]);
+  const handleNavigateToProfile = useCallback(() => handleTabChange('profile'), [handleTabChange]);
+  const handleNavigateToDiscover = useCallback(() => handleTabChange('dripcheck'), [handleTabChange]);
+  const handleCircleDeepLinkConsumed = useCallback(() => {
+    setCircleDeepLinkProfileId(null);
+    clearNotificationParams(['tab', 'circleUserId']);
+  }, []);
+  const handleChatDeepLinkConsumed = useCallback(() => {
+    setChatDeepLinkMatchId(null);
+    clearNotificationParams(['tab', 'matchId']);
+  }, []);
   // A tapped notification, handled while the app is already running: these
   // carry the exact thing to open (a conversation, a person in Circle) into
   // the tab that owns it, which then clears them once consumed.
@@ -880,23 +923,49 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
   // window.circleCache even seconds after it was already populated, which
   // is what made Circle look like it reloaded on every visit despite
   // CirclePage's own cache-first read.
+  // Reads profile/plan through a ref so this callback stays stable: when it changed with them, every profile or
+  // plan update re-ran the preload effect below (language lookup x3, Circle pool fetched twice at launch).
+  const circleInputsRef = useRef<{ profile: ProfileRow | null; isPremium: boolean | undefined }>({ profile: null, isPremium: undefined });
+  useEffect(() => {
+    circleInputsRef.current = { profile, isPremium };
+  }, [profile, isPremium]);
   const preloadCircleData = useCallback(async (targetUserId: string) => {
     ensureWindowCaches();
-    if (!profile) return;
+    const { profile: viewer, isPremium: viewerPremium } = circleInputsRef.current;
+    if (!viewer) return;
     const cached = window.circleCache?.get(targetUserId);
     if (cached && Date.now() - cached.timestamp < CIRCLE_CACHE_TTL_MS) return;
     try {
-      const pool = await fetchCirclePool(profile, isPremium);
+      const pool = await fetchCirclePool(viewer, viewerPremium);
       window.circleCache?.set(targetUserId, { pool, timestamp: Date.now() });
       writeCirclePoolCache(targetUserId, pool);
     } catch {
       // Silently handle preload errors - CirclePage falls back to its own
       // live fetch if no cache ends up populated.
     }
-  }, [ensureWindowCaches, profile, isPremium]);
+  }, [ensureWindowCaches]);
+
+  // One request per tab preload at a time, and none again within a few seconds of the last one finishing (tab
+  // switches and the launch timers used to start the same chat / Liked Me / Circle reads side by side).
+  const preloadRunsRef = useRef(new Map<string, { running: Promise<void> | null; doneAt: number }>());
+  const preloadOnce = useCallback((key: string, run: () => Promise<void>): Promise<void> => {
+    const runs = preloadRunsRef.current;
+    const prev = runs.get(key);
+    if (prev?.running) return prev.running;
+    if (prev && Date.now() - prev.doneAt < 3000) return Promise.resolve();
+    const running = run().catch(() => {}).finally(() => {
+      runs.set(key, { running: null, doneAt: Date.now() });
+    });
+    runs.set(key, { running, doneAt: 0 });
+    return running;
+  }, []);
 
   // Global liked me preloader function
   const preloadLikedMeData = useCallback(async (targetUserId: string) => {
+    // Who liked you is Premium; LikedMePage shows free members the teaser and never reads this cache. (Plan read
+    // through circleInputsRef - same value as isPremium - so this callback stays stable and the warm-up effect
+    // does not re-run when the plan answer arrives.)
+    if (circleInputsRef.current.isPremium !== true) return;
     ensureWindowCaches();
     try {
       // 1. Get all likes for this user
@@ -1169,7 +1238,8 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
     let lastRun = 0;
     const refreshPremium = async () => {
       try {
-        const { data: subData, error: subError } = await supabase.rpc('get_current_subscription_status', { p_user_id: userId });
+        // Always a fresh answer here (a realtime change to the subscription row, or coming back to the app).
+        const { data: subData, error: subError } = await fetchSubscriptionStatus(userId, { fresh: true });
         if (subError) return; // transient failure: keep the last known state
         const statusRaw = Array.isArray(subData) ? subData[0] : subData;
         const status = (statusRaw && typeof statusRaw === 'object')
@@ -1214,49 +1284,34 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
     }
   }, [pushSupported, pushError]);
 
-  // Preload data as soon as app loads - OPTIMIZED FOR ANDROID PERFORMANCE
+  // The member's chosen app language: once per account (it used to be re-read on every profile/plan update).
   useEffect(() => {
     if (!userId) return;
-
     loadUserLanguage(userId).catch(() => {});
+  }, [userId]);
 
-    if (activeTab === 'chat') {
-      void preloadChatMatches(userId);
-    } else if (activeTab === 'liked') {
-      void preloadLikedMeData(userId);
-    } else if (activeTab === 'circle') {
-      void preloadCircleData(userId);
-    }
-
-    const timeout = setTimeout(() => {
-      if (activeTab !== 'chat') {
-        void preloadChatMatches(userId);
-      }
-      if (activeTab !== 'liked') {
-        void preloadLikedMeData(userId);
-      }
-      if (activeTab !== 'circle') {
-        void preloadCircleData(userId);
-      }
-    }, 1000);
-
-    const interval = setInterval(() => {
-      if (activeTab !== 'chat') {
-        void preloadChatMatches(userId);
-      }
-      if (activeTab !== 'liked') {
-        void preloadLikedMeData(userId);
-      }
-      if (activeTab !== 'circle') {
-        void preloadCircleData(userId);
-      }
-    }, 60000);
-
+  // Tab data warm-up: the open tab's data straight away, the other tabs' once the launch has settled (see
+  // launchSettled) and then every minute, so switching tabs shows data at once.
+  const profileLoaded = !!profile;
+  useEffect(() => {
+    if (!userId) return undefined;
+    const warmTab = (tab: string) => {
+      if (tab === 'chat') void preloadOnce('chat', () => preloadChatMatches(userId));
+      else if (tab === 'liked') void preloadOnce('liked', () => preloadLikedMeData(userId));
+      else if (tab === 'circle') void preloadOnce('circle', () => preloadCircleData(userId));
+    };
+    warmTab(activeTab);
+    if (!launchSettled) return undefined;
+    const others = ['chat', 'liked', 'circle'].filter((tab) => tab !== activeTab);
+    const timeout = setTimeout(() => others.forEach(warmTab), 1000);
+    const interval = setInterval(() => others.forEach(warmTab), 60000);
     return () => {
       clearTimeout(timeout);
       clearInterval(interval);
     };
-  }, [activeTab, preloadChatMatches, preloadLikedMeData, preloadCircleData, userId]);
+    // profileLoaded / isPremium: the Circle preload needs the viewer's profile and Liked Me only preloads for Premium,
+    // so this runs again once those answers have arrived.
+  }, [activeTab, launchSettled, profileLoaded, isPremium, preloadOnce, preloadChatMatches, preloadLikedMeData, preloadCircleData, userId]);
 
   // Listen for new match events to refresh chat data
   useEffect(() => {
@@ -1298,7 +1353,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
 
   // Warm secondary tab bundles after startup so first tab switch feels instant.
   useEffect(() => {
-    if (!profile) return;
+    if (!profile || !launchSettled) return;
 
     const warm = () => {
       void import('@/components/ChatPage');
@@ -1307,7 +1362,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
       void import('@/components/CirclePage');
     };
 
-    const warmDelayMs = isAndroidPlatform() ? 2200 : 1500;
+    const warmDelayMs = 300;
     const timer = window.setTimeout(() => {
       const w = window as Window & {
         requestIdleCallback?: (callback: () => void) => number;
@@ -1321,35 +1376,35 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
     }, warmDelayMs);
 
     return () => window.clearTimeout(timer);
-  }, [profile]);
+  }, [profile, launchSettled]);
 
   // Circle builds its Recommended/Similar rows and loads their photos when it
   // first mounts - only its people list was preloaded - so opening it the
   // first time took a moment, while Chat and Profile opened instantly. Mount
   // it hidden once the app has settled after launch (after Discover's first
   // cards, when the phone is idle), so it's ready before it's opened.
+  const circleVisited = visitedTabs.has('circle');
+  // A boolean, so these realtime channels aren't torn down and re-made whenever another tab is first visited.
+  const chatVisited = visitedTabs.has('chat');
+  // The hidden mount waits for the Circle pool preload (shared with the tab warm-up above), so CirclePage finds it
+  // cached instead of fetching the same pool again side by side.
   useEffect(() => {
-    if (!userId || visitedTabs.has('circle')) return;
+    if (!userId || !launchSettled || circleVisited || !profileLoaded) return undefined;
+    let cancelled = false;
     const timer = window.setTimeout(() => {
-      const mount = () => setVisitedTabs((prev) => (prev.has('circle') ? prev : new Set(prev).add('circle')));
-      const w = window as Window & { requestIdleCallback?: (callback: () => void) => number };
-      if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(mount);
-      else mount();
-    }, isAndroidPlatform() ? 3500 : 2500);
-    return () => window.clearTimeout(timer);
-  }, [userId, visitedTabs]);
-
-  // Preload tab-specific data without mutating unread state.
-  useEffect(() => {
-    if (!userId) return;
-    if (activeTab === 'chat') {
-      void preloadChatMatches(userId);
-    } else if (activeTab === 'liked') {
-      void preloadLikedMeData(userId);
-    } else if (activeTab === 'circle') {
-      void preloadCircleData(userId);
-    }
-  }, [activeTab, preloadChatMatches, preloadLikedMeData, preloadCircleData, userId]);
+      void preloadOnce('circle', () => preloadCircleData(userId)).then(() => {
+        if (cancelled) return;
+        const mount = () => setVisitedTabs((prev) => (prev.has('circle') ? prev : new Set(prev).add('circle')));
+        const w = window as Window & { requestIdleCallback?: (callback: () => void) => number };
+        if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(mount);
+        else mount();
+      });
+    }, isAndroidPlatform() ? 2000 : 1200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [userId, launchSettled, circleVisited, profileLoaded, preloadOnce, preloadCircleData]);
 
   useEffect(() => {
     if (!userId) return;
@@ -1361,7 +1416,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
     // and ChatPage would run near-duplicate matches subscriptions
     // indefinitely once Chat has ever been opened once - real, unnecessary
     // realtime connection overhead that only grows with concurrent users.
-    if (visitedTabs.has('chat')) return;
+    if (chatVisited) return;
 
     // Use two filtered subscriptions for better performance (matches user1 or user2)
     const channel1 = supabase
@@ -1392,7 +1447,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
       supabase.removeChannel(channel1);
       supabase.removeChannel(channel2);
     };
-  }, [throttledFetchUnreadCount, userId, visitedTabs]);
+  }, [throttledFetchUnreadCount, userId, chatVisited]);
 
   // Refresh unread badge based on chat events addressed to the user - see
   // the identical visitedTabs('chat') bail above; ChatPage's own copy of
@@ -1400,7 +1455,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
   // once it's mounted.
   useEffect(() => {
     if (!userId) return;
-    if (visitedTabs.has('chat')) return;
+    if (chatVisited) return;
 
     // Filtered server-side by recipient_id (see the chats.recipient_id
     // migration) instead of subscribing to every INSERT/UPDATE on the whole
@@ -1442,7 +1497,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [throttledFetchUnreadCount, userId, visitedTabs]);
+  }, [throttledFetchUnreadCount, userId, chatVisited]);
 
   const handleNavigateToChat = useCallback(() => {
     setActiveTab('chat');
@@ -1475,21 +1530,6 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
   }, []);
 
   // Memoize tab change handler to prevent re-creating function on every render
-  const handleTabChange = useCallback((tab: string) => {
-    setVisitedTabs((prev) => {
-      if (prev.has(tab)) return prev;
-      const next = new Set(prev);
-      next.add(tab);
-      return next;
-    });
-    setActiveTab(tab);
-    // Bump a signal every time Profile is (re-)selected, including taps while it's
-    // already the active tab, so ProfilePage always drops its preview screen and
-    // shows the real profile instead of leaving the preview stuck open.
-    if (tab === 'profile') {
-      setProfileTabSignal((s) => s + 1);
-    }
-  }, []);
 
   // Android hardware back: from any other tab go back to Discover first instead
   // of dropping straight out of the app (the platform convention). Overlays and
@@ -1863,7 +1903,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
                 className="w-full h-full dl-tab-panel" 
                 style={{ display: activeTab === 'dripcheck' ? 'block' : 'none' }}
               > 
-                <TabErrorBoundary tab="dripcheck"><DiscoverPage currentUser={profile} onNavigateToChat={handleNavigateToChat} onNavigateToProfile={() => handleTabChange('profile')} onNavigateToProfileSection={handleNavigateToProfileSection} onNavigateToAdvertise={handleNavigateToAdvertise} onNavigateToVerify={handleNavigateToVerify} isPremium={isPremium} profileCompletion={profileCompletion} isActiveTab={activeTab === 'dripcheck'} /></TabErrorBoundary>
+                <TabErrorBoundary tab="dripcheck"><DiscoverPage currentUser={profile} onNavigateToChat={handleNavigateToChat} onNavigateToProfile={handleNavigateToProfile} onNavigateToProfileSection={handleNavigateToProfileSection} onNavigateToAdvertise={handleNavigateToAdvertise} onNavigateToVerify={handleNavigateToVerify} isPremium={isPremium} profileCompletion={profileCompletion} isActiveTab={activeTab === 'dripcheck'} /></TabErrorBoundary>
               </div>
             </Suspense>
           )}
@@ -1881,10 +1921,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
                     isActiveTab={activeTab === 'circle'}
                     onNavigateToProfileSection={handleNavigateToProfileSection}
                     deepLinkProfileId={circleDeepLinkProfileId}
-                    onDeepLinkConsumed={() => {
-                      setCircleDeepLinkProfileId(null);
-                      clearNotificationParams(['tab', 'circleUserId']);
-                    }}
+                    onDeepLinkConsumed={handleCircleDeepLinkConsumed}
                   />
                 </TabErrorBoundary>
               </div>
@@ -1904,12 +1941,9 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
                     onDetailViewChange={setIsChatDetailOpen}
                     deepLinkMatchId={chatDeepLinkMatchId}
                     showListSignal={chatListSignal}
-                    onNavigateToDiscover={() => handleTabChange('dripcheck')}
+                    onNavigateToDiscover={handleNavigateToDiscover}
                     isActiveTab={activeTab === 'chat'}
-                    onDeepLinkConsumed={() => {
-                      setChatDeepLinkMatchId(null);
-                      clearNotificationParams(['tab', 'matchId']);
-                    }}
+                    onDeepLinkConsumed={handleChatDeepLinkConsumed}
                   />
                 </TabErrorBoundary>
               </div>
@@ -1955,6 +1989,15 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
           </>
           )}
         </div>
+
+        {/* Soft edge above the bottom nav on the scrolling tabs: page content used to stop in a hard straight cut
+            right where the nav begins. A 28px eased fade into the page's own black (no grey), drawn over the last
+            pixels of the content - not on DripCheck, whose card has its own rounded edge there. */}
+        {!showTerms && !showPrivacy && !isKeyboardOpen && activeTab !== 'dripcheck' && !(isChatDetailOpen && activeTab === 'chat') && (
+          <div aria-hidden="true" className="relative w-full flex-shrink-0 pointer-events-none" style={{ height: 0, zIndex: 40 }}>
+            <div className="dl-nav-feather" />
+          </div>
+        )}
 
         {/* Fixed Bottom Nav - always visible */}
   {!showTerms && !showPrivacy && !isKeyboardOpen && !(isChatDetailOpen && activeTab === 'chat') && (
@@ -2036,12 +2079,13 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
                 <button
                   key={value}
                   onClick={() => handleTabChange(value)}
+                  aria-current={activeTab === value ? 'page' : undefined}
                   // flex-auto + min-w-[44px]: each tab is at least 44px wide (touch
                   // minimum) and shares spare bar width evenly. The invisible ::after
                   // stretches the hit area to the full bar height (the bar clips at its
                   // edge) so the compact bar stays compact but every tab is >=44px tall
                   // to tap. Labels never wrap.
-                  className={`flex flex-auto min-w-[44px] flex-col items-center justify-center gap-0.5 whitespace-nowrap transition-[color,background-color,padding,margin] duration-200 ease-out relative active:scale-95 [-webkit-tap-highlight-color:transparent] after:absolute after:inset-x-0 after:-inset-y-2 after:content-[''] ${
+                  className={`flex flex-auto min-w-[44px] flex-col items-center justify-center gap-0.5 whitespace-nowrap transition-[color,background-color] duration-200 ease-out relative active:scale-95 [-webkit-tap-highlight-color:transparent] after:absolute after:inset-x-0 after:-inset-y-2 after:content-[''] ${
                     activeTab === value ? 'text-pink-500' : 'text-gray-400'
                   }`}
                   style={{
@@ -2121,9 +2165,10 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
 
       {/* Boost: header countdown, launch animation, boost sheet and "Boost got you this" toasts. Renders nothing until the backend exists. */}
       <TabErrorBoundary tab="boost" silent><BoostHost userId={userId} openPremium={openPremiumForIcebreaker} openTab={handleTabChange} /></TabErrorBoundary>
-      {/* Boost floats low on the right of Circle and the Chat list (DripCheck has its own on the card). */}
+      {/* Boost: in Circle's title row (floating low on the right it covered the tiles), floating low on the right of
+          the Chat list (DripCheck has its own on the card). */}
       {!showTerms && !showPrivacy && (activeTab === 'circle' || (activeTab === 'chat' && !isChatDetailOpen)) && (
-        <TabErrorBoundary tab="boost-float" silent><BoostButton placement="float" /></TabErrorBoundary>
+        <TabErrorBoundary tab="boost-float" silent><BoostButton placement={activeTab === 'circle' ? 'circle' : 'float'} /></TabErrorBoundary>
       )}
 
       {/* Store-review engine (renders nothing): waits for a real happy moment, then calls

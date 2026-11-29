@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle, ChevronDown, Heart, Link as LinkIcon, Music2, Clock, Eye, EyeOff, Gift, Lock, Mail, Pencil, ShieldCheck, Upload, User, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle, ChevronDown, ChevronRight, Heart, Link as LinkIcon, Music2, Clock, Eye, EyeOff, Gift, Lock, Mail, Pencil, ShieldCheck, Upload, User, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Capacitor } from '@capacitor/core';
 import { Button } from '@/components/ui/button';
@@ -11,10 +11,10 @@ import FaceVerification from '@/components/FaceVerification';
 import LocationInput from '@/components/forms/LocationInput';
 import AdinkraSymbolSelector from '@/components/forms/AdinkraSymbolSelector';
 import PromoCodeInput from '@/components/forms/PromoCodeInput';
-import { formError, formSelectContent, formSelectTrigger } from '@/components/forms/formTheme';
+import { formError, formInput, formSelectContent, formSelectTrigger } from '@/components/forms/formTheme';
 import { occupationOptions, industryOptions } from '@/constants/professionOptions';
 import { getPhotoAcceptAttribute } from '@/utils/imageNormalizer';
-import { getLatestAllowedDateOfBirth } from '@/utils/formValidation';
+import { composeDob, digitsOnly, splitDob, type DobParts } from './dob';
 import { ChipGroup, ChoiceGroup, Field, MultiChips, PasswordMeter } from './OnboardingChrome';
 import { DriftingHearts, FaceDemo } from './Illustrations';
 import { PREDEFINED_INTERESTS } from '@/components/InterestsEditor';
@@ -24,6 +24,7 @@ import { formatHeightLabel } from '@/utils/profileFormat';
 import { useBackClose } from '@/utils/backStack';
 import { sanitizeBio } from '@/utils/inputSanitization';
 import PhotoTipsSheet from './PhotoTipsSheet';
+import { PEEK_EXAMPLES, exampleSrc, markPhotoGuideSeen, shouldOfferGuideFirst } from './photoGuide';
 import { BubbleCluster, SelectedPill } from './Bubbles';
 import {
   GENRE_OPTIONS,
@@ -75,14 +76,24 @@ export interface StepViewProps {
   onReset?: () => void;
 }
 
+/**
+ * Labels in sentence case. English gets the new, warmer wording; every other
+ * language keeps its existing translation (those keys are already translated).
+ */
+const useLabel = () => {
+  const { t, i18n } = useTranslation();
+  const english = (i18n.resolvedLanguage || i18n.language || 'en').toLowerCase().startsWith('en');
+  return (key: string, en: string) => (english ? en : t(key));
+};
+
 /* ------------------------------ account ------------------------------ */
 export const AccountView = ({ formData, errors, onInput, emailTaken, resetState, onSignIn, onReset }: StepViewProps) => {
   const { t } = useTranslation();
+  const label = useLabel();
   const [show, setShow] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const toggle = (shown: boolean, set: (v: boolean) => void) => (
     <IconButton
-      size="sm"
       onClick={() => set(!shown)}
       aria-label={shown ? t('onboarding.hidePassword') : t('onboarding.showPassword')}
     >
@@ -158,7 +169,7 @@ export const AccountView = ({ formData, errors, onInput, emailTaken, resetState,
         name="confirmPassword"
         type={showConfirm ? 'text' : 'password'}
         autoComplete="new-password"
-        label={t('auth.confirmPassword')}
+        label={label('auth.confirmPassword', 'Confirm password')}
         icon={<Lock />}
         value={formData.confirmPassword}
         onChange={onInput}
@@ -171,8 +182,107 @@ export const AccountView = ({ formData, errors, onInput, emailTaken, resetState,
 };
 
 /* -------------------- you: name + birthday + gender -------------------- */
+/**
+ * Date of birth as Day / Month / Year. The phone's calendar picker opens on
+ * today and makes people scroll back decades (worst on Android); typing two
+ * numbers and picking a month is quicker. Stored as one YYYY-MM-DD string, so
+ * the real-date and 18+ checks run exactly as before (the moment it's complete).
+ */
+const DobField = ({ value, error, onInput, label }: { value: string; error?: string; onInput: StepViewProps['onInput']; label: string }) => {
+  const { t, i18n } = useTranslation();
+  const [parts, setParts] = useState<DobParts>(() => splitDob(value));
+  const months = React.useMemo(() => {
+    let fmt: Intl.DateTimeFormat;
+    try {
+      fmt = new Intl.DateTimeFormat(i18n.language || 'en', { month: 'long', timeZone: 'UTC' });
+    } catch {
+      fmt = new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' });
+    }
+    return Array.from({ length: 12 }, (_, i) => fmt.format(new Date(Date.UTC(2000, i, 1))));
+  }, [i18n.language]);
+
+  const update = (patch: Partial<DobParts>) => {
+    const next = { ...parts, ...patch };
+    setParts(next);
+    const composed = composeDob(next);
+    if (composed !== value) {
+      // same path as typing into a field: the wizard checks the date (real, 18+) right away
+      onInput({ target: { name: 'dateOfBirth', value: composed } } as React.ChangeEvent<HTMLInputElement>);
+    }
+  };
+  const describedBy = error ? 'dateOfBirth-err' : undefined;
+  const box = `${formInput(!!error)} h-[52px] text-center tabular-nums`;
+  return (
+    <fieldset>
+      <legend className="ob-label">
+        {label}
+        <span className="ob-required"> *</span>
+      </legend>
+      <div className="mt-1.5 grid grid-cols-[minmax(0,1fr)_minmax(0,1.9fr)_minmax(0,1.3fr)] gap-2.5">
+        <input
+          id="dobDay"
+          name="dobDay"
+          inputMode="numeric"
+          autoComplete="bday-day"
+          enterKeyHint="next"
+          placeholder={t('onboarding.dob.day', 'Day')}
+          aria-label={t('onboarding.dob.day', 'Day')}
+          aria-invalid={!!error}
+          aria-describedby={describedBy}
+          value={parts.day}
+          onChange={(e) => update({ day: digitsOnly(e.target.value, 2) })}
+          className={box}
+        />
+        <div className="relative">
+          <select
+            id="dobMonth"
+            name="dobMonth"
+            autoComplete="bday-month"
+            aria-label={t('onboarding.dob.month', 'Month')}
+            aria-invalid={!!error}
+            aria-describedby={describedBy}
+            value={parts.month}
+            onChange={(e) => update({ month: e.target.value })}
+            className={`${formInput(!!error)} h-[52px] appearance-none pr-9 [color-scheme:dark] ${parts.month ? '' : 'text-white/40'}`}
+          >
+            <option value="" disabled>
+              {t('onboarding.dob.month', 'Month')}
+            </option>
+            {months.map((name, i) => (
+              <option key={name} value={String(i + 1)} className="text-white">
+                {name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/50" aria-hidden="true" />
+        </div>
+        <input
+          id="dobYear"
+          name="dobYear"
+          inputMode="numeric"
+          autoComplete="bday-year"
+          enterKeyHint="done"
+          placeholder={t('onboarding.dob.year', 'Year')}
+          aria-label={t('onboarding.dob.year', 'Year')}
+          aria-invalid={!!error}
+          aria-describedby={describedBy}
+          value={parts.year}
+          onChange={(e) => update({ year: digitsOnly(e.target.value, 4) })}
+          className={box}
+        />
+      </div>
+      {error && (
+        <p id="dateOfBirth-err" role="alert" className="ob-error">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+};
+
 export const YouView = ({ formData, errors, onInput, setField }: StepViewProps) => {
   const { t } = useTranslation();
+  const label = useLabel();
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 gap-5 min-[380px]:grid-cols-2 min-[380px]:gap-3">
@@ -182,7 +292,7 @@ export const YouView = ({ formData, errors, onInput, setField }: StepViewProps) 
           type="text"
           autoComplete="given-name"
           autoCapitalize="words"
-          label={t('registration.firstName')}
+          label={label('registration.firstName', 'First name')}
           icon={<User />}
           value={formData.firstName}
           onChange={onInput}
@@ -195,7 +305,7 @@ export const YouView = ({ formData, errors, onInput, setField }: StepViewProps) 
           type="text"
           autoComplete="family-name"
           autoCapitalize="words"
-          label={t('registration.lastName')}
+          label={label('registration.lastName', 'Last name')}
           icon={<User />}
           value={formData.lastName}
           onChange={onInput}
@@ -203,22 +313,7 @@ export const YouView = ({ formData, errors, onInput, setField }: StepViewProps) 
           required
         />
       </div>
-      <Field
-        id="dateOfBirth"
-        name="dateOfBirth"
-        type="date"
-        autoComplete="bday"
-        max={getLatestAllowedDateOfBirth()}
-        label={t('registration.dateOfBirth')}
-        value={formData.dateOfBirth}
-        onChange={onInput}
-        error={errors.dateOfBirth}
-        className="[&_input]:[color-scheme:dark]"
-        // Dim the "mm/dd/yyyy" mask until a date is picked so an empty field
-        // doesn't read as already filled in.
-        style={formData.dateOfBirth ? undefined : { color: 'rgba(255,255,255,0.4)' }}
-        required
-      />
+      <DobField value={formData.dateOfBirth} error={errors.dateOfBirth} onInput={onInput} label={label('registration.dateOfBirth', 'Date of birth')} />
       <ChoiceGroup
         name="gender"
         layout="row"
@@ -238,27 +333,28 @@ export const YouView = ({ formData, errors, onInput, setField }: StepViewProps) 
 };
 
 /* ------------------ looking for (+ relationship intent) ------------------ */
-export const LookingView = ({ mode, formData, errors, setField }: StepViewProps) => {
+export const LookingView = ({ formData, errors, setField }: StepViewProps) => {
   const { t } = useTranslation();
+  const label = useLabel();
   return (
     <div className="space-y-7">
       <ChoiceGroup
         name="preference"
         layout="row"
-        label={t('registration.lookingFor')}
+        label={label('registration.lookingFor', "I'd like to meet")}
         value={formData.preference}
         onChange={(v) => setField('preference', v)}
         error={errors.preference}
         required
         options={[
-          { value: 'male', label: t('registration.male') },
-          { value: 'female', label: t('registration.female') },
+          { value: 'male', label: label('registration.male', 'Men') },
+          { value: 'female', label: label('registration.female', 'Women') },
           { value: 'everyone', label: t('registration.everyone') },
         ]}
       />
       <ChoiceGroup
         name="relationshipIntent"
-        label={t('registration.relationshipIntent')}
+        label={label('registration.relationshipIntent', 'What are you looking for?')}
         value={formData.relationshipIntent}
         onChange={(v) => setField('relationshipIntent', v)}
         error={errors.relationshipIntent}
@@ -266,7 +362,7 @@ export const LookingView = ({ mode, formData, errors, setField }: StepViewProps)
         options={[
           { value: 'casual', label: t('registration.casual') },
           { value: 'serious', label: t('registration.serious') },
-          { value: 'open_to_anything', label: t('registration.openToAnything') },
+          { value: 'open_to_anything', label: label('registration.openToAnything', 'Open to anything') },
         ]}
       />
     </div>
@@ -311,8 +407,9 @@ export const LocationView = ({ formData, errors, onLocationChange }: StepViewPro
 );
 
 /* -------------------------------- work ------------------------------- */
-export const WorkView = ({ mode, formData, errors, setField }: StepViewProps) => {
+export const WorkView = ({ formData, errors, setField }: StepViewProps) => {
   const { t } = useTranslation();
+  const label = useLabel();
   const required = true;
   const labelFor = (text: string) => (
     <label className="ob-label">
@@ -356,7 +453,7 @@ export const WorkView = ({ mode, formData, errors, setField }: StepViewProps) =>
       </div>
       <ChipGroup
         name="educationLevel"
-        label={t('registration.educationLevel')}
+        label={label('registration.educationLevel', 'Education')}
         value={formData.educationLevel}
         onChange={(v) => setField('educationLevel', v)}
         error={errors.educationLevel}
@@ -377,25 +474,31 @@ export const WorkView = ({ mode, formData, errors, setField }: StepViewProps) =>
 
 /* ------------------------------- signs ------------------------------- */
 export const SignsView = ({ formData, errors, setFormData }: StepViewProps) => (
-  <div className="space-y-4">
-    {/* the selector shows its own "n / max" counter */}
-    <AdinkraSymbolSelector
-      selectedSymbols={formData.adinkraSymbols}
-      onChange={(symbols) => setFormData((prev) => ({ ...prev, adinkraSymbols: symbols }))}
-      userCountry={formData.country}
-    />
-    {errors.adinkraSymbols && <p role="alert" className={formError}>{errors.adinkraSymbols}</p>}
-  </div>
+  // the selector shows its own "n / max" counter, and the error right under it (not below a long grid)
+  <AdinkraSymbolSelector
+    selectedSymbols={formData.adinkraSymbols}
+    onChange={(symbols) => setFormData((prev) => ({ ...prev, adinkraSymbols: symbols }))}
+    userCountry={formData.country}
+    // gone as soon as one is picked
+    error={formData.adinkraSymbols.length > 0 ? undefined : errors.adinkraSymbols}
+  />
 );
 
 /* -------------------------------- face ------------------------------- */
-export const FaceView = ({ errors, face }: StepViewProps) => {
+export const FaceView = ({ mode, errors, face }: StepViewProps) => {
   const { t } = useTranslation();
   if (face.faceVerified) {
     return (
       <div className="ob-card-success" role="status">
         <CheckCircle className="h-6 w-6 shrink-0" aria-hidden="true" />
-        <p>{t('onboarding.face.done')}</p>
+        <div>
+          <p>{t('onboarding.face.done')}</p>
+          <p className="mt-0.5 text-[13px] font-normal text-white/70">
+            {mode === 'register'
+              ? t('onboarding.face.doneSubRegister', "We'll save it when you finish signing up.")
+              : t('onboarding.face.doneSubComplete', "We'll save it when you finish your profile.")}
+          </p>
+        </div>
       </div>
     );
   }
@@ -403,7 +506,7 @@ export const FaceView = ({ errors, face }: StepViewProps) => {
   if (face.capturing) {
     return (
       <div className="ob-face-cam">
-        <FaceVerification onVerified={face.handleFaceVerified} disabled={face.isVerifying} autoStart />
+        <FaceVerification onVerified={face.handleFaceVerified} autoStart />
         {errors.faceVerification && <p role="alert" className={formError}>{errors.faceVerification}</p>}
       </div>
     );
@@ -418,7 +521,7 @@ export const FaceView = ({ errors, face }: StepViewProps) => {
 };
 
 /* ------------------------------- photos ------------------------------ */
-const PhotoStatus = ({ image }: { image: ImageUpload }) => {
+const PhotoStatus = ({ image, mode }: { image: ImageUpload; mode: OnboardingMode }) => {
   const { t } = useTranslation();
   switch (image.status) {
     case 'moderating':
@@ -430,16 +533,22 @@ const PhotoStatus = ({ image }: { image: ImageUpload }) => {
       );
     case 'approved':
       return (
-        <span className="ob-photo-status" style={{ background: '#16a34a' }}>
+        <span className="ob-photo-status" data-tone="ok">
           <CheckCircle className="h-4 w-4" aria-label={t('onboarding.photos.approved')} />
         </span>
       );
-    case 'pending':
+    case 'pending': {
+      // Nothing is wrong: in sign-up every photo is checked when the account is created.
+      const label =
+        mode === 'register'
+          ? t('onboarding.photos.checkedAtEnd', "We'll check this photo when you finish")
+          : t('onboarding.photos.inReview', 'Waiting for a quick review');
       return (
-        <span className="ob-photo-status" style={{ background: '#ea580c' }} title={t('profileCompletion.pending')}>
-          <Clock className="h-4 w-4" aria-label={t('profileCompletion.pending')} />
+        <span className="ob-photo-status" data-tone="calm" title={label}>
+          <Clock className="h-3.5 w-3.5" aria-label={label} />
         </span>
       );
+    }
     case 'rejected':
       return (
         <div className="ob-photo-overlay" data-tone="bad">
@@ -452,9 +561,7 @@ const PhotoStatus = ({ image }: { image: ImageUpload }) => {
   }
 };
 
-const TIPS_SEEN_KEY = 'dl_photo_tips_seen';
-
-export const PhotosView = ({ formData, errors, setFormData, photos, maxPhotos, promoEnabled, userId }: StepViewProps) => {
+export const PhotosView = ({ mode, formData, errors, setFormData, photos, maxPhotos, promoEnabled, userId }: StepViewProps) => {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [tipsOpen, setTipsOpen] = useState(false);
@@ -466,21 +573,14 @@ export const PhotosView = ({ formData, errors, setFormData, photos, maxPhotos, p
   useBackClose(!!croppingImage, () => setCroppingImage(null), { escape: false });
 
   const openPicker = () => inputRef.current?.click();
-  const onAddClick = () => {
-    let seen = false;
-    try {
-      seen = sessionStorage.getItem(TIPS_SEEN_KEY) === '1';
-    } catch {
-      /* storage unavailable - just show the tips */
-    }
-    if (seen) return openPicker();
-    try {
-      sessionStorage.setItem(TIPS_SEEN_KEY, '1');
-    } catch {
-      /* ignore */
-    }
+  const openGuide = () => {
+    markPhotoGuideSeen();
     setTipsOpen(true);
   };
+  // The guide opens by itself once: the first time "Add photos" is tapped with nothing picked yet.
+  // After that (or once they've opened it themselves) the button goes straight to the picker.
+  const pickedCount = images.filter((img) => !img.suggestedFrom).length;
+  const onAddClick = () => (shouldOfferGuideFirst(pickedCount) ? openGuide() : openPicker());
 
   const atMax = images.length >= maxPhotos;
   // Slot 1 pre-filled from the email's profile picture (Google / Gravatar):
@@ -524,12 +624,27 @@ export const PhotosView = ({ formData, errors, setFormData, photos, maxPhotos, p
             </span>
             <span className="text-[15px] font-semibold">{t('onboarding.photos.add')}</span>
           </button>
-          {/* the do / don't examples live in a sheet - shown once before the first upload, reopen any time */}
-          <div className="flex justify-center">
-            <Button variant="link" onClick={() => setTipsOpen(true)} className="h-9 px-5">
-              {t('onboarding.photos.tipsLink')}
-            </Button>
-          </div>
+          {images.length === 0 ? (
+            // Nothing added yet: real example faces invite a look at the guide (it also opens once on its own).
+            <button type="button" className="ob-peek" onClick={openGuide}>
+              <span className="ob-peek-faces" aria-hidden="true">
+                {PEEK_EXAMPLES.map((example) => (
+                  <img key={example.id} src={exampleSrc(example) ?? undefined} alt="" width={40} height={40} decoding="async" draggable={false} />
+                ))}
+              </span>
+              <span className="ob-peek-text">
+                <span className="ob-peek-title">{t('onboarding.guide.peekTitle', 'What makes a good photo?')}</span>
+                <span className="ob-peek-sub">{t('onboarding.guide.peekSub', 'See a few examples')}</span>
+              </span>
+              <ChevronRight aria-hidden="true" />
+            </button>
+          ) : (
+            <div className="flex justify-center">
+              <Button variant="link" onClick={openGuide} className="h-11 px-5">
+                {t('onboarding.photos.tipsLink')}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -538,25 +653,29 @@ export const PhotosView = ({ formData, errors, setFormData, photos, maxPhotos, p
           {images.map((image, index) => (
             <div key={image.preview} className="ob-photo">
               <img src={image.preview} alt={t('onboarding.photos.alt', { n: index + 1 })} width={400} height={500} decoding="async" />
-              <div className="ob-photo-actions">
-                <IconButton
-                  variant="overlay"
-                  size="sm"
-                  onClick={() => setCroppingImage({ preview: image.preview })}
-                  aria-label={t('onboarding.photos.crop')}
-                >
-                  <Pencil />
-                </IconButton>
-                <IconButton
-                  variant="overlay"
-                  size="sm"
-                  onClick={() => photos.removeImage(image.preview)}
-                  aria-label={t('onboarding.photos.remove')}
-                >
-                  <X />
-                </IconButton>
-              </div>
-              <PhotoStatus image={image} />
+              <button
+                type="button"
+                className="ob-photo-action"
+                data-pos="top"
+                onClick={() => photos.removeImage(image.preview)}
+                aria-label={t('onboarding.photos.remove')}
+              >
+                <span>
+                  <X aria-hidden="true" />
+                </span>
+              </button>
+              <button
+                type="button"
+                className="ob-photo-action"
+                data-pos="bottom"
+                onClick={() => setCroppingImage({ preview: image.preview })}
+                aria-label={t('onboarding.photos.crop')}
+              >
+                <span>
+                  <Pencil aria-hidden="true" />
+                </span>
+              </button>
+              <PhotoStatus image={image} mode={mode} />
               {index === 0 && image.status !== 'rejected' && image.status !== 'moderating' && (
                 <span className="ob-photo-badge">{t('onboarding.photos.main')}</span>
               )}

@@ -48,7 +48,7 @@ describe('composeLikeMatchEmail', () => {
     const many = composeLikeMatchEmail({ likeCount: 1, matchCount: 0, messageCount: 3, messageNames: ['Ama', 'Esi'] });
     expect(many.subject).toBe('You have 3 new messages on DripLove');
     expect(many.text).toContain('You have 3 new messages from Ama and Esi.');
-    expect(many.text).toContain('And 1 more person liked your profile.');
+    expect(many.text).toContain('Also, 1 person liked your profile.');
   });
 
   it('a match email also mentions new messages', () => {

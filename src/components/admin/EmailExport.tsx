@@ -414,6 +414,7 @@ export default function EmailExport() {
                         id={`country-${country.code}`}
                         checked={selectedCountries.has(country.code)}
                         onCheckedChange={() => toggleCountry(country.code)}
+                        className="min-h-0"
                       />
                       <label
                         htmlFor={`country-${country.code}`}

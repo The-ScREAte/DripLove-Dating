@@ -66,8 +66,8 @@ export const ProgressHeader = ({ fraction, phase, burstKey, cheer = null, pulseK
           <div className="ob-line-fill" style={{ transform: `scaleX(${f})` }} />
           <div className="ob-line-rider" style={{ transform: `translateX(${f * 100}%)` }}>
             <span className="ob-rider-heart">
-              <Heart key={pulseKey} className={pulseKey > 0 ? 'ob-heart-once' : undefined} fill="url(#ob-heart-grad)" strokeWidth={0} aria-hidden="true" />
-              {burstKey > 0 && <HeartsBurst key={burstKey} size="sm" />}
+              <Heart key={`pulse-${pulseKey}`} className={pulseKey > 0 ? 'ob-heart-once' : undefined} fill="url(#ob-heart-grad)" strokeWidth={0} aria-hidden="true" />
+              {burstKey > 0 && <HeartsBurst key={`burst-${burstKey}`} size="sm" />}
             </span>
           </div>
         </div>

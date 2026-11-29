@@ -13,7 +13,6 @@ import {
   recordNotificationSent,
   shouldSendMessageNotification,
   recordUserActivity,
-  hasGlobalCooldownPassed,
 } from '@/services/notificationQueue';
 
 // cleanupPushNotifications() is a GLOBAL teardown - it calls
@@ -155,8 +154,15 @@ export const usePushNotifications = (userId?: string) => {
     }
 
     const preview = message.length > 80 ? message.substring(0, 80) + '...' : message;
+    // Names typed all in lower or upper case ("bobby holy", "PRINCE") read as "Bobby Holy" / "Prince",
+    // the same way the server writes names in every other notification.
+    const title = senderName
+      .trim()
+      .split(/\s+/)
+      .map((w) => (w === w.toLowerCase() || w === w.toUpperCase() ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w))
+      .join(' ') || 'Someone';
     const success = await sendNotification({
-      title: senderName,
+      title,
       body: preview,
       userId: targetUserId,
       type: 'message',
@@ -183,19 +189,20 @@ export const usePushNotifications = (userId?: string) => {
   const sendMultipleLikesNotification = async (_targetUserId: string, _likeCount: number, _likerId?: string) => true;
 
   /**
-   * Send admin notification - respects global cooldown
+   * An account notice from an admin to ONE person (account on hold / blocked, photos approved).
+   * Sent as transactional: these are never held for quiet hours or marketing limits, and they are
+   * kept in the app (and emailed) when the push can't reach the person. There used to be a
+   * 2-minute cooldown here, kept on the ADMIN's device - approving two people's photos within
+   * 2 minutes silently dropped the second person's notice.
    */
   const sendAdminNotification = async (title: string, message: string, targetUserId: string) => {
-    // Check global cooldown for admin notifications
-    if (!hasGlobalCooldownPassed()) {
-      return false;
-    }
-
     const success = await sendNotification({
       title,
       body: message,
       userId: targetUserId,
-      type: 'admin'
+      type: 'admin',
+      category: 'transactional',
+      kind: 'account_notice',
     });
 
     if (success) {

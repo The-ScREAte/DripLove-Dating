@@ -262,6 +262,14 @@ const AppWrapper = () => {
             if (window.location.pathname === '/') {
               startLaunchPrefetch(session.user?.id);
               void import('./components/MainApp').catch(() => undefined);
+              // DripCheck's code too, side by side with MainApp's, when that is the tab the app opens on (it was
+              // only asked for after MainApp's code had arrived and run - one more round trip before the first card).
+              let opensOnDripCheck = !new URLSearchParams(window.location.search).has('tab');
+              try {
+                const savedTab = sessionStorage.getItem('mainapp_active_tab');
+                if (savedTab && savedTab !== 'dripcheck') opensOnDripCheck = false;
+              } catch { /* storage unavailable */ }
+              if (opensOnDripCheck) void import('./components/DiscoverPage').catch(() => undefined);
             }
             setHasSession(true);
             setUser(session.user);

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { supabase } from '@/integrations/supabase/client';
+import { fetchHadStoreSubscription } from '@/utils/launchPrefetch';
 import { useEnhancedSubscription } from '@/hooks/useEnhancedSubscription';
 import { extractFreeTrialOfferInfo, selectPurchasableProduct, FreeTrialOfferInfo } from '@/utils/iapOfferInfo';
 import { isIOS, isNativeApp } from '@/utils/iap';
-import { isAndroid } from '@/iap-google';
-import { buyMonthly } from '@/iap';
-import { buyGoogleMonthly } from '@/iap-google';
+
+// The purchase code (src/iap.ts / src/iap-google.ts, with the ~500 KB store plugin) is only needed when someone taps
+// "Start free trial", so it is loaded then - not with DripCheck/Circle/Liked at launch. On the phone it is already in
+// memory by that point (src/main.tsx initialises the store with the same dynamic import).
+const isAndroid = () => Capacitor.getPlatform() === 'android';
 
 // Same product IDs the real purchase flow (PremiumUpgrade.tsx / iap.ts /
 // iap-google.ts) already uses - kept in this one place per platform so
@@ -97,17 +99,11 @@ export const useFreeTrialOffer = (userId: string | undefined): UseFreeTrialOffer
       setHadRealSubscriptionBefore(null);
       return;
     }
-    (async () => {
-      const { data, error } = await supabase
-        .from('user_subscriptions')
-        .select('id')
-        .eq('user_id', userId)
-        .in('payment_method', ['apple', 'google'])
-        .limit(1)
-        .maybeSingle();
+    // Shared with every other screen asking the same thing at launch (see utils/launchPrefetch.ts).
+    void fetchHadStoreSubscription(userId).then(({ data }) => {
       if (cancelled) return;
-      setHadRealSubscriptionBefore(!error && !!data);
-    })();
+      setHadRealSubscriptionBefore(data);
+    });
     return () => {
       cancelled = true;
     };
@@ -178,8 +174,10 @@ export const useFreeTrialOffer = (userId: string | undefined): UseFreeTrialOffer
     setStarting(true);
     try {
       if (nativeAndroid) {
+        const { buyGoogleMonthly } = await import('@/iap-google');
         await buyGoogleMonthly();
       } else {
+        const { buyMonthly } = await import('@/iap');
         await buyMonthly();
       }
       // Purchase resolved (native sheet closed on success) - the `verified`

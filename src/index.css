@@ -1241,3 +1241,28 @@ body.keyboard-open .chat-messages-container {
 button, a, summary, label, select, [role="button"], [role="tab"], [role="switch"], [role="menuitem"] {
   touch-action: manipulation;
 }
+
+/* Soft edge where scrolling page content meets the bottom nav (MainApp renders it on Circle, Chat, Liked and Profile):
+   an eased fade into the page's black - sine-shaped so there is no visible start line or band - over the last 28px
+   of content. Transform-free, no blur; it never moves. */
+.dl-nav-feather {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 28px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(0,0,0,0.000) 0%, rgba(0,0,0,0.024) 10%, rgba(0,0,0,0.095) 20%, rgba(0,0,0,0.206) 30%, rgba(0,0,0,0.345) 40%, rgba(0,0,0,0.500) 50%, rgba(0,0,0,0.655) 60%, rgba(0,0,0,0.794) 70%, rgba(0,0,0,0.905) 80%, rgba(0,0,0,0.976) 90%, rgba(0,0,0,1.000) 100%);
+}
+
+/* DripCheck's first-run swipe guide: its pulsing rings and nudging hand loop forever - still for reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  .swipe-guide-card,
+  .swipe-guide-icon-left,
+  .swipe-guide-icon-right,
+  .swipe-guide-hand-icon { animation: none !important; }
+}
+html[data-motion="reduced"] .swipe-guide-card,
+html[data-motion="reduced"] .swipe-guide-icon-left,
+html[data-motion="reduced"] .swipe-guide-icon-right,
+html[data-motion="reduced"] .swipe-guide-hand-icon { animation: none !important; }

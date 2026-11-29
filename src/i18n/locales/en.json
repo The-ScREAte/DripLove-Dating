@@ -298,6 +298,7 @@
     "countriesUnlocked": "Countries unlocked",
     "countriesUnlockedDescription": "You'll now see people from these countries in DripCheck.",
     "errorSavingCountries": "Couldn't save your countries. Please try again.",
+    "countriesLimitReached": "That's 3 countries, the most you can add. Remove one to choose another.",
     "approximateLocation": "Approximate Location",
     "approximateLocationDescription": "We couldn't find your exact city. You'll still see people in your area.",
     "locationRequired": "Location Required",
@@ -442,6 +443,9 @@
     "upgrade": "Upgrade",
     "upgradeToPremium": "Go Premium to see who liked you and like them back",
     "noNewLikes": "No new likes yet",
+    "teaserHint_one": "{{count}} person likes you. Go Premium to see who and like them back.",
+    "teaserHint_other": "{{count}} people like you. Go Premium to see who and like them back.",
+    "likedYouWhen": "Liked you {{when}}",
     "back": "Back",
     "showMore": "Show More",
     "showLess": "Show Less",
@@ -457,6 +461,15 @@
     "noDetailsYet": "No additional details shared yet."
   },
   "chat": {
+    "cannotSend": "Can't send this message",
+    "cannotMessagePerson": "You can't message this person.",
+    "tooLong": "That's a long one. Keep it under {{max}} characters.",
+    "clearSearch": "Clear search",
+    "deleted": "This message was deleted",
+    "headingYes": "Yes",
+    "headingNo": "No",
+    "headingNoted": "Thanks, noted",
+    "answerNotSaved": "Couldn't save your answer. Please try again.",
     "title": "Chat",
     "messages": "Messages",
     "typeMessage": "Type a message...",
@@ -806,7 +819,9 @@
     "cancel": "Cancel",
     "delete": "Delete",
     "tooOldTitle": "Too late to delete for all",
-    "tooOldDescription": "This message is older than 24 hours - you can still delete it for yourself."
+    "tooOldDescription": "This message is older than 24 hours - you can still delete it for yourself.",
+    "everyoneBody": "It will be removed for both of you.",
+    "meBody": "It will be removed from your view only."
   },
   "reportModal": {
     "title": "Report this photo",
@@ -1292,9 +1307,58 @@
     },
     "face": {
       "verify": "Verify",
-      "done": "Face verified"
+      "done": "Face verified",
+      "doneSubRegister": "We'll save it when you finish signing up.",
+      "doneSubComplete": "We'll save it when you finish your profile."
+    },
+    "dob": {
+      "day": "Day",
+      "month": "Month",
+      "year": "Year"
+    },
+    "signs": {
+      "label": "Cultural signs",
+      "about": "What are cultural signs?",
+      "aboutText": "Pick up to {{max}} symbols that feel like you: your roots, personality or values. They show on your profile.",
+      "aboutGroup": "About these signs",
+      "showMeanings": "Show what each sign means",
+      "hideMeanings": "Hide meanings",
+      "browse": "Browse other signs",
+      "picked": "{{count}} picked"
+    },
+    "guide": {
+      "title": "Photos that show the real you",
+      "subtitle": "Clear, recent photos of just you work best.",
+      "goodHeading": "These work well",
+      "avoidHeading": "Better to skip",
+      "neverHeading": "Never allowed",
+      "neverNote": "We check every photo and remove these to keep everyone safe.",
+      "examplesNote": "Example photos made for this guide. Not real members.",
+      "cta": "Choose photos",
+      "peekTitle": "What makes a good photo?",
+      "peekSub": "See a few examples",
+      "good": {
+        "clearFace": "Clear face, good light",
+        "naturalSmile": "Just you, relaxed and smiling",
+        "fullLength": "A full-length photo as your second",
+        "activity": "Doing something you love"
+      },
+      "avoid": {
+        "hiddenFace": "Sunglasses or a hidden face",
+        "group": "Group shots. Which one is you?",
+        "filter": "Heavy filters",
+        "dark": "Too dark or blurry",
+        "screenshot": "Screenshots and memes"
+      },
+      "never": {
+        "nudity": "Nudity or sexual photos",
+        "children": "Children on their own",
+        "someoneElse": "Someone else's photos"
+      }
     },
     "photos": {
+      "checkedAtEnd": "We'll check this photo when you finish",
+      "inReview": "Waiting for a quick review",
       "tipsLink": "Photo tips",
       "add": "Add photos",
       "alt": "Your photo {{n}}",
@@ -1397,7 +1461,8 @@
     "callEnded": "Call ended",
     "callEndedBody": "Thanks for connecting.",
     "findNew": "Find someone new",
-    "backToCircle": "Back to Circle"
+    "backToCircle": "Back to Circle",
+    "upgradeCta": "Upgrade to Premium"
   },
   "season": {
     "newyear": "Happy New Year!",
@@ -1596,7 +1661,26 @@
     "many": "Many",
     "members": "members",
     "worldwideHint": "Showing app-wide totals",
-    "pickCountries": "Choose your countries"
+    "pickCountries": "Choose your countries",
+    "newPicksInDays": "New picks in {{count}} days",
+    "newPicksInHours": "New picks in {{count}}h",
+    "newPicksInMinutes": "New picks in {{count}} min",
+    "luckySwipeUsed": "You used your lucky swipe!",
+    "seeMoreTrial": "Start a free trial to see more now",
+    "seeMorePremium": "Go Premium to see more now",
+    "nobodyNew": "Nobody new to show right now.",
+    "meetMoreTitle": "Meet more people",
+    "meetMoreBody": "Go Premium to add more countries",
+    "refilling": "Refilling",
+    "moreComing": "More coming",
+    "seenEveryone": "You've seen everyone for now.",
+    "refillingBody": "Fresh picks are on the way",
+    "emptyPoolTitle": "No one new nearby right now",
+    "emptyPoolBody": "Try a wider distance to meet more people, or check back soon.",
+    "emptyPoolCta": "Change my distance",
+    "keepBrowsing": "Keep browsing",
+    "backToCircle": "Back to Circle",
+    "upgradeCta": "Upgrade to Premium"
   },
   "icebreaker": {
     "chatTimer": {

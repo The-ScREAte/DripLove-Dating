@@ -34,8 +34,63 @@ const subscribeTop = (cb: () => void) => {
   return () => topListeners.delete(cb);
 };
 
-export const BoostButton: React.FC<{ hidden?: boolean; placement?: 'card' | 'float' | 'top' }> = ({ hidden = false, placement = 'card' }) => {
+/**
+ * Circle: where the seal goes in the page's sticky title row ("Circle Up" ... [likes pill]). Floating low on the right
+ * it covered the category tiles' counts and lock badges. The row never scrolls, so a fixed seal centred on it, just
+ * left of the likes pill (or at the row's right edge before the pill has loaded), never overlaps page content.
+ * Re-measured when the row changes (the pill appears / its text changes) and on resize. Null = row not on screen.
+ */
+const BUTTON_PX = 62; // .dl-boost-btn size outside the float placement
+function useCircleTitleDock(enabled: boolean): { top: number; right: number } | null {
+  const [dock, setDock] = useState<{ top: number; right: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!enabled) return undefined;
+    let raf = 0;
+    let observed: Element | null = null;
+    const mo = typeof MutationObserver !== 'undefined' ? new MutationObserver(() => schedule()) : null;
+    const measure = () => {
+      raf = 0;
+      const panel = Array.from(document.querySelectorAll<HTMLElement>('.dl-tab-panel')).find((p) => p.style.display !== 'none');
+      const title = panel?.querySelector<HTMLElement>('.ci-title');
+      const row = title?.parentElement?.parentElement ?? null;
+      const tr = title?.getBoundingClientRect();
+      if (!row || !tr || !tr.height) {
+        setDock(null);
+        return;
+      }
+      if (row !== observed) {
+        mo?.disconnect();
+        mo?.observe(row, { childList: true, subtree: true, characterData: true });
+        observed = row;
+      }
+      const pill = row.querySelector<HTMLElement>('[aria-label*="Circle likes left"]');
+      const pr = pill?.getBoundingClientRect();
+      const rowRight = row.getBoundingClientRect().right;
+      // 6px gap to the pill; at the row's right padding (24px) when there is no pill yet
+      const anchorX = pr && pr.width ? pr.left - 6 : rowRight - 24;
+      const next = { top: Math.round(tr.top + tr.height / 2 - BUTTON_PX / 2), right: Math.round(window.innerWidth - anchorX - 4) };
+      setDock((prev) => (prev && prev.top === next.top && prev.right === next.right ? prev : next));
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(measure);
+    };
+    measure();
+    // The Circle page may mount a moment after the tab switch (first visit): a few retries, then the observers.
+    const retries = [120, 400, 1000].map((ms) => window.setTimeout(schedule, ms));
+    window.addEventListener('resize', schedule);
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      retries.forEach(clearTimeout);
+      window.removeEventListener('resize', schedule);
+      mo?.disconnect();
+    };
+  }, [enabled]);
+  return enabled ? dock : null;
+}
+
+export const BoostButton: React.FC<{ hidden?: boolean; placement?: 'card' | 'float' | 'top' | 'circle' }> = ({ hidden = false, placement = 'card' }) => {
   const isCard = placement === 'card';
+  const circleDock = useCircleTitleDock(placement === 'circle');
   const topShown = useSyncExternalStore(subscribeTop, () => topCount > 0, () => false);
   useEffect(() => {
     if (placement !== 'top') return undefined;
@@ -84,7 +139,10 @@ export const BoostButton: React.FC<{ hidden?: boolean; placement?: 'card' | 'flo
   }, [live, isCard]);
 
   if (!live || !status || !state) return null;
-  if (placement === 'float' && topShown) return null;
+  if ((placement === 'float' || placement === 'circle') && topShown) return null;
+  // On Circle the seal sits in the page's fixed title row, just left of the likes pill, where it never covers a tile.
+  // Until that row is measured (or on a Circle view without it) it floats low on the right like on the Chat list.
+  const where = placement === 'circle' ? (circleDock ? 'circle' : 'float') : placement;
 
   const progress = active && status.endsAt ? boostProgress(status.endsAt, status.durationMinutes, now) : 0;
   const waitMs = status.nextFreeAt ? status.nextFreeAt - now : 0;
@@ -165,14 +223,15 @@ export const BoostButton: React.FC<{ hidden?: boolean; placement?: 'card' | 'flo
           data-busy={busy ? 'true' : undefined}
           data-landing={landing ? 'true' : undefined}
           data-phase={isCard ? phase : 'rest'}
-          data-placement={placement}
+          data-placement={where}
+          style={where === 'circle' && circleDock ? { top: circleDock.top, right: circleDock.right } : undefined}
         >
           <span className="dl-boost-move" style={isCard ? moveStyle : undefined}>
             <span className="dl-boost-size">
               <span ref={discRef} className="dl-boost-disc">
                 <BoostSeal
-                  size={placement === 'float' ? 64 : 54}
-                  boltSize={placement === 'float' ? (state === 'active' ? 26 : 28) : state === 'active' ? 22 : 25}
+                  size={where === 'float' ? 64 : 54}
+                  boltSize={where === 'float' ? (state === 'active' ? 26 : 28) : state === 'active' ? 22 : 25}
                   tone={state === 'waiting' ? 'gray' : 'color'}
                   progress={state === 'active' ? progress : null}
                 />

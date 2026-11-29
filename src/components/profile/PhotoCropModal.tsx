@@ -110,8 +110,8 @@ const PhotoCropModal: React.FC<PhotoCropModalProps> = ({ imageUrl, userId, onClo
     } catch (error) {
       console.error('Error saving cropped photo:', error);
       toast({
-        title: 'Error',
-        description: 'Failed to save your cropped photo. Please try again.',
+        title: "Couldn't save your cropped photo",
+        description: 'Check your connection and try again.',
         variant: 'destructive',
       });
     } finally {

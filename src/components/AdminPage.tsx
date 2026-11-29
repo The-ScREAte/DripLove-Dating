@@ -11,7 +11,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { defaultPaymentMethods, PaymentMethod } from '@/constants/paymentConfig';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
-import { adminGetProfiles, type AdminProfileFilters } from '@/utils/adminProfiles';
+import { adminGetProfiles } from '@/utils/adminProfiles';
+import { friendlyAdminError, serverMessageOr } from '@/utils/adminErrors';
+import { ACCOUNT_STATUS_PUSH, accountStatusConfirmText, setAccountStatus, type AccountStatus } from '@/utils/adminAccountStatus';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import UserProfileModal from '@/components/UserProfileModal';
 import AdminErrorBoundary from './admin/AdminErrorBoundary';
@@ -22,6 +24,7 @@ import AdminErrorBoundary from './admin/AdminErrorBoundary';
 // means visiting, say, just the Dashboard tab no longer pulls in the code
 // for Faces/Ads/Broadcast/Redirects/Influencers/Settings/etc.
 const StatsCard = lazy(() => import('./admin/StatsCard'));
+const HealthCard = lazy(() => import('./admin/HealthCard'));
 const UserPoolDebugger = lazy(() => import('./admin/UserPoolDebugger'));
 const CountryManagement = lazy(() => import('./admin/CountryManagement'));
 const ImageModerationPanel = lazy(() => import('./admin/ImageModerationPanel'));
@@ -35,7 +38,7 @@ const BroadcastNotifications = lazy(() => import('./admin/BroadcastNotifications
 const InfluencerManagement = lazy(() => import('./admin/InfluencerManagement'));
 const SmartMatchSuggestions = lazy(() => import('./admin/SmartMatchSuggestions'));
 const SmartLikeGiving = lazy(() => import('./admin/SmartLikeGiving'));
-import { debounce, userDataCache } from '@/utils/performanceOptimizer';
+import { userDataCache } from '@/utils/performanceOptimizer';
 import { useMemoryMonitor } from '@/hooks/usePerformance';
 import { AdminStats } from '@/types';
 import { calculateAge } from '@/utils/dateUtils';
@@ -142,11 +145,6 @@ interface ReportedChatItem {
   reportedUser: MinimalProfile | null;
 }
 
-interface PremiumStatusRow {
-  user_id: string;
-  is_premium: boolean;
-}
-
 interface ErrorLike {
   status?: number;
   message?: string;
@@ -166,7 +164,6 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [showPaymentConfig, setShowPaymentConfig] = useState(false);
   const [stats, setStats] = useState<AdminStats | null>(null);
-  const [users, setUsers] = useState<UserProfile[]>([]);
   const [adminUsers, setAdminUsers] = useState<UserProfile[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -186,7 +183,6 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
   const [sortBy, setSortBy] = useState('newest');
   const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
   const [bulkWorking, setBulkWorking] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
   // Users-tab table now paginates on the server (admin_search_users_page RPC)
   // instead of fetching every non-admin profile in batches just to slice 20
@@ -728,15 +724,12 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
         toast({ title: 'Error', description: 'Reported user id missing', variant: 'destructive' });
         return;
       }
-      if (!confirm('Block this user? This will set their account status to BLOCKED.')) return;
+      const report = reportedChats.find(r => r.id === reportId);
+      const name = report?.reportedUser ? `${report.reportedUser.first_name || ''} ${report.reportedUser.last_name || ''}` : '';
+      if (!confirm(`${accountStatusConfirmText(name, 'blocked')}\n\nThe report is cleared from this list.`)) return;
       setProcessingReportIds(prev => ({ ...prev, [reportId]: true }));
 
-      // Use existing RPC to update account status
-      const { error } = await supabase.rpc('admin_update_account_status', {
-        target_user_id: reportedUserId,
-        new_status: 'blocked'
-      });
-      if (error) throw error;
+      await setAccountStatus(reportedUserId, 'blocked');
 
       // Send push notification to blocked user
       try {
@@ -756,11 +749,11 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
 
       setReportedChats(prev => prev.filter(r => r.id !== reportId));
       userDataCache.clear();
-      fetchAppStats();
+      refreshStats();
       toast({ title: 'User Blocked', description: 'User has been blocked and report cleared.' });
     } catch (error) {
       console.error('Error blocking user from report:', error);
-      toast({ title: 'Error', description: 'Failed to block user', variant: 'destructive' });
+      toast({ title: 'Error', description: friendlyAdminError(error, 'Could not block this user.'), variant: 'destructive' });
     } finally {
       setProcessingReportIds(prev => ({ ...prev, [reportId]: false }));
     }
@@ -824,11 +817,12 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
     closeEmailModal();
   };
 
-  const fetchAppStats = useCallback(async () => {
+  // `force` skips the short-lived cache: every admin action that changes a number on the Dashboard
+  // (status change, delete, match, premium, likes) passes it, so the stats never lag behind the action.
+  const fetchAppStats = useCallback(async (force = false) => {
     try {
-      // Check cache first for better performance
       const cacheKey = 'app_stats';
-      const cachedStats = userDataCache.get(cacheKey);
+      const cachedStats = force ? null : userDataCache.get(cacheKey);
       if (cachedStats) {
         setStats(cachedStats);
         return;
@@ -840,173 +834,24 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
       if (data && typeof data === 'object' && !Array.isArray(data)) {
         const statsData = data as unknown as AdminStats;
         setStats(statsData);
-        // Cache for 2 minutes (stats don't change frequently)
         userDataCache.set(cacheKey, statsData);
       }
     } catch (error) {
       console.error('Error fetching app stats:', error);
       toast({
         title: 'Error',
-        description: 'Failed to load app statistics',
+        description: friendlyAdminError(error, 'Could not load the statistics.'),
         variant: 'destructive'
       });
     }
   }, [toast]);
-
-  const fetchUsers = useCallback(debounce(async () => {
-    try {
-      setLoading(true);
-      
-      // Check cache first for performance
-      // Note: Cache key does NOT include premiumFilter since we store all users and filter client-side
-      const cacheKey = `users_all_${statusFilter}_${genderFilter}_${interestedInFilter}_${countryFilter}_${relationshipIntentFilter}_${activityFilter}`;
-      const cachedUsers = userDataCache.get(cacheKey);
-      if (cachedUsers) {
-        const { regularUsers, admins } = cachedUsers;
-        setUsers(regularUsers);
-        setAdminUsers(admins);
-        setLoading(false);
-        return;
-      }
-
-      // Fetch ALL users in batches to bypass 1000 limit
-      const allData: RawUserProfile[] = [];
-      const BATCH_SIZE = 1000;
-      let offset = 0;
-      let hasMore = true;
-
-      while (hasMore) {
-        const batchFilters: AdminProfileFilters = { is_admin: false };
-        if (statusFilter !== 'all') batchFilters.account_status = statusFilter;
-        if (genderFilter !== 'all') batchFilters.gender = genderFilter;
-        if (interestedInFilter !== 'all') batchFilters.preference = interestedInFilter;
-        if (countryFilter !== 'all') batchFilters.countries = [countryFilter];
-        if (relationshipIntentFilter !== 'all') batchFilters.relationship_intent = relationshipIntentFilter;
-
-        // Full rows (incl. email) come from the admin-only RPC; falls back to a direct query pre-lockdown.
-        const { data: batchData, error } = await adminGetProfiles<RawUserProfile>({
-          filters: batchFilters,
-          limit: BATCH_SIZE,
-          offset,
-          newestFirst: true,
-          fallbackColumns:
-            'id, first_name, last_name, email, account_status, created_at, city, country, date_of_birth, is_admin, gender, preference, relationship_intent, last_login_at, login_count, is_archived',
-        });
-
-        if (error) throw error;
-
-        if (batchData && batchData.length > 0) {
-          allData.push(...batchData);
-          offset += BATCH_SIZE;
-          hasMore = batchData.length === BATCH_SIZE;
-        } else {
-          hasMore = false;
-        }
-      }
-
-      const data = allData;
-
-      // Determine premium via admin RPC (bypasses RLS on user_subscriptions)
-      const userIds = (data || []).map(u => u.id).filter(Boolean);
-      const premiumMap = new Map<string, boolean>();
-
-      if (userIds.length > 0) {
-        // Batch the RPC call to avoid payload/response limits on large user lists.
-        // Premium logic is enforced inside the DB function:
-        // plan_name = 'premium' AND status = 'active' AND (expires_at IS NULL OR expires_at > NOW())
-        const CHUNK_SIZE = 500;
-        for (let i = 0; i < userIds.length; i += CHUNK_SIZE) {
-          const chunk = userIds.slice(i, i + CHUNK_SIZE);
-          const { data: premiumRowsRaw, error: premiumError } = await supabase.rpc(
-            'admin_get_premium_status_for_users',
-            { target_user_ids: chunk }
-          );
-          if (premiumError) {
-            console.error('Premium status RPC failed:', premiumError);
-            throw premiumError;
-          }
-
-          const premiumRows: PremiumStatusRow[] = Array.isArray(premiumRowsRaw)
-            ? (premiumRowsRaw as PremiumStatusRow[])
-            : [];
-          premiumRows.forEach((row) => {
-            if (!row?.user_id) return;
-
-            // Be resilient to duplicate rows per user_id. If any row says premium, treat as premium.
-            const current = premiumMap.get(row.user_id) ?? false;
-            premiumMap.set(row.user_id, current || !!row.is_premium);
-          });
-        }
-      }
-
-      // Ensure every user gets an explicit boolean (default false)
-      userIds.forEach((id) => {
-        if (!premiumMap.has(id)) premiumMap.set(id, false);
-      });
-
-      // Map users and attach premium flag
-      const usersWithAge = (data || []).map(user => ({
-        ...user,
-        age: calculateAge(user.date_of_birth),
-        is_premium: premiumMap.get(user.id) ?? false,
-        last_login_at: user.last_login_at,
-        login_count: user.login_count
-      }));
-
-      // DO NOT filter by premium here - let filteredUsers handle ALL filtering
-      // This ensures all users are loaded and filters work dynamically
-
-      // Fetch admin users separately
-      const { data: adminData } = await adminGetProfiles<any>({
-        filters: { is_admin: true },
-        newestFirst: true,
-        fallbackColumns: 'id, first_name, last_name, email, account_status, created_at, city, country, date_of_birth, is_admin, gender, preference, relationship_intent',
-      });
-
-      const adminsWithAge = adminData?.map(user => ({
-        ...user,
-        age: calculateAge(user.date_of_birth)
-      })) || [];
-
-      // Store ALL users in state - filtering happens in filteredUsers computed property
-      setUsers(usersWithAge);
-      setAdminUsers(adminsWithAge);
-      
-      // Cache ALL users data for 3 minutes (not pre-filtered)
-      userDataCache.set(cacheKey, { regularUsers: usersWithAge, admins: adminsWithAge });
-    } catch (error) {
-      const errAny: ErrorLike = (typeof error === 'object' && error !== null)
-        ? (error as ErrorLike)
-        : {};
-      const status = errAny?.status;
-      const message: string = errAny?.message || '';
-      const details: string = errAny?.details || '';
-
-      console.error('Error fetching users:', errAny);
-
-      const rpcName = 'admin_get_premium_status_for_users';
-      const missingRpc =
-        status === 404 ||
-        message.toLowerCase().includes(rpcName) && message.toLowerCase().includes('could not find') ||
-        message.toLowerCase().includes('function') && message.toLowerCase().includes(rpcName) && message.toLowerCase().includes('not found');
-
-      toast({
-        title: 'Error',
-        description: missingRpc
-          ? 'Premium lookup RPC is missing on the database. Apply the latest Supabase migration (admin_get_premium_status_for_users) and refresh.'
-          : (details || message || 'Failed to load users'),
-        variant: 'destructive'
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, 300), [toast, statusFilter, genderFilter, interestedInFilter, countryFilter, relationshipIntentFilter, activityFilter]);
+  const refreshStats = useCallback(() => fetchAppStats(true), [fetchAppStats]);
 
   // Fetches exactly one page of the Users-tab table via the server-side
   // admin_search_users_page RPC - replaces the old "fetch every non-admin
   // profile in batches, then filter/slice client-side" approach for this
-  // table. The bulk `users` array (fetchUsers above) is left in place only
-  // for the Dashboard-tab tools below that genuinely need the full list.
+  // table. (The Dashboard no longer downloads every profile either: its
+  // pickers search on the server too.)
   const fetchUsersPage = useCallback(async () => {
     try {
       setTableLoading(true);
@@ -1059,12 +904,10 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
   }, [toast, debouncedSearchTerm, statusFilter, genderFilter, interestedInFilter, countryFilter, relationshipIntentFilter, premiumFilter, activityFilter, archiveFilter, photosFilter, completionFilter, seenFilter, boostFilter, sortBy, currentPage]);
 
   // Small standalone fetch for the "Admin Users" card on the Users tab -
-  // kept separate from fetchUsers' heavy bulk query since that one now only
-  // runs when Dashboard is opened, and this list is normally just a handful
-  // of rows (is_admin = true).
+  // normally just a handful of rows (is_admin = true).
   const fetchAdminUsersList = useCallback(async () => {
     try {
-      const { data: adminData, error } = await adminGetProfiles<any>({
+      const { data: adminData, error } = await adminGetProfiles<RawUserProfile>({
         filters: { is_admin: true },
         newestFirst: true,
         fallbackColumns: 'id, first_name, last_name, email, account_status, created_at, city, country, date_of_birth, is_admin, gender, preference, relationship_intent',
@@ -1091,15 +934,6 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
     }
   }, [isAdmin, fetchAppStats]);
 
-  // Lazy load the full user list when Dashboard is accessed - it's the tab
-  // that actually needs it (SmartMatchSuggestions/SmartLikeGiving/
-  // ManualPremiumManager/manual-match pickers), not the Users tab anymore.
-  useEffect(() => {
-    if (isAdmin && activeTab === 'dashboard' && users.length === 0) {
-      fetchUsers();
-    }
-  }, [isAdmin, activeTab]);
-
   // Lazy load (and refetch on filter/search/page change) the Users-tab table
   useEffect(() => {
     if (isAdmin && activeTab === 'users') {
@@ -1120,77 +954,53 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
     }
   }, [isAdmin, activeTab]);
 
-  const updateUserStatus = async (userId: string, newStatus: string) => {
+  // Hold / Block / Activate / Unblock. Confirms first (what happens to the person, including their
+  // push), then changes the status through the audited RPC. Also used by the Debugger tab.
+  // Resolves true when the status was changed.
+  const changeAccountStatus = async (userId: string, name: string, newStatus: AccountStatus, currentStatus?: string | null): Promise<boolean> => {
+    if (!confirm(accountStatusConfirmText(name, newStatus, currentStatus))) return false;
     try {
-      const { error } = await supabase.rpc('admin_update_account_status', {
-        target_user_id: userId,
-        new_status: newStatus
-      });
-
-      if (error) throw error;
-
-      // Send push notification based on status change
-      try {
-        const notificationMessages = {
-          'active': {
-            title: 'Account Activated',
-            body: 'Your account has been activated. You can now use all features of the app.'
-          },
-          'on_hold': {
-            title: 'Account On Hold',
-            body: 'Your account has been placed on hold pending review. Please contact support for more information.'
-          },
-          'blocked': {
-            title: 'Account Blocked',
-            body: 'Your account has been blocked due to policy violations. Contact support if you believe this is an error.'
-          }
-        };
-
-        const notification = notificationMessages[newStatus as keyof typeof notificationMessages];
-        if (notification) {
-          await sendAdminNotification(notification.title, notification.body, userId);
-        }
-      } catch (notifError) {
-        console.error('📤 Failed to send status notification:', notifError);
-        // Don't fail the status update if notification fails
-      }
-
-      // Optimistic update for better UX
-      setUsers(users.map(user =>
-        user.id === userId ? { ...user, account_status: newStatus } : user
-      ));
-      setTableUsers(prev => prev.map(user =>
-        user.id === userId ? { ...user, account_status: newStatus } : user
-      ));
-
-      // Clear cache to ensure fresh data on next fetch
-      userDataCache.clear();
-      
-      // Refresh stats in background
-      fetchAppStats();
-
-      const statusMessages = {
-        'active': 'User account has been activated',
-        'on_hold': 'User account has been put on hold',
-        'blocked': 'User account has been blocked'
-      };
-
-      toast({
-        title: 'Success',
-        description: statusMessages[newStatus as keyof typeof statusMessages] || 'User status updated'
-      });
-
+      await setAccountStatus(userId, newStatus);
     } catch (error) {
       console.error('Error updating user status:', error);
-      // Revert optimistic update on error
-      fetchUsers();
-      fetchUsersPage();
       toast({
-        title: 'Error',
-        description: 'Failed to update user status',
+        title: 'Status not changed',
+        description: friendlyAdminError(error, 'Could not change this account\'s status.'),
         variant: 'destructive'
       });
+      fetchUsersPage();
+      return false;
     }
+
+    let pushed = false;
+    try {
+      const push = ACCOUNT_STATUS_PUSH[newStatus];
+      pushed = (await sendAdminNotification(push.title, push.body, userId)) !== false;
+    } catch (notifError) {
+      console.error('Failed to send status notification:', notifError);
+      // The status change stands even if the push could not be sent.
+    }
+
+    setTableUsers(prev => prev.map(user =>
+      user.id === userId ? { ...user, account_status: newStatus } : user
+    ));
+    userDataCache.clear();
+    refreshStats();
+
+    const statusMessages: Record<AccountStatus, string> = {
+      active: `${name || 'The account'} is active again.`,
+      on_hold: `${name || 'The account'} is on hold.`,
+      blocked: `${name || 'The account'} is blocked.`,
+    };
+    // (Plain success toasts are filtered out app-wide by use-toast's shouldShowToast; the row's status
+    // badge updating is the confirmation. A push that did not go out is a warning, so it is shown.)
+    toast({
+      title: pushed ? 'Status changed' : 'Status changed - push failed',
+      description: pushed
+        ? statusMessages[newStatus]
+        : `${statusMessages[newStatus]} The push notification failed to send (it may be rate-limited) - tell them another way if they need to know.`
+    });
+    return true;
   };
 
   // Face record first (AWS Rekognition), then the account and all its data.
@@ -1231,10 +1041,10 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
       await deleteUserAndData(userId);
 
       toggleUserSelected(userId, false);
-      setUsers(users.filter(user => user.id !== userId));
       setTableUsers(prev => prev.filter(user => user.id !== userId));
       setTableTotalCount(prev => Math.max(0, prev - 1));
-      await fetchAppStats();
+      userDataCache.clear();
+      refreshStats();
 
       toast({
         title: 'Success',
@@ -1245,7 +1055,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
       console.error('Error deleting user:', error);
       toast({
         title: 'Error',
-        description: 'Failed to delete user',
+        description: friendlyAdminError(error, 'Could not delete this user.'),
         variant: 'destructive'
       });
     }
@@ -1289,8 +1099,8 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
         const result = data as { success?: boolean; error?: string; message?: string };
         if (result.success === false) {
           toast({
-            title: 'Error',
-            description: result.error || 'Failed to create match',
+            title: 'Match not created',
+            description: serverMessageOr(result.error, 'Could not create this match.'),
             variant: 'destructive'
           });
           return;
@@ -1307,14 +1117,13 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
       setMatchUser2('');
       matchUser1Ref.current = '';
       matchUser2Ref.current = '';
-      await fetchAppStats();
+      refreshStats();
 
     } catch (error) {
       console.error('Error creating match:', error);
-      const errorMessage = error instanceof Error ? error.message : 'Failed to create match';
       toast({
         title: 'Error',
-        description: errorMessage,
+        description: friendlyAdminError(error, 'Could not create this match.'),
         variant: 'destructive'
       });
     }
@@ -1366,22 +1175,24 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
     });
   };
 
-  // Boosted profiles come first in other people's Discover/Circle - but only
-  // for people whose own filters (country, gender, distance...) already
-  // include them. At most half of anyone's batch is boosted.
+  // An admin boost (feed_boosts reason 'admin') gives a profile a stronger chance to be shown in other
+  // people's DripCheck deck - a 2.5x lift in the deck's weighted order, not a guaranteed first place -
+  // and only to people whose own filters (country, gender, age, distance...) already include them.
+  // It ends early once the profile has been seen (liked or passed) 20 times.
   const boostSelectedUsers = async (days = 7) => {
     const ids = Array.from(selectedUserIds);
     if (ids.length === 0) return;
+    if (!confirm(`Boost ${ids.length} profile(s) for ${days} days?\n\nThey get a stronger chance (2.5x) to be shown in DripCheck to people whose filters already include them. It does not put them first, and it ends early after 20 people have seen them.`)) return;
     setBulkWorking(true);
     try {
       const { data, error } = await supabase.rpc('admin_boost_profiles' as never, { p_user_ids: ids, p_days: days } as never);
       if (error) throw error;
-      toast({ title: 'Boosted', description: `${data ?? ids.length} profile(s) will show first in feeds for ${days} days.` });
+      toast({ title: 'Boosted', description: `${data ?? ids.length} profile(s) get a stronger chance to be shown for ${days} days.` });
       setSelectedUserIds(new Set());
       fetchUsersPage();
     } catch (error) {
       console.error('Error boosting users:', error);
-      toast({ title: 'Error', description: 'Failed to boost - the latest database update may be missing.', variant: 'destructive' });
+      toast({ title: 'Error', description: friendlyAdminError(error, 'Could not boost these profiles.'), variant: 'destructive' });
     } finally {
       setBulkWorking(false);
     }
@@ -1394,30 +1205,12 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
     try {
       const { error } = await supabase.rpc('admin_clear_boosts' as never, { p_user_ids: ids } as never);
       if (error) throw error;
-      toast({ title: 'Boost removed', description: `${ids.length} profile(s) back to normal order.` });
+      toast({ title: 'Boost removed', description: `${ids.length} profile(s) back to the normal chance of being shown.` });
       setSelectedUserIds(new Set());
       fetchUsersPage();
     } catch (error) {
       console.error('Error removing boosts:', error);
-      toast({ title: 'Error', description: 'Failed to remove boost', variant: 'destructive' });
-    } finally {
-      setBulkWorking(false);
-    }
-  };
-
-  // Same job the weekly cron runs: everyone with photos nobody has liked or
-  // passed in 30 days gets a 7-day boost.
-  const boostUnseenNow = async () => {
-    if (!confirm('Boost everyone with photos that nobody has liked or passed in the last 30 days, for 7 days?')) return;
-    setBulkWorking(true);
-    try {
-      const { data, error } = await supabase.rpc('admin_boost_unseen_now' as never);
-      if (error) throw error;
-      toast({ title: 'Unseen profiles boosted', description: `${data ?? 0} profile(s) will show first in feeds this week.` });
-      fetchUsersPage();
-    } catch (error) {
-      console.error('Error boosting unseen users:', error);
-      toast({ title: 'Error', description: 'Failed to boost - the latest database update may be missing.', variant: 'destructive' });
+      toast({ title: 'Error', description: friendlyAdminError(error, 'Could not remove the boost.'), variant: 'destructive' });
     } finally {
       setBulkWorking(false);
     }
@@ -1440,10 +1233,10 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
       }
     }
     setSelectedUserIds(new Set(failed));
-    setUsers(prev => prev.filter(user => !ids.includes(user.id) || failed.includes(user.id)));
     setBulkWorking(false);
     fetchUsersPage();
-    fetchAppStats();
+    userDataCache.clear();
+    refreshStats();
     toast({
       title: failed.length ? 'Some deletes failed' : 'Deleted',
       description: failed.length
@@ -1592,6 +1385,10 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                 </Suspense>
               )}
 
+              <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
+                <HealthCard />
+              </Suspense>
+
               {/* Manual Match Creation */}
               <Card>
                 <CardHeader className="pb-3">
@@ -1658,7 +1455,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                   {/* Smart Match Suggestions */}
                   <div className="pt-3 border-t">
                     <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
-                      <SmartMatchSuggestions users={users} onMatchCreated={fetchAppStats} />
+                      <SmartMatchSuggestions onMatchCreated={refreshStats} />
                     </Suspense>
                   </div>
                   
@@ -1669,7 +1466,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                       Smart Like Giving
                     </h4>
                     <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
-                      <SmartLikeGiving users={users} onLikesCreated={fetchAppStats} />
+                      <SmartLikeGiving onLikesCreated={refreshStats} />
                     </Suspense>
                   </div>
                 </CardContent>
@@ -1685,7 +1482,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
-                    <ManualPremiumManager users={users} onRefreshStats={fetchAppStats} />
+                    <ManualPremiumManager onRefreshStats={refreshStats} />
                   </Suspense>
                 </CardContent>
               </Card>
@@ -1895,19 +1692,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
 
                     {/* Debug filter - find profiles to fix, boost or remove */}
                     <div className="rounded-md border border-dashed p-2 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-gray-700">Debug filter</span>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={boostUnseenNow}
-                          disabled={bulkWorking}
-                          className="text-[11px] h-7 px-2"
-                        >
-                          <Rocket className="w-3 h-3 mr-1" />
-                          Boost all unseen now
-                        </Button>
-                      </div>
+                      <span className="text-[11px] font-semibold text-gray-700">Debug filter</span>
                       <div className="grid grid-cols-2 gap-2">
                         <Select value={photosFilter} onValueChange={setPhotosFilter}>
                           <SelectTrigger className="text-xs h-8">
@@ -1952,8 +1737,8 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="all" className="text-xs">Boosted or Not</SelectItem>
-                            <SelectItem value="boosted" className="text-xs">Boosted in Feeds</SelectItem>
-                            <SelectItem value="not_boosted" className="text-xs">Not Boosted</SelectItem>
+                            <SelectItem value="boosted" className="text-xs">Admin Boosted</SelectItem>
+                            <SelectItem value="not_boosted" className="text-xs">Not Admin Boosted</SelectItem>
                           </SelectContent>
                         </Select>
 
@@ -1973,7 +1758,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                         </Select>
                       </div>
                       <p className="text-[10px] text-gray-500">
-                        "Seen" means someone liked or passed them. Boosted profiles show first in DripCheck and Circle for people whose own filters already include them (at most half of anyone's batch). Every Monday everyone with photos nobody has seen in 30 days is boosted for a week automatically.
+                        "Seen" means someone liked or passed them. An admin boost gives a profile a stronger chance (2.5x) to be shown in DripCheck to people whose own filters already include them - it does not put them first, and it ends early after 20 people have seen them. To help unseen people, filter "Never Seen" or "Not Seen in 30 Days", tick them and boost.
                       </p>
                     </div>
                   </div>
@@ -1991,6 +1776,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                               return next;
                             });
                           }}
+                          className="min-h-0"
                         />
                         Select page
                       </label>
@@ -1999,7 +1785,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                           <span className="text-[11px] text-gray-500">{selectedUserIds.size} selected</span>
                           <Button size="sm" variant="outline" disabled={bulkWorking} onClick={() => boostSelectedUsers(7)} className="text-[11px] h-7 px-2 text-pink-600">
                             <Rocket className="w-3 h-3 mr-1" />
-                            Boost in feeds (7 days)
+                            Boost (7 days)
                           </Button>
                           <Button size="sm" variant="outline" disabled={bulkWorking} onClick={clearSelectedBoosts} className="text-[11px] h-7 px-2">
                             Remove boost
@@ -2030,7 +1816,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                               <Checkbox
                                 checked={selectedUserIds.has(user.id)}
                                 onCheckedChange={(checked) => toggleUserSelected(user.id, checked === true)}
-                                className="mr-2 mt-0.5"
+                                className="min-h-0 mr-2 mt-0.5"
                                 aria-label={`Select ${user.first_name} ${user.last_name}`}
                               />
                               <div className="flex-1 min-w-0">
@@ -2065,7 +1851,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                                   )}
                                   {user.boost_until && (
                                     <Badge className="bg-pink-100 text-pink-700 text-[10px] px-1.5 py-0 h-4">
-                                      Boosted until {new Date(user.boost_until).toLocaleDateString()}
+                                      Admin boost until {new Date(user.boost_until).toLocaleDateString()}
                                     </Badge>
                                   )}
                                 </div>
@@ -2123,7 +1909,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  onClick={() => updateUserStatus(user.id, 'active')}
+                                  onClick={() => changeAccountStatus(user.id, `${user.first_name} ${user.last_name}`, 'active', user.account_status)}
                                   className="text-green-600 hover:text-green-700 text-xs px-2 py-1 h-7"
                                 >
                                   <Play className="w-3 h-3 mr-1" />
@@ -2133,7 +1919,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  onClick={() => updateUserStatus(user.id, 'active')}
+                                  onClick={() => changeAccountStatus(user.id, `${user.first_name} ${user.last_name}`, 'active', user.account_status)}
                                   className="text-green-600 hover:text-green-700 text-xs px-2 py-1 h-7"
                                 >
                                   <Play className="w-3 h-3 mr-1" />
@@ -2143,7 +1929,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  onClick={() => updateUserStatus(user.id, 'on_hold')}
+                                  onClick={() => changeAccountStatus(user.id, `${user.first_name} ${user.last_name}`, 'on_hold', user.account_status)}
                                   className="text-yellow-600 hover:text-yellow-700 text-xs px-2 py-1 h-7"
                                 >
                                   <Pause className="w-3 h-3 mr-1" />
@@ -2290,6 +2076,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                     longitude: null
                   }}
                   onViewProfile={handleViewProfile}
+                  onSetAccountStatus={changeAccountStatus}
                 />
               </Suspense>
             </TabsContent>
@@ -2353,7 +2140,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
               // Refresh users list if admin edited preferences
               if (wasEdited) {
                 userDataCache.clear();
-                fetchUsers();
+                if (activeTab === 'users') fetchUsersPage();
               }
             }}
             userId={selectedUserId}
@@ -2363,56 +2150,51 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
 
         {/* Email Report Modal */}
         {isEmailModalOpen && emailReport && (
-          <div className="admin-keyboard-modal-overlay fixed inset-0 z-60 flex items-center justify-center bg-black/40">
+          <div className="admin-keyboard-modal-overlay fixed inset-0 z-[60] flex items-center justify-center bg-black/40">
             <div className="admin-keyboard-modal bg-white rounded-2xl shadow-2xl p-6 w-full max-w-lg relative border">
-              <button onClick={closeEmailModal} className="absolute top-3 right-3 text-gray-400 hover:text-gray-700">✕</button>
+              <button onClick={closeEmailModal} aria-label="Close" className="absolute top-3 right-3 text-gray-400 hover:text-gray-700">✕</button>
               <h2 className="text-lg font-semibold mb-2">Email User about Report #{emailReport.id}</h2>
               <p className="text-sm text-gray-600 mb-4">Choose who to email about this report. The emails below are shown for convenience.</p>
 
-              <div className="space-y-3 mb-4">
-                <div className="flex items-start gap-3">
-                  <input
-                    type="radio"
-                    id="email-reported"
-                    name="email-target"
-                    checked={emailRecipient === 'reported'}
-                    onChange={() => setEmailRecipient('reported')}
-                    className="mt-1"
-                  />
-                  <div>
-                    <div className="text-sm font-medium">Reported user</div>
-                    <div className="text-xs text-gray-600">
-                      {emailReport.reportedUser ? `${emailReport.reportedUser.first_name} ${emailReport.reportedUser.last_name} — ${emailReport.reportedUser.email}` : (emailReport.details?.reported_user_id || 'Unknown')}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3">
-                  <input
-                    type="radio"
-                    id="email-reporter"
-                    name="email-target"
-                    checked={emailRecipient === 'reporter'}
-                    onChange={() => setEmailRecipient('reporter')}
-                    className="mt-1"
-                  />
-                  <div>
-                    <div className="text-sm font-medium">Reporter</div>
-                    <div className="text-xs text-gray-600">
-                      {emailReport.reporter ? `${emailReport.reporter.first_name} ${emailReport.reporter.last_name} — ${emailReport.reporter.email}` : (emailReport.details?.reporter_id || 'Unknown')}
-                    </div>
-                  </div>
-                </div>
+              {/* Recipient choice. Two tappable rows with a visible selected state: the app's global field
+                  styles drew the old native radio buttons at 0x0, so the admin could not see who was picked. */}
+              <div className="space-y-2 mb-4" role="radiogroup" aria-label="Recipient">
+                {([
+                  { key: 'reported' as const, label: 'Reported user', person: emailReport.reportedUser, fallbackId: emailReport.details?.reported_user_id },
+                  { key: 'reporter' as const, label: 'Reporter', person: emailReport.reporter, fallbackId: emailReport.details?.reporter_id },
+                ]).map(({ key, label, person, fallbackId }) => {
+                  const selected = emailRecipient === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setEmailRecipient(key)}
+                      className={`w-full min-h-0 flex items-start gap-3 rounded-lg border-2 px-3 py-2 text-left ${selected ? 'border-pink-500' : 'border-gray-200'}`}
+                    >
+                      <span className={`mt-1 h-4 w-4 shrink-0 rounded-full border-2 flex items-center justify-center ${selected ? 'border-pink-500' : 'border-gray-400'}`}>
+                        {selected && <span className="h-2 w-2 rounded-full bg-pink-500" />}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium text-gray-900">{label}</span>
+                        <span className="block text-xs text-gray-600 break-words">
+                          {person ? `${person.first_name} ${person.last_name} — ${person.email}` : (fallbackId || 'Unknown')}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="mb-3">
                 <label className="block text-xs font-medium text-gray-700 mb-1">Subject</label>
-                <input value={emailSubject} onChange={(e) => setEmailSubject(e.target.value)} className="w-full border rounded px-3 py-2 text-sm" />
+                <input value={emailSubject} onChange={(e) => setEmailSubject(e.target.value)} className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white text-gray-900" />
               </div>
 
               <div className="mb-4">
                 <label className="block text-xs font-medium text-gray-700 mb-1">Message</label>
-                <textarea value={emailBody} onChange={(e) => setEmailBody(e.target.value)} rows={6} className="w-full border rounded px-3 py-2 text-sm" />
+                <textarea value={emailBody} onChange={(e) => setEmailBody(e.target.value)} rows={6} className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white text-gray-900" />
               </div>
 
               <div className="flex justify-end gap-2">

@@ -15,7 +15,8 @@ export const formError = 'mt-1.5 text-xs font-medium text-red-400';
 // 16px text is required: iOS Safari / Android WebView zoom the page when a
 // focused field's font is smaller than that.
 const fieldBase =
-  'h-12 w-full rounded-xl border bg-white/[0.06] px-3.5 text-[16px] text-white ' +
+  // !rounded-xl: the shared <Input> brings its own (smaller) radius, which otherwise wins on CSS order
+  'h-12 w-full !rounded-xl border bg-white/[0.06] px-3.5 text-[16px] text-white ' +
   'transition-colors focus:outline-none focus-visible:outline-none focus:ring-2 focus:ring-pink-500/30 ' +
   'focus:ring-offset-0 focus-visible:ring-2 focus-visible:ring-pink-500/30 focus-visible:ring-offset-0 ' +
   'disabled:cursor-not-allowed disabled:opacity-50';

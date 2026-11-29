@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { placeShort } from '@/utils/countryShort';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -94,10 +94,55 @@ const composeCircleBatch = <T extends { percent: number }>(rankedDescByScore: T[
 // flipping tabs and back doesn't re-run all 12 every time.
 const CATEGORY_COUNTS_CACHE_TTL_MS = 2 * 60 * 1000;
 let categoryCountsCache: { key: string; categories: CategoryTile[]; timestamp: number } | null = null;
+
+const CIRCLE_POOL_EMPTY_KEY = 'dl_circle_pool_empty_v1:';
+const readCirclePoolEmpty = (userId?: string): boolean => {
+  if (!userId) return false;
+  try {
+    const at = Number(localStorage.getItem(CIRCLE_POOL_EMPTY_KEY + userId) || 0);
+    return at > 0 && Date.now() - at < 24 * 60 * 60 * 1000;
+  } catch {
+    return false;
+  }
+};
+const saveCirclePoolEmpty = (userId: string, empty: boolean) => {
+  try {
+    if (empty) localStorage.setItem(CIRCLE_POOL_EMPTY_KEY + userId, String(Date.now()));
+    else localStorage.removeItem(CIRCLE_POOL_EMPTY_KEY + userId);
+  } catch {
+    // storage blocked - first paint just shows the loading rows
+  }
+};
+
+// The entire-app circle totals, saved on the device for a day: lets a reopened app paint the grid
+// (minus empty circles) immediately while fresh totals load in the background.
+const CIRCLE_TOTALS_KEY = 'dl_circle_totals_v1:';
+const CIRCLE_TOTALS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const readSavedCircleTotals = (userId?: string): Record<string, number | null> | null => {
+  if (!userId) return null;
+  try {
+    const raw = localStorage.getItem(CIRCLE_TOTALS_KEY + userId);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as { at?: number; totals?: Record<string, number | null> };
+    if (!saved?.totals || typeof saved.at !== 'number' || Date.now() - saved.at > CIRCLE_TOTALS_MAX_AGE_MS) return null;
+    return saved.totals;
+  } catch {
+    return null;
+  }
+};
+const saveCircleTotals = (userId: string, totals: Record<string, number | null>) => {
+  if (!Object.values(totals).some((v) => v !== null)) return;
+  try {
+    localStorage.setItem(CIRCLE_TOTALS_KEY + userId, JSON.stringify({ at: Date.now(), totals }));
+  } catch {
+    // storage full or blocked - the grid just waits for the live totals next time
+  }
+};
 import ProfilePreviewModal from './profile/ProfilePreviewModal';
 import { useToast } from '@/hooks/use-toast';
 import { useTranslation } from 'react-i18next';
 import { TeaserAvatars } from './circle/TeaserAvatars';
+import { BlurredName } from './common/BlurredName';
 import { applyCircleCountFilters, countCircleProfilesRpc, fetchCircleTotals, fetchViewerExclusions, MAX_EXCLUDED_IN_URL, type CategoryFilter } from '@/utils/circleCountQuery';
 import { fetchCircleTeaserPhotos } from '@/utils/circleTeaserPhotos';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
@@ -408,25 +453,88 @@ const toPotentialMatch = (p: CircleProfile): PotentialMatch => ({
 // remaining as its own label ("18h", "43m") instead of a static "tomorrow" -
 // updates live off the same once-a-minute tick that already re-checks
 // cooldown expiry elsewhere on this page.
-const CircularCountdown = ({ remainingMs, totalMs }: { remainingMs: number; totalMs: number }) => {
+const CircularCountdown = ({ remainingMs, totalMs, size = 56 }: { remainingMs: number; totalMs: number; size?: number }) => {
   const clamped = Math.max(0, Math.min(remainingMs, totalMs));
   const pct = totalMs > 0 ? clamped / totalMs : 0;
-  const radius = 22;
+  const stroke = size >= 48 ? 4 : 3;
+  const radius = size / 2 - stroke - 2;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference * (1 - pct);
-  const hours = Math.floor(clamped / (60 * 60 * 1000));
-  const minutes = Math.floor((clamped % (60 * 60 * 1000)) / (60 * 1000));
-  const label = hours > 0 ? `${hours}h` : `${Math.max(minutes, 1)}m`;
+  // rounded UP, the same way the "New picks in 21h" line beside it is
+  const label = clamped > 60 * 60 * 1000 ? `${Math.ceil(clamped / (60 * 60 * 1000))}h` : `${Math.max(1, Math.ceil(clamped / 60000))}m`;
+  const c = size / 2;
   return (
-    <div className="relative w-14 h-14 flex items-center justify-center">
-      <svg width="56" height="56" className="absolute inset-0 -rotate-90">
-        <circle cx="28" cy="28" r={radius} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="4" />
+    <div className="relative flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="absolute inset-0 -rotate-90" aria-hidden="true">
+        <circle cx={c} cy={c} r={radius} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth={stroke} />
         <circle
-          cx="28" cy="28" r={radius} fill="none" stroke="#ec4899" strokeWidth="4"
+          cx={c} cy={c} r={radius} fill="none" stroke="#ec4899" strokeWidth={stroke}
           strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={offset}
         />
       </svg>
-      <span className="text-white text-xs font-semibold">{label}</span>
+      <span className={`text-white font-semibold ${size >= 48 ? 'text-xs' : 'text-[10px]'}`}>{label}</span>
+    </div>
+  );
+};
+
+// "New picks in 5 days" / "in 18h" / "in 40 min" - when a used-up row refills.
+const useRefillLabel = () => {
+  const { t } = useTranslation();
+  return (remainingMs: number) => {
+    const hour = 60 * 60 * 1000;
+    if (remainingMs > 36 * hour) {
+      return t('circle.newPicksInDays', { count: Math.round(remainingMs / (24 * hour)), defaultValue: 'New picks in {{count}} days' });
+    }
+    if (remainingMs > hour) {
+      return t('circle.newPicksInHours', { count: Math.ceil(remainingMs / hour), defaultValue: 'New picks in {{count}}h' });
+    }
+    return t('circle.newPicksInMinutes', { count: Math.max(1, Math.ceil(remainingMs / 60000)), defaultValue: 'New picks in {{count}} min' });
+  };
+};
+
+// The compact, full-width stand-in for a used-up or empty Recommended/Similar row. The old
+// stand-alone 160x240 card made each empty row ~290px tall, pushing the circles grid below the fold.
+const RefillStrip = ({
+  title,
+  body,
+  onClick,
+  countdown,
+}: {
+  title: string;
+  body?: string;
+  onClick?: () => void;
+  countdown?: { remainingMs: number; totalMs: number };
+}) => {
+  const content = (
+    <>
+      {countdown ? (
+        <CircularCountdown remainingMs={countdown.remainingMs} totalMs={countdown.totalMs} size={40} />
+      ) : onClick ? (
+        <span className="w-10 h-10 shrink-0 rounded-full bg-yellow-500/15 border border-yellow-500/40 flex items-center justify-center">
+          <Crown className="w-4 h-4 text-yellow-400" aria-hidden="true" />
+        </span>
+      ) : (
+        <span className="w-10 h-10 shrink-0 rounded-full bg-white/10 border border-pink-500/30 flex items-center justify-center">
+          <RefreshCw className="w-4 h-4 text-pink-300" aria-hidden="true" />
+        </span>
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold leading-tight text-white">{title}</span>
+        {body && <span className="mt-0.5 block text-xs leading-snug text-white/55">{body}</span>}
+      </span>
+      {onClick && <ChevronRight className="w-4 h-4 shrink-0 text-white/40" aria-hidden="true" />}
+    </>
+  );
+  const className = 'flex w-full min-h-[64px] items-center gap-3 rounded-2xl border border-pink-500/20 bg-gradient-to-r from-pink-950/70 via-purple-950/60 to-black/40 px-3.5 py-3 text-left';
+  return (
+    <div className="px-6">
+      {onClick ? (
+        <button type="button" onClick={onClick} className={`${className} transition-transform active:scale-[0.98]`}>
+          {content}
+        </button>
+      ) : (
+        <div className={className}>{content}</div>
+      )}
     </div>
   );
 };
@@ -446,8 +554,8 @@ const CircleDeckSkeleton = ({ label, onBack }: { label?: string | null; onBack: 
         type="button"
         onClick={onBack}
         aria-label="Back"
-        className="dl-hit absolute left-2 top-4 z-10 flex items-center justify-center text-white active:opacity-60"
-        style={{ background: 'none', border: 'none', padding: 0 }}
+        className="dl-hit absolute left-0.5 top-4 z-10 flex items-center justify-center text-white active:opacity-60"
+        style={{ background: 'none', border: 'none', padding: 0, minWidth: 44, minHeight: 44 }}
       >
         <ChevronLeft className="w-8 h-8" strokeWidth={3} />
       </button>
@@ -609,14 +717,19 @@ const PeopleRow = ({
           >
             <div className="relative w-40 h-48 bg-white/5">
               {locked ? (
-                // Locked = a generic blurred silhouette. The real photo URL and name never enter the
-                // DOM for locked content (a CSS blur alone still ships the full-size image).
+                // Locked = the real photo (the small thumbnail), blurred well past recognition, over the
+                // brand gradient (which shows until it loads, or if there is no photo). Age and country stay
+                // readable; the name is a blurred stand-in (BlurredName), never the real one.
                 <div
-                  className="ci-locked-photo absolute inset-0"
+                  className="ci-locked-photo absolute inset-0 overflow-hidden"
                   style={{ ['--h' as string]: hueFromString(p.id), ['--h2' as string]: (hueFromString(p.id) + 40) % 360 }}
                   aria-hidden="true"
                 >
-                  <span className="ci-av" style={{ ['--h' as string]: hueFromString(p.id), ['--h2' as string]: (hueFromString(p.id) + 40) % 360 }} />
+                  {p.firstImage ? (
+                    <ThumbnailImage src={p.firstImage} alt="" className="ci-locked-real absolute inset-0 w-full h-full object-cover" loading="lazy" decoding="async" draggable={false} />
+                  ) : (
+                    <span className="ci-av" style={{ ['--h' as string]: hueFromString(p.id), ['--h2' as string]: (hueFromString(p.id) + 40) % 360 }} />
+                  )}
                 </div>
               ) : (
                 p.firstImage && (
@@ -624,7 +737,7 @@ const PeopleRow = ({
                 )
               )}
               {locked && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+                <div className="absolute inset-0 flex items-center justify-center bg-black/30">
                   <div className="dl-soft-badge rounded-full p-2.5">
                     <Lock className="w-5 h-5 text-pink-100" />
                   </div>
@@ -648,7 +761,13 @@ const PeopleRow = ({
             </div>
             <div className="px-3 py-2.5">
               <p className="flex items-center gap-1.5 text-white text-sm font-medium truncate">
-                <span className="truncate">{locked ? `••••, ${calculateAge(p.date_of_birth)}` : `${p.first_name}, ${calculateAge(p.date_of_birth)}`}</span>
+                {/* a long name truncates, the age always stays visible */}
+                <span className="flex min-w-0">
+                  {locked
+                    ? <BlurredName seed={p.id} className="min-w-0" />
+                    : <span className="min-w-0 truncate">{(p.first_name || '').trim()}</span>}
+                  <span className="shrink-0">, {calculateAge(p.date_of_birth)}</span>
+                </span>
                 {isRecentlyOnline(p.last_login_at, SWIPE_ONLINE_WINDOW_MS) && (
                   <span
                     className="w-2 h-2 rounded-full bg-green-500 shrink-0"
@@ -656,7 +775,9 @@ const PeopleRow = ({
                   />
                 )}
               </p>
-              {(p.city || p.country) && (
+              {locked ? (
+                p.country && <p className="text-white/50 text-xs truncate">{p.country}</p>
+              ) : (p.city || p.country) && (
                 <p className="text-white/50 text-xs truncate">
                   {placeShort(p.city, p.country)}
                 </p>
@@ -673,6 +794,7 @@ const PeopleRow = ({
 const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsumed, onNavigateToProfileSection }: CirclePageProps) => {
   const { toast } = useToast();
   const { t } = useTranslation();
+  const refillLabel = useRefillLabel();
   const { sendMatchNotification, sendMultipleLikesNotification } = usePushNotifications(currentUser?.id);
   const navigate = useNavigate();
   // Same eligibility signal PremiumUpgrade.tsx's own "Start Free Trial"
@@ -689,7 +811,17 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
   const [pool, setPool] = useState<CircleProfile[]>(
     () => (readCirclePoolCache(currentUser?.id || '') as CircleProfile[] | null) ?? []
   );
-  const [loading, setLoading] = useState(() => pool.length === 0);
+  // Bumped each time a whole pool arrives (saved copy or fresh fetch) - NOT when a swipe trims it - so an
+  // empty Recommended/Similar row is rebuilt at most once per pool (see resolveRow).
+  const poolGenRef = useRef(0);
+  const emptyRowRebuiltRef = useRef<Record<CircleRowKey, number | null>>({ recommended: null, similar: null });
+  // What a copy saved on this device put on screen at start ('pool' = saved people, 'empty' = the last
+  // check found nobody, so the page opens straight on its empty state instead of row skeletons that
+  // collapse into it and jump the grid up). Either way the pool is re-checked quietly.
+  const startFromDeviceRef = useRef<'pool' | 'empty' | null>(pool.length > 0 ? 'pool' : (readCirclePoolEmpty(currentUser?.id) ? 'empty' : null));
+  const deviceHydratedForRef = useRef<string | null>(currentUser?.id || null);
+  const firstPoolKeyRef = useRef<string | null>(null);
+  const [loading, setLoading] = useState(() => startFromDeviceRef.current === null);
   // Tiles render immediately with their label/icon and no count (count: null
   // already renders as no number - see the grid below) instead of the whole
   // grid staying blank until all 12 count queries finish. Real counts fill
@@ -983,6 +1115,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
     const cached = window.circleCache?.get(userId);
     const isFresh = !!cached && Date.now() - cached.timestamp < CIRCLE_CACHE_TTL_MS;
     if (cached) {
+      poolGenRef.current += 1;
       setPool(cached.pool as unknown as CircleProfile[]);
       setLoading(false);
     }
@@ -992,16 +1125,21 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
 
     // A list restored from the device is already on screen: refresh it quietly
     // (no spinner), and keep it if the refresh fails.
-    const showingSaved = pool.length > 0;
+    // (a device copy only stands in for the very first load: a changed distance/age/country is a
+    // real new search and shows the loading rows when nothing is on screen)
+    if (firstPoolKeyRef.current === null) firstPoolKeyRef.current = poolFetchKey;
+    const showingSaved = pool.length > 0 || (startFromDeviceRef.current !== null && firstPoolKeyRef.current === poolFetchKey);
     const load = async () => {
       if (!cached && !showingSaved) setLoading(true);
       try {
         const withPhotos = await fetchCirclePool(currentUser, isPremium);
         if (!cancelled) {
+          poolGenRef.current += 1;
           setPool(withPhotos);
           setLoading(false);
           window.circleCache?.set(userId, { pool: withPhotos, timestamp: Date.now() });
           writeCirclePoolCache(userId, withPhotos);
+          saveCirclePoolEmpty(userId, withPhotos.length === 0);
         }
       } catch {
         if (!cancelled && !cached && !showingSaved) setPool([]);
@@ -1154,19 +1292,76 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
 
   // ENTIRE-APP total per circle (head counts, no country/gender/age/distance filter, cached per
   // session). null = could not be fetched -> the tile says "Many" (never an invented number).
-  const [appTotals, setAppTotals] = useState<Record<string, number | null>>({});
+  // Seeded from the copy saved on this device (last 24h) so a free viewer's grid can paint at once,
+  // already without the circles that have nobody in them.
+  const [appTotals, setAppTotals] = useState<Record<string, number | null>>(() => readSavedCircleTotals(currentUser?.id) ?? {});
+  const [totalsSettled, setTotalsSettled] = useState(() => readSavedCircleTotals(currentUser?.id) !== null);
+  // Starts before premium status is known (a free viewer's status arrives seconds after the page on a
+  // cold start) - the locked circles' totals are needed in either case.
+  const premiumConfirmed = isPremium === true;
   useEffect(() => {
-    if (isPremium === undefined || !currentUser?.id || countScope.mode !== 'worldwide') return undefined;
+    if (!currentUser?.id || countScope.mode !== 'worldwide') return undefined;
     let cancelled = false;
+    const userId = currentUser.id;
     // free: only the locked circles need it; premium with no countries yet: every tile shows it
     const defs = CATEGORY_DEFS
-      .filter((d) => !d.isGameLink && (isPremium ? true : PREMIUM_ONLY_CATEGORY_KEYS.has(d.key)))
+      .filter((d) => !d.isGameLink && (premiumConfirmed ? true : PREMIUM_ONLY_CATEGORY_KEYS.has(d.key)))
       .map((d) => ({ key: d.key, filter: d.filter }));
-    void fetchCircleTotals({ id: currentUser.id }, defs)
-      .then((totals) => { if (!cancelled) setAppTotals(totals); })
-      .catch(() => undefined);
+    void fetchCircleTotals({ id: userId }, defs)
+      .then((totals) => {
+        if (cancelled) return;
+        setAppTotals(totals);
+        setTotalsSettled(true);
+        saveCircleTotals(userId, totals);
+      })
+      .catch(() => { if (!cancelled) setTotalsSettled(true); });
     return () => { cancelled = true; };
-  }, [isPremium, currentUser?.id, countScope.mode]);
+  }, [premiumConfirmed, currentUser?.id, countScope.mode]);
+  // Never hold the grid back for long on a slow link: after 3s it shows with whatever is known.
+  const [totalsWaitOver, setTotalsWaitOver] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setTotalsWaitOver(true), 3000);
+    return () => window.clearTimeout(id);
+  }, []);
+  // A free viewer's locked circles are only shown once their totals are known, so a circle with
+  // nobody in it can be left out without the grid jumping when the numbers arrive.
+  // (Premium status still unknown is treated as free here, exactly like the tiles themselves.)
+  const tilesReady = isPremium === true || totalsSettled || totalsWaitOver;
+
+  // The device copies above are read in useState initialisers, but on a cold start this page mounts
+  // a render BEFORE the profile (and so the user id) arrives, so those reads found nothing and every
+  // open started from skeletons. Read them once the id is known - before paint, so nothing flashes.
+  useLayoutEffect(() => {
+    const id = currentUser?.id;
+    if (!id || deviceHydratedForRef.current === id) return;
+    deviceHydratedForRef.current = id;
+    if (pool.length === 0) {
+      const saved = (readCirclePoolCache(id) as CircleProfile[] | null) ?? [];
+      if (saved.length > 0) {
+        startFromDeviceRef.current = 'pool';
+        setPool(saved);
+        setLoading(false);
+      } else if (readCirclePoolEmpty(id)) {
+        startFromDeviceRef.current = 'empty';
+        setLoading(false);
+      }
+    }
+    if (recommendedBatch === null && similarBatch === null) {
+      const rows = window.circleRowsCache?.get(id) ?? readCircleRowsCache(id);
+      if (rows) {
+        setRecommendedBatch(rows.recommended as CircleProfile[]);
+        setSimilarBatch(rows.similar as CircleProfile[]);
+      }
+    }
+    if (!totalsSettled) {
+      const savedTotals = readSavedCircleTotals(id);
+      if (savedTotals) {
+        setAppTotals(savedTotals);
+        setTotalsSettled(true);
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.id]);
 
   // Real (moderated, blurred) member photos for the tiny avatar clusters on LOCKED tiles. Loaded
   // after the totals, in the background: until they arrive (or if anything fails) the tiles keep
@@ -1260,7 +1455,11 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
       const exhaustedAt = rowCooldowns[key];
       const inCooldown = exhaustedAt !== null && Date.now() - exhaustedAt < rowCooldownMs;
       if (inCooldown) return [];
-      if (currentBatch !== null) return currentBatch;
+      // An EMPTY row that is not on cooldown (e.g. its saved people all went inactive, or a saved
+      // empty copy from an earlier visit) is rebuilt once per pool instead of saying "Nobody new"
+      // forever; the ref guard stops a pool that really has nobody from rebuilding in a loop.
+      const gen = poolGenRef.current;
+      if (currentBatch !== null && (currentBatch.length > 0 || emptyRowRebuiltRef.current[key] === gen)) return currentBatch;
 
       const storedIds = await fetchStoredCircleBatch(userId, key);
       if (cancelled) return [];
@@ -1271,6 +1470,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
         const stillUndecidedIds = storedIds.filter((id) => !decided.has(id));
 
         if (stillUndecidedIds.length === 0) {
+          emptyRowRebuiltRef.current[key] = gen;
           void saveCircleBatch(userId, key, []);
           void markRowExhausted(key);
           setBatch([]);
@@ -1287,11 +1487,15 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
           .map((id) => fromPool.get(id) ?? fetchedById.get(id))
           .filter((p): p is CircleProfile => !!p);
 
-        if (reconciled.length !== storedIds.length) {
-          void saveCircleBatch(userId, key, reconciled.map((p) => p.id));
+        if (reconciled.length > 0) {
+          if (reconciled.length !== storedIds.length) {
+            void saveCircleBatch(userId, key, reconciled.map((p) => p.id));
+          }
+          setBatch(reconciled);
+          return reconciled;
         }
-        setBatch(reconciled);
-        return reconciled;
+        // Nobody saved can be shown any more (inactive, hidden, or no approved photo) although nobody
+        // was decided: that is not a used-up row, so build a fresh one below instead of an empty row.
       }
 
       // No stored batch (first time, or the previous cycle's cooldown just
@@ -1304,8 +1508,11 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
         .filter((x) => x.percent > 0);
       const rankedFull = rankByActiveThenCompatibility(scored);
       const ordered = composeCircleBatch(rankedFull).map((x) => x.p);
+      // marked only once a build really finishes (an effect re-run that cancels it must not burn the retry)
+      emptyRowRebuiltRef.current[key] = gen;
       setBatch(ordered);
-      if (ordered.length > 0) void saveCircleBatch(userId, key, ordered.map((p) => p.id));
+      // an empty build still clears a stale saved list, so it stops reserving people nobody can see
+      if (ordered.length > 0 || (storedIds && storedIds.length > 0)) void saveCircleBatch(userId, key, ordered.map((p) => p.id));
       return ordered;
     };
 
@@ -1971,6 +2178,10 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
   // one card used, or premium's batch fully swiped - that same RefillCard
   // stands alone as the whole row, paired with a short status line, instead
   // of the row just going blank.
+  // Free viewer whose Recommended row is genuinely empty (not on cooldown): the Similar row would
+  // only repeat the same "nobody new" upsell underneath it.
+  const recommendedCooling = rowCooldowns.recommended !== null && Date.now() - rowCooldowns.recommended < rowCooldownMs;
+  const hideSimilarEmpty = !isPremium && !loading && recommendedBatch !== null && recommendedBatch.length === 0 && !recommendedCooling;
   const renderCircleRow = (
     key: CircleRowKey,
     title: string,
@@ -2019,35 +2230,29 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
         return (
           <div className="mb-7">
             <h2 className="text-white font-semibold text-base px-6 mb-0.5">{title}</h2>
-            <p className="text-pink-300 text-xs font-medium px-6 mb-2">You used your lucky swipe!</p>
-            <div className="px-6">
-              <RefillCard
-                label="Refilling"
-                sublabel={eligibleForTrial ? 'Start a free trial to see more now' : 'Go Premium to see more now'}
-                onClick={() => openPremiumUpgrade()}
-              />
-            </div>
-          </div>
-        );
-      }
-      // Genuinely nobody matched this row's criteria at all (not a used-up
-      // swipe waiting on cooldown) - this used to just render nothing, a
-      // dead end with no path forward. Premium genuinely does grow the pool
-      // here - it unlocks browsing additional countries (see
-      // unlocked_countries / fetchCirclePool's countryCodes logic), not just
-      // the viewer's home one - so this is a real, honest reason to upgrade
-      // when the local pool has run dry, not just a generic pitch.
-      return (
-        <div className="mb-7">
-          <h2 className="text-white font-semibold text-base px-6 mb-0.5">{title}</h2>
-          <p className="text-white/40 text-xs px-6 mb-2">Nobody new to show right now.</p>
-          <div className="px-6">
-            <RefillCard
-              label="Go Premium"
-              sublabel="Add more countries to meet more people"
+            <p className="text-pink-300 text-xs font-medium px-6 mb-2">{t('circle.luckySwipeUsed', 'You used your lucky swipe!')}</p>
+            <RefillStrip
+              title={refillLabel(remainingMs)}
+              body={eligibleForTrial ? t('circle.seeMoreTrial', 'Start a free trial to see more now') : t('circle.seeMorePremium', 'Go Premium to see more now')}
               onClick={() => openPremiumUpgrade()}
             />
           </div>
+        );
+      }
+      // Genuinely nobody matched this row's criteria at all (not a used-up swipe waiting on
+      // cooldown). Premium genuinely does grow the pool here - it unlocks more countries - so this
+      // is an honest reason to upgrade. Said once: when Recommended already says it, Similar
+      // interests (which can only draw from the same pool) stays out of the way.
+      if (key === 'similar' && hideSimilarEmpty) return null;
+      return (
+        <div className="mb-7">
+          <h2 className="text-white font-semibold text-base px-6 mb-0.5">{title}</h2>
+          <p className="text-white/40 text-xs px-6 mb-2">{t('circle.nobodyNew', 'Nobody new to show right now.')}</p>
+          <RefillStrip
+            title={t('circle.meetMoreTitle', 'Meet more people')}
+            body={t('circle.meetMoreBody', 'Go Premium to add more countries')}
+            onClick={() => openPremiumUpgrade()}
+          />
         </div>
       );
     }
@@ -2059,7 +2264,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
           items={items}
           onSelect={(p) => openCircleRowProfile(key, p)}
           showIcons={showIcons}
-          trailingCard={items.length < ROW_BATCH_SIZE ? <RefillCard label="Refilling" sublabel="More coming" /> : undefined}
+          trailingCard={items.length < ROW_BATCH_SIZE ? <RefillCard label={t('circle.refilling', 'Refilling')} sublabel={t('circle.moreComing', 'More coming')} /> : undefined}
         />
       );
     }
@@ -2067,10 +2272,12 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
       return (
         <div className="mb-7">
           <h2 className="text-white font-semibold text-base px-6 mb-0.5">{title}</h2>
-          <p className="text-white/40 text-xs px-6 mb-2">You've seen everyone for now.</p>
-          <div className="px-6">
-            <RefillCard label="Refilling" countdown={{ remainingMs, totalMs: rowCooldownMs }} />
-          </div>
+          <p className="text-white/40 text-xs px-6 mb-2">{t('circle.seenEveryone', "You've seen everyone for now.")}</p>
+          <RefillStrip
+            title={refillLabel(remainingMs)}
+            body={t('circle.refillingBody', 'Fresh picks are on the way')}
+            countdown={{ remainingMs, totalMs: rowCooldownMs }}
+          />
         </div>
       );
     }
@@ -2096,6 +2303,23 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
   }, [closeProfileView]);
   useBackClose(!!openingCategory && !activeProfile, cancelOpening, { escape: false });
 
+  // The landing (rows + circles grid) is replaced by the deck/profile/empty screens below, so its
+  // scroll container unmounts: remember where it was and put it back on return (before paint, so it
+  // never flashes at the top). Its entrance animation plays only on the first showing - coming back
+  // from a profile should feel like returning, not reloading.
+  const landingVisible = !showCircleOutOfLikes && !emptyCategoryLabel && !deckLoadingMore
+    && !(openingCategory && !activeProfile) && !(activeProfile && activeMatch);
+  const landingScrollRef = useRef<HTMLDivElement | null>(null);
+  const landingScrollTopRef = useRef(0);
+  const landingSeenRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!landingVisible) return undefined;
+    const el = landingScrollRef.current;
+    if (el && landingScrollTopRef.current > 0) el.scrollTop = landingScrollTopRef.current;
+    return () => { landingSeenRef.current = true; };
+  }, [landingVisible]);
+  const entranceClass = landingSeenRef.current ? '' : 'dl-stagger';
+
   // Users who've used today's tier allowance. Same shape as
   // Discover's own out-of-swipes card, with the CTA wording following
   // whether this viewer currently qualifies for a free trial.
@@ -2111,16 +2335,20 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
               {!isPremium ? ', or get 100 a day with Premium.' : '.'}
             </p>
             <div className="w-full flex flex-col items-center gap-3">
-              <Button variant="premium" size="sm"
-                onClick={() => { setShowCircleOutOfLikes(false); openPremiumUpgrade(); }}
-              >
-                <Crown className="w-3.5 h-3.5 mr-1.5" />
-                {eligibleForTrial ? 'Start free trial' : 'Upgrade to Premium'}
-              </Button>
+              {/* a Premium member already has the bigger allowance - nothing to sell them here */}
+              {!isPremium && (
+                <Button variant="premium" size="sm"
+                  onClick={() => { setShowCircleOutOfLikes(false); openPremiumUpgrade(); }}
+                >
+                  <Crown className="w-3.5 h-3.5 mr-1.5" />
+                  {eligibleForTrial ? t('circle.unlockCtaTrial', 'Start free trial') : t('circle.upgradeCta', 'Upgrade to Premium')}
+                </Button>
+              )}
               <Button variant="line" size="sm" className="text-white"
                 onClick={() => setShowCircleOutOfLikes(false)}
               >
-                Back to Circle
+                {/* from inside a circle's deck this goes back to that deck, where passing still works */}
+                {categoryBrowse ? t('circle.keepBrowsing', 'Keep browsing') : t('circle.backToCircle', 'Back to Circle')}
               </Button>
             </div>
           </CardContent>
@@ -2218,7 +2446,11 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
   }
 
   return (
-    <div className="h-full w-full bg-black overflow-y-auto scrollbar-hide">
+    <div
+      ref={landingScrollRef}
+      className="h-full w-full bg-black overflow-y-auto scrollbar-hide"
+      onScroll={(e) => { landingScrollTopRef.current = e.currentTarget.scrollTop; }}
+    >
       <div className="sticky top-0 z-10 bg-black pt-1.5 pb-1.5">
         <div className="flex items-center justify-between px-6 gap-3 pt-1 mb-3">
           <div className="min-w-0">
@@ -2292,12 +2524,30 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
             ))}
           </div>
         ) : pool.length === 0 ? (
-          <div className="px-6 pb-2">
-            <p className="text-white/40 text-sm">No one new right now. Check back soon.</p>
+          <div className={`px-6 pt-1 pb-5 ${entranceClass}`}>
+            <div className="flex flex-col items-center rounded-3xl border border-white/[0.07] bg-gradient-to-b from-pink-500/[0.08] to-purple-500/[0.03] px-5 py-6 text-center">
+              <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-pink-500/25 to-purple-500/25 ring-1 ring-pink-400/30">
+                <Compass className="h-6 w-6 text-pink-200" aria-hidden="true" />
+              </span>
+              <h3 className="text-base font-semibold text-white">{t('circle.emptyPoolTitle', 'No one new nearby right now')}</h3>
+              <p className="mt-1.5 max-w-[280px] text-sm leading-snug text-white/55">
+                {t('circle.emptyPoolBody', 'Try a wider distance to meet more people, or check back soon.')}
+              </p>
+              {onNavigateToProfileSection && (
+                <Button
+                  variant="line"
+                  size="sm"
+                  className="mt-4 text-white"
+                  onClick={() => onNavigateToProfileSection('location')}
+                >
+                  {t('circle.emptyPoolCta', 'Change my distance')}
+                </Button>
+              )}
+            </div>
           </div>
         ) : (
           <>
-            <div className="dl-stagger">
+            <div className={entranceClass}>
               <div style={{ '--i': 0 } as React.CSSProperties}>
                 {renderCircleRow('recommended', 'Recommended for you', recommendedItems, recommendedBatch, false)}
               </div>
@@ -2308,8 +2558,14 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
           </>
         )}
 
-        <div className="ci-grid dl-stagger pb-4" style={{ paddingLeft: 24, paddingRight: 24 }}>
-          {categories.map((tile, tileIndex) => {
+        {!tilesReady ? (
+          <div className="ci-grid pb-4" style={{ paddingLeft: 24, paddingRight: 24 }} aria-busy="true">
+            {categories.map((tile) => <div key={tile.key} className="dl-skeleton ci-tile-skel" />)}
+          </div>
+        ) : (
+        <div className={`ci-grid ${entranceClass} pb-4`} style={{ paddingLeft: 24, paddingRight: 24 }}>
+          {categories.filter((tile) => !(!isPremium && PREMIUM_ONLY_CATEGORY_KEYS.has(tile.key) && appTotals[tile.key] === 0)).map((tile, tileIndex) => {
+            // (a locked circle with nobody in it is left out above: never sell an empty room)
             const { key, label, icon: Icon, count, isGameLink } = tile;
             const isLoadingThis = loadingCategoryKey === key;
             const isLockedForFree = !isPremium && PREMIUM_ONLY_CATEGORY_KEYS.has(key);
@@ -2384,6 +2640,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
             );
           })}
         </div>
+        )}
       </div>
 
       {lockedTile && (

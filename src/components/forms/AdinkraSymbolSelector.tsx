@@ -1,494 +1,263 @@
-import React, { useState, useMemo } from 'react';
- 
-import { AFRICAN_SYMBOL_GROUPS, MAX_CULTURAL_SIGNS } from '@/constants/africanSymbols';
-import { Label } from '@/components/ui/label';
-import { Card } from '@/components/ui/card';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Check, ChevronDown, Info } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { AFRICAN_SYMBOL_GROUPS, MAX_CULTURAL_SIGNS, type SymbolGroup } from '@/constants/africanSymbols';
 
 interface AdinkraSymbolSelectorProps {
   selectedSymbols: string[];
   onChange: (symbols: string[]) => void;
   userCountry?: string;
+  /** shown right under the header, where it can be seen (not below a long grid) */
+  error?: string;
 }
 
 // Asian countries for Chinese Zodiac
 const ASIAN_COUNTRIES = ['china', 'japan', 'korea', 'vietnam', 'thailand', 'singapore', 'malaysia', 'indonesia', 'philippines', 'hong kong', 'taiwan', 'mongolia', 'cambodia', 'laos', 'myanmar', 'brunei'];
 
-const AdinkraSymbolSelector: React.FC<AdinkraSymbolSelectorProps> = ({ selectedSymbols, onChange, userCountry }) => {
+/** The first sentence of a group's long description: enough to say what it is. */
+const firstSentence = (text: string) => {
+  const m = text.match(/^.*?[.!?](\s|$)/);
+  return (m ? m[0] : text).trim();
+};
+
+/** A round "i" with a full 44px tap target; the visible circle stays small. */
+const InfoButton = ({ label, open, onClick }: { label: string; open: boolean; onClick: () => void }) => (
+  <button
+    type="button"
+    aria-label={label}
+    aria-expanded={open}
+    onClick={onClick}
+    className="-m-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/60 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500/60 aria-expanded:text-pink-300"
+  >
+    <Info className="h-[18px] w-[18px]" aria-hidden="true" />
+  </button>
+);
+
+/** One inline note (never a floating pop-up that covers the title). */
+const Note = ({ children }: { children: React.ReactNode }) => (
+  <p className="mt-2 rounded-xl bg-white/[0.06] px-3 py-2.5 text-[13px] leading-snug text-white/75 dl-fade-in">{children}</p>
+);
+
+interface SymbolPickerProps {
+  group: SymbolGroup;
+  selected: string[];
+  showMeanings: boolean;
+  onToggle: (name: string) => void;
+}
+
+/** A group's signs: compact tiles, or (with meanings on) full-width rows that say what each one means. */
+const SymbolPicker = ({ group, selected, showMeanings, onToggle }: SymbolPickerProps) => {
+  const full = selected.length >= MAX_CULTURAL_SIGNS;
+  return (
+    <ul className={showMeanings ? 'grid gap-1.5' : 'grid grid-cols-3 gap-1.5 min-[380px]:grid-cols-4 sm:grid-cols-6'}>
+      {group.symbols.map((symbol) => {
+        const isSelected = selected.includes(symbol.name);
+        const disabled = full && !isSelected;
+        const icon = (
+          <span
+            className="flex h-8 w-8 shrink-0 items-center justify-center [&_svg]:h-8 [&_svg]:w-8"
+            aria-hidden="true"
+            dangerouslySetInnerHTML={{ __html: symbol.svg }}
+          />
+        );
+        const tick = isSelected && (
+          <span className="absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-pink-500 text-white" aria-hidden="true">
+            <Check className="h-3 w-3" strokeWidth={3.5} />
+          </span>
+        );
+        const base =
+          'relative w-full rounded-xl border text-white transition-[background-color,border-color,opacity] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500/60 ' +
+          (isSelected
+            ? 'border-pink-500 bg-pink-500/15'
+            : disabled
+              ? 'border-white/10 bg-white/[0.04] opacity-40'
+              : 'border-white/10 bg-white/[0.06] active:bg-white/[0.1]');
+        return (
+          <li key={symbol.name}>
+            <button
+              type="button"
+              aria-pressed={isSelected}
+              aria-disabled={disabled || undefined}
+              aria-label={showMeanings ? undefined : `${symbol.name}. ${symbol.meaning}`}
+              onClick={() => !disabled && onToggle(symbol.name)}
+              className={
+                showMeanings
+                  ? `${base} flex min-h-[56px] items-center gap-3 px-3 py-2 pr-9 text-left`
+                  : `${base} flex min-h-[76px] flex-col items-center justify-center gap-1.5 px-0.5 py-2`
+              }
+            >
+              {icon}
+              {showMeanings ? (
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-semibold leading-tight">{symbol.name}</span>
+                  <span className="mt-0.5 block text-[12.5px] leading-snug text-white/65">{symbol.meaning}</span>
+                </span>
+              ) : (
+                <span className="line-clamp-2 w-full text-center text-[11px] font-medium leading-tight tracking-[-0.01em] text-white/90 [overflow-wrap:normal]">{symbol.name}</span>
+              )}
+              {tick}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+};
+
+const AdinkraSymbolSelector: React.FC<AdinkraSymbolSelectorProps> = ({ selectedSymbols, onChange, userCountry, error }) => {
+  const { t } = useTranslation();
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
   const [showOtherCountries, setShowOtherCountries] = useState(false);
-  const [tooltipSymbol, setTooltipSymbol] = useState<string | null>(null);
-  const [showInfoTooltip, setShowInfoTooltip] = useState(false);
-  const [groupTooltip, setGroupTooltip] = useState<string | null>(null);
+  const [showAbout, setShowAbout] = useState(false);
+  const [aboutGroup, setAboutGroup] = useState<string | null>(null);
+  const [showMeanings, setShowMeanings] = useState(false);
 
-  // Find user's country group
+  // The user's own country's signs come first.
   const userCountryGroup = useMemo(() => {
     if (!userCountry) return null;
-    return AFRICAN_SYMBOL_GROUPS.find(group => 
-      group.country.toLowerCase().includes(userCountry.toLowerCase()) ||
-      userCountry.toLowerCase().includes(group.country.toLowerCase())
+    return (
+      AFRICAN_SYMBOL_GROUPS.find(
+        (group) =>
+          group.country.toLowerCase().includes(userCountry.toLowerCase()) || userCountry.toLowerCase().includes(group.country.toLowerCase()),
+      ) ?? null
     );
   }, [userCountry]);
 
-  // Determine default groups to show when user's country is not in our list
+  // Country not in the list: the Western zodiac (and the Chinese one in Asia) instead.
   const defaultGroups = useMemo(() => {
     if (userCountryGroup || !userCountry) return [];
-    
-    const isAsian = ASIAN_COUNTRIES.some(asian => 
-      userCountry.toLowerCase().includes(asian) || asian.includes(userCountry.toLowerCase())
-    );
-    
-    const westernZodiac = AFRICAN_SYMBOL_GROUPS.find(g => g.id === 'western-zodiac');
-    const chineseZodiac = AFRICAN_SYMBOL_GROUPS.find(g => g.id === 'chinese-zodiac');
-    
-    const defaults = [];
-    if (westernZodiac) defaults.push(westernZodiac);
-    if (isAsian && chineseZodiac) defaults.push(chineseZodiac);
-    
-    return defaults;
+    const isAsian = ASIAN_COUNTRIES.some((asian) => userCountry.toLowerCase().includes(asian) || asian.includes(userCountry.toLowerCase()));
+    const western = AFRICAN_SYMBOL_GROUPS.find((g) => g.id === 'western-zodiac');
+    const chinese = AFRICAN_SYMBOL_GROUPS.find((g) => g.id === 'chinese-zodiac');
+    return [western, isAsian ? chinese : undefined].filter((g): g is SymbolGroup => !!g);
   }, [userCountry, userCountryGroup]);
 
-  // Get other country groups
+  const openGroups = useMemo(() => (userCountryGroup ? [userCountryGroup] : defaultGroups), [userCountryGroup, defaultGroups]);
   const otherCountryGroups = useMemo(() => {
-    const excludeIds = new Set();
-    if (userCountryGroup) excludeIds.add(userCountryGroup.id);
-    defaultGroups.forEach(g => excludeIds.add(g.id));
-    
-    return AFRICAN_SYMBOL_GROUPS.filter(group => !excludeIds.has(group.id));
-  }, [userCountryGroup, defaultGroups]);
+    const exclude = new Set(openGroups.map((g) => g.id));
+    return AFRICAN_SYMBOL_GROUPS.filter((group) => !exclude.has(group.id));
+  }, [openGroups]);
 
-  // Close tooltips when clicking outside
-  React.useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as HTMLElement;
-      if (!target.closest('.info-tooltip-container')) {
-        setShowInfoTooltip(false);
-        setTooltipSymbol(null);
-        setGroupTooltip(null);
-      }
-    };
+  const countIn = (group: SymbolGroup) => group.symbols.filter((s) => selectedSymbols.includes(s.name)).length;
 
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  // Memoize selected counts to avoid recalculation
-  const selectedCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    AFRICAN_SYMBOL_GROUPS.forEach(group => {
-      counts[group.id] = group.symbols.filter(s => selectedSymbols.includes(s.name)).length;
-    });
-    return counts;
-  }, [selectedSymbols]);
-
-  const toggleSymbol = (symbolName: string) => {
-    if (selectedSymbols.includes(symbolName)) {
-      onChange(selectedSymbols.filter(s => s !== symbolName));
-    } else if (selectedSymbols.length < MAX_CULTURAL_SIGNS) {
-      onChange([...selectedSymbols, symbolName]);
-    }
+  const toggleSymbol = (name: string) => {
+    if (selectedSymbols.includes(name)) onChange(selectedSymbols.filter((s) => s !== name));
+    else if (selectedSymbols.length < MAX_CULTURAL_SIGNS) onChange([...selectedSymbols, name]);
   };
 
-  const toggleGroup = (groupId: string) => {
-    // Only one group open at a time
-    setExpandedGroup(prev => prev === groupId ? null : groupId);
-    // Close any open tooltips when switching groups
-    setTooltipSymbol(null);
+  const groupHeader = (group: SymbolGroup) => {
+    const n = countIn(group);
+    return (
+      <>
+        <span className="text-xl leading-none" aria-hidden="true">
+          {group.flag}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{group.country}</span>
+        {n > 0 && <span className="shrink-0 text-[13px] font-medium text-pink-300">{t('onboarding.signs.picked', { count: n, defaultValue: '{{count}} picked' })}</span>}
+      </>
+    );
   };
+
+  const aboutLabel = t('onboarding.signs.aboutGroup', 'About these signs');
 
   return (
     <div className="space-y-4">
       <div>
-        <div className="flex items-center justify-between gap-3 mb-1">
-          <div className="flex items-center gap-2">
-            <Label className="text-[15px] font-semibold tracking-tight text-white">Cultural signs <span className="text-pink-400">*</span></Label>
-            <div className="relative info-tooltip-container">
-              <button
-                type="button"
-                aria-label="About cultural signs" className="w-5 h-5 min-w-5 min-h-5 p-0 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors flex-shrink-0"
-                onClick={() => setShowInfoTooltip(!showInfoTooltip)}
-              >
-                <span className="text-white/80 text-[11px] font-bold leading-none">i</span>
-              </button>
-              {showInfoTooltip && (
-                <div className="absolute top-full left-1/2 transform -translate-x-1/2 mt-2 z-30 w-64">
-                  <div className="bg-popover text-popover-foreground p-2.5 rounded-lg shadow-lg border">
-                    <p className="text-xs">
-                      <span className="font-semibold text-pink-400">Cultural signs</span>
-                      <br />
-                      <span className="text-muted-foreground">
-                        Pick up to {MAX_CULTURAL_SIGNS} symbols that feel like you: your personality, roots and values.
-                      </span>
-                    </p>
-                    <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 -mb-1">
-                      <div className="border-6 border-transparent border-b-popover"></div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
+        <div className="flex min-h-[44px] items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="text-[15px] font-semibold tracking-tight text-white">
+              {t('onboarding.signs.label', 'Cultural signs')} <span className="text-pink-400">*</span>
+            </span>
+            <InfoButton label={t('onboarding.signs.about', 'What are cultural signs?')} open={showAbout} onClick={() => setShowAbout((o) => !o)} />
           </div>
-
-          <div className="flex items-center gap-3 text-sm shrink-0">
-            <div className="flex items-center gap-1.5">
-              <div className={`w-2 h-2 rounded-full ${selectedSymbols.length > 0 ? 'bg-emerald-400' : 'bg-white/25'}`} />
-              <span className="font-medium text-white/70">{selectedSymbols.length} / {MAX_CULTURAL_SIGNS}</span>
-            </div>
-          </div>
+          <span className="flex shrink-0 items-center gap-1.5 text-sm font-medium text-white/70" aria-live="polite">
+            <span className={`h-2 w-2 rounded-full ${selectedSymbols.length > 0 ? 'bg-emerald-400' : 'bg-white/25'}`} aria-hidden="true" />
+            {selectedSymbols.length} / {MAX_CULTURAL_SIGNS}
+          </span>
         </div>
+        {showAbout && (
+          <Note>{t('onboarding.signs.aboutText', { max: MAX_CULTURAL_SIGNS, defaultValue: 'Pick up to {{max}} symbols that feel like you: your roots, personality or values. They show on your profile.' })}</Note>
+        )}
+        {error && (
+          <p role="alert" className="mt-2 text-[13px] font-medium text-red-400">
+            {error}
+          </p>
+        )}
+        <button
+          type="button"
+          aria-pressed={showMeanings}
+          onClick={() => setShowMeanings((s) => !s)}
+          className="-mx-1 mt-1 flex min-h-[44px] items-center gap-1.5 rounded-lg px-1 text-[13.5px] font-semibold text-pink-300 hover:text-pink-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500/60"
+        >
+          {showMeanings ? t('onboarding.signs.hideMeanings', 'Hide meanings') : t('onboarding.signs.showMeanings', 'Show what each sign means')}
+        </button>
       </div>
 
-      {/* Symbol Groups */}
-      <div className="space-y-3">
-        {/* Default Groups (Western/Chinese Zodiac) - Show when user's country is not in our list */}
-        {!userCountryGroup && defaultGroups.length > 0 && defaultGroups.map((group) => (
-          <div key={group.id} className="space-y-1.5">
-            <Card className="overflow-visible rounded-xl border border-white/10 bg-transparent text-white">
-              <div className="px-2.5 py-2 border-b border-white/10">
-                <div className="flex items-center gap-2">
-                  <span className="text-xl">{group.flag}</span>
-                  <div className="flex-1">
-                    <h3 className="font-semibold text-sm text-white">{group.country}</h3>
-                  </div>
-                  {(selectedCounts[group.id] || 0) > 0 && (
-                    <span className="text-xs text-pink-400 font-medium">
-                      {selectedCounts[group.id]} selected
-                    </span>
-                  )}
-                  <div className="relative info-tooltip-container">
-                    <button
-                      type="button"
-                      aria-label="About this group" className="w-5 h-5 min-w-5 min-h-5 p-0 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors flex-shrink-0"
-                      onClick={() => setGroupTooltip(groupTooltip === group.id ? null : group.id)}
-                    >
-                      <span className="text-white/80 text-[11px] font-bold leading-none">i</span>
-                    </button>
-                    {groupTooltip === group.id && (
-                      <div className="absolute bottom-full right-0 mb-3 z-[9999] w-72">
-                        <div className="bg-popover text-popover-foreground p-3 rounded-lg shadow-lg border">
-                          <p className="text-xs leading-relaxed text-muted-foreground">{group.description}</p>
-                          <div className="absolute top-full right-4 -mt-1">
-                            <div className="border-6 border-transparent border-t-popover"></div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <div className="p-2">
-                <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-9 gap-1.5">
-                  {group.symbols.map((symbol, index) => {
-                    const isSelected = selectedSymbols.includes(symbol.name);
-                    const canSelect = selectedSymbols.length < MAX_CULTURAL_SIGNS || isSelected;
-                    const showTooltip = tooltipSymbol === symbol.name;
-                    const totalCols = 8;
-                    const colIndex = index % totalCols;
-                    const isLeftEdge = colIndex === 0;
-                    const isRightEdge = colIndex === totalCols - 1;
-                    let tooltipPositionClass = 'left-1/2 transform -translate-x-1/2';
-                    if (isLeftEdge) tooltipPositionClass = 'left-0';
-                    else if (isRightEdge) tooltipPositionClass = 'right-0';
-                    return (
-                      <div key={symbol.name} className="relative info-tooltip-container">
-                        <Card
-                          className={`bg-white/[0.06] text-white cursor-pointer transition-all p-1 flex flex-col items-center justify-center gap-1 relative h-16 rounded-lg ${
-                            isSelected ? 'border-pink-500 border-2 bg-pink-500/15' : canSelect ? 'border-white/10 hover:border-pink-500/50' : 'border-white/10 opacity-40 cursor-not-allowed'
-                          }`}
-                          onClick={() => canSelect && toggleSymbol(symbol.name)}
-                        >
-                          <button type="button" aria-label="Symbol meaning" className="absolute top-0.5 right-0.5 w-4 h-4 min-w-4 min-h-4 p-0 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center z-10 transition-colors flex-shrink-0"
-                            onClick={(e) => { e.stopPropagation(); setTooltipSymbol(showTooltip ? null : symbol.name); }}>
-                            <span className="text-white/85 text-[8px] font-bold leading-none">i</span>
-                          </button>
-                          <div className="w-6 h-6 flex-shrink-0 flex items-center justify-center [&_svg]:w-6 [&_svg]:h-6" dangerouslySetInnerHTML={{ __html: symbol.svg }} />
-                          <p className="text-[9px] font-medium leading-tight text-center px-1 line-clamp-1 text-white/85">{symbol.name}</p>
-                          {isSelected && <div className="absolute bottom-0 left-0 right-0 h-1 bg-pink-500" />}
-                        </Card>
-                        {showTooltip && (
-                          <div className={`absolute bottom-full ${tooltipPositionClass} mb-2 z-[9999] w-44 max-w-[calc(100vw-3rem)]`}>
-                            <div className="bg-popover text-popover-foreground p-2 rounded-lg shadow-lg border text-xs">
-                              <p className="font-medium mb-1">{symbol.name}</p>
-                              <p className="text-muted-foreground">{symbol.meaning}</p>
-                              <div className={`absolute top-full ${isLeftEdge ? 'left-4' : isRightEdge ? 'right-4' : 'left-1/2 transform -translate-x-1/2'} -mt-1`}>
-                                <div className="border-8 border-transparent border-t-popover"></div>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </Card>
+      {openGroups.map((group) => (
+        <section key={group.id} className="rounded-2xl border border-white/10 text-white" aria-label={group.country}>
+          <div className="border-b border-white/10 px-3 py-1">
+            <div className="flex min-h-[44px] items-center gap-2.5">
+              {groupHeader(group)}
+              <InfoButton label={aboutLabel} open={aboutGroup === group.id} onClick={() => setAboutGroup((g) => (g === group.id ? null : group.id))} />
+            </div>
+            {aboutGroup === group.id && <div className="pb-2.5">{<Note>{firstSentence(group.description)}</Note>}</div>}
           </div>
-        ))}
+          <div className="p-2">
+            <SymbolPicker group={group} selected={selectedSymbols} showMeanings={showMeanings} onToggle={toggleSymbol} />
+          </div>
+        </section>
+      ))}
 
-        {/* User's Country Group - Always Visible if exists */}
-        {userCountryGroup && (
-                          
-          <div className="space-y-1.5">
-            <Card className="overflow-visible rounded-xl border border-white/10 bg-transparent text-white">
-              {/* User's Country Header - Always Expanded */}
-              <div className="px-2.5 py-2 border-b border-white/10">
-                <div className="flex items-center gap-2">
-                  <span className="text-xl">{userCountryGroup.flag}</span>
-                  <div className="flex-1">
-                    <h3 className="font-semibold text-sm text-white">{userCountryGroup.country}</h3>
-                  </div>
-                  {(selectedCounts[userCountryGroup.id] || 0) > 0 && (
-                    <span className="text-xs text-pink-400 font-medium">
-                      {selectedCounts[userCountryGroup.id]} selected
-                    </span>
-                  )}
-                  <div className="relative info-tooltip-container">
+      <div className="space-y-2">
+        <button
+          type="button"
+          aria-expanded={showOtherCountries}
+          onClick={() => setShowOtherCountries((s) => !s)}
+          className="flex h-12 w-full items-center justify-between rounded-full border border-white/15 bg-white/[0.04] px-4 text-white transition-colors hover:bg-white/[0.08]"
+        >
+          <span className="flex items-center gap-2">
+            <span className="text-xl" aria-hidden="true">
+              🌍
+            </span>
+            <span className="text-sm font-medium">{t('onboarding.signs.browse', 'Browse other signs')}</span>
+          </span>
+          <ChevronDown className={`h-5 w-5 transition-transform ${showOtherCountries ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+
+        {showOtherCountries && (
+          <div className="space-y-2">
+            {otherCountryGroups.map((group) => {
+              const isExpanded = expandedGroup === group.id;
+              return (
+                <section key={group.id} className="rounded-2xl border border-white/10 text-white" aria-label={group.country}>
+                  <div className="flex items-center gap-1 pr-3">
                     <button
                       type="button"
-                      aria-label="About this group" className="w-5 h-5 min-w-5 min-h-5 p-0 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors flex-shrink-0"
-                      onClick={() => setGroupTooltip(groupTooltip === userCountryGroup.id ? null : userCountryGroup.id)}
+                      aria-expanded={isExpanded}
+                      onClick={() => {
+                        setExpandedGroup((prev) => (prev === group.id ? null : group.id));
+                        setAboutGroup(null);
+                      }}
+                      className="flex min-h-[52px] min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-3 text-left hover:bg-white/[0.05]"
                     >
-                      <span className="text-white/80 text-[11px] font-bold leading-none">i</span>
+                      {groupHeader(group)}
+                      <ChevronDown className={`h-4 w-4 shrink-0 text-white/50 transition-transform ${isExpanded ? 'rotate-180' : ''}`} aria-hidden="true" />
                     </button>
-                    {groupTooltip === userCountryGroup.id && (
-                      <div className="absolute bottom-full right-0 mb-3 z-[9999] w-72">
-                        <div className="bg-popover text-popover-foreground p-3 rounded-lg shadow-lg border">
-                          <p className="text-xs leading-relaxed text-muted-foreground">{userCountryGroup.description}</p>
-                          <div className="absolute top-full right-4 -mt-1">
-                            <div className="border-6 border-transparent border-t-popover"></div>
-                          </div>
-                        </div>
-                      </div>
+                    {isExpanded && (
+                      <InfoButton label={aboutLabel} open={aboutGroup === group.id} onClick={() => setAboutGroup((g) => (g === group.id ? null : group.id))} />
                     )}
                   </div>
-                </div>
-              </div>
-
-              {/* User's Country Symbols - Always Visible */}
-              <div className="p-2">
-                <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-9 gap-1.5">
-                  {userCountryGroup.symbols.map((symbol, index) => {
-                    const isSelected = selectedSymbols.includes(symbol.name);
-                    const canSelect = selectedSymbols.length < MAX_CULTURAL_SIGNS || isSelected;
-                    const showTooltip = tooltipSymbol === symbol.name;
-
-                    const totalCols = 8;
-                    const colIndex = index % totalCols;
-                    const isLeftEdge = colIndex === 0;
-                    const isRightEdge = colIndex === totalCols - 1;
-
-                    let tooltipPositionClass = 'left-1/2 transform -translate-x-1/2';
-                    if (isLeftEdge) {
-                      tooltipPositionClass = 'left-0';
-                    } else if (isRightEdge) {
-                      tooltipPositionClass = 'right-0';
-                    }
-
-                    return (
-                      <div key={symbol.name} className="relative info-tooltip-container">
-                        <Card
-                          className={`
-                            bg-white/[0.06] text-white cursor-pointer transition-all p-1 flex flex-col items-center justify-center gap-1 relative h-16 rounded-lg
-                            ${isSelected
-                              ? 'border-pink-500 border-2 bg-pink-500/15'
-                              : canSelect
-                                ? 'border-white/10 hover:border-pink-500/50'
-                                : 'border-white/10 opacity-40 cursor-not-allowed'
-                            }
-                          `}
-                          onClick={() => canSelect && toggleSymbol(symbol.name)}
-                        >
-                          <button
-                            type="button"
-                            aria-label="Symbol meaning" className="absolute top-0.5 right-0.5 w-4 h-4 min-w-4 min-h-4 p-0 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center z-10 transition-colors flex-shrink-0"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setTooltipSymbol(showTooltip ? null : symbol.name);
-                            }}
-                          >
-                            <span className="text-white/85 text-[8px] font-bold leading-none">i</span>
-                          </button>
-
-                          <div
-                            className="w-6 h-6 flex-shrink-0 flex items-center justify-center [&_svg]:w-6 [&_svg]:h-6"
-                            dangerouslySetInnerHTML={{ __html: symbol.svg }}
-                          />
-                          <p className="text-[9px] font-medium leading-tight text-center px-1 line-clamp-1 text-white/85">{symbol.name}</p>
-                          {isSelected && (
-                            <div className="absolute bottom-0 left-0 right-0 h-1 bg-pink-500" />
-                          )}
-                        </Card>
-
-                        {showTooltip && (
-                          <div className={`absolute bottom-full ${tooltipPositionClass} mb-2 z-[9999] w-44 max-w-[calc(100vw-3rem)]`}>
-                            <div className="bg-popover text-popover-foreground p-2 rounded-lg shadow-lg border text-xs">
-                              <p className="font-medium mb-1">{symbol.name}</p>
-                              <p className="text-muted-foreground">{symbol.meaning}</p>
-                              <div className={`absolute top-full ${isLeftEdge ? 'left-4' : isRightEdge ? 'right-4' : 'left-1/2 transform -translate-x-1/2'} -mt-1`}>
-                                <div className="border-8 border-transparent border-t-popover"></div>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </Card>
+                  {isExpanded && (
+                    <div className="border-t border-white/10 p-2">
+                      {aboutGroup === group.id && <div className="px-1 pb-2">{<Note>{firstSentence(group.description)}</Note>}</div>}
+                      <SymbolPicker group={group} selected={selectedSymbols} showMeanings={showMeanings} onToggle={toggleSymbol} />
+                    </div>
+                  )}
+                </section>
+              );
+            })}
           </div>
         )}
-
-        {/* Browse Other Countries Section */}
-        <div className="space-y-2">
-          <button
-            type="button"
-            onClick={() => setShowOtherCountries(!showOtherCountries)}
-            className="w-full flex items-center justify-between px-4 h-12 rounded-full border border-white/15 bg-white/[0.04] text-white hover:bg-white/[0.08] transition-colors"
-          >
-            <div className="flex items-center gap-2">
-              <span className="text-xl">🌍</span>
-              <span className="font-medium text-sm">Browse other signs</span>
-            </div>
-            {showOtherCountries ? (
-              <ChevronUp className="w-5 h-5" />
-            ) : (
-              <ChevronDown className="w-5 h-5" />
-            )}
-          </button>
-
-          {showOtherCountries && (
-            <div className="space-y-2 pl-2">
-              {otherCountryGroups.map((group) => {
-                const isExpanded = expandedGroup === group.id;
-                const selectedInGroup = selectedCounts[group.id] || 0;
-                
-                return (
-                  <Card key={group.id} className="overflow-visible rounded-xl border border-white/10 bg-transparent text-white">
-                    <button
-                      type="button"
-                      onClick={() => toggleGroup(group.id)}
-                      className="w-full p-2.5 flex items-center justify-between rounded-xl hover:bg-white/[0.05] transition-colors"
-                    >
-                      <div className="flex items-center gap-2 text-left flex-1">
-                        <span className="text-xl">{group.flag}</span>
-                        <div className="flex-1">
-                          <h3 className="font-semibold text-sm">{group.country}</h3>
-                        </div>
-                        {selectedInGroup > 0 && (
-                          <span className="text-xs text-pink-400 font-medium mr-2">
-                            {selectedInGroup} selected
-                          </span>
-                        )}
-                        <div className="relative info-tooltip-container mr-2">
-                          <button
-                            type="button"
-                            aria-label="About this group" className="w-5 h-5 min-w-5 min-h-5 p-0 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors flex-shrink-0"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setGroupTooltip(groupTooltip === group.id ? null : group.id);
-                            }}
-                          >
-                            <span className="text-white/80 text-[11px] font-bold leading-none">i</span>
-                          </button>
-                          {groupTooltip === group.id && (
-                            <div className="absolute bottom-full right-0 mb-3 z-[9999] w-72">
-                              <div className="bg-popover text-popover-foreground p-3 rounded-lg shadow-lg border">
-                                <p className="text-xs leading-relaxed text-muted-foreground">{group.description}</p>
-                                <div className="absolute top-full right-4 -mt-1">
-                                  <div className="border-6 border-transparent border-t-popover"></div>
-                                </div>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                      {isExpanded ? (
-                        <ChevronUp className="w-4 h-4 text-white/50 flex-shrink-0" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4 text-white/50 flex-shrink-0" />
-                      )}
-                    </button>
-
-                    {isExpanded && (
-                      <div className="p-2 border-t border-white/10">
-                        <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-9 gap-1.5">
-                          {group.symbols.map((symbol, index) => {
-                            const isSelected = selectedSymbols.includes(symbol.name);
-                            const canSelect = selectedSymbols.length < MAX_CULTURAL_SIGNS || isSelected;
-                            const showTooltip = tooltipSymbol === symbol.name;
-
-                            const totalCols = 8;
-                            const colIndex = index % totalCols;
-                            const isLeftEdge = colIndex === 0;
-                            const isRightEdge = colIndex === totalCols - 1;
-
-                            let tooltipPositionClass = 'left-1/2 transform -translate-x-1/2';
-                            if (isLeftEdge) {
-                              tooltipPositionClass = 'left-0';
-                            } else if (isRightEdge) {
-                              tooltipPositionClass = 'right-0';
-                            }
-
-                            return (
-                              <div key={symbol.name} className="relative info-tooltip-container">
-                                <Card
-                                  className={`
-                                    bg-white/[0.06] text-white cursor-pointer transition-all p-1 flex flex-col items-center justify-center gap-1 relative h-16 rounded-lg
-                                    ${isSelected
-                                      ? 'border-pink-500 border-2 bg-pink-500/15'
-                                      : canSelect
-                                        ? 'border-white/10 hover:border-pink-500/50'
-                                        : 'border-white/10 opacity-40 cursor-not-allowed'
-                                    }
-                                  `}
-                                  onClick={() => canSelect && toggleSymbol(symbol.name)}
-                                >
-
-                                  <button
-                                    type="button"
-                                    aria-label="Symbol meaning" className="absolute top-0.5 right-0.5 w-4 h-4 min-w-4 min-h-4 p-0 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center z-10 transition-colors flex-shrink-0"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setTooltipSymbol(showTooltip ? null : symbol.name);
-                                    }}
-                                  >
-                                    <span className="text-white/85 text-[8px] font-bold leading-none">i</span>
-                                  </button>
-
-                                  <div
-                                    className="w-6 h-6 flex-shrink-0 flex items-center justify-center [&_svg]:w-6 [&_svg]:h-6"
-                                    dangerouslySetInnerHTML={{ __html: symbol.svg }}
-                                  />
-                                  <p className="text-[9px] font-medium leading-tight text-center px-1 line-clamp-1 text-white/85">{symbol.name}</p>
-                                  {isSelected && (
-                                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-pink-500" />
-                                  )}
-                                </Card>
-
-                                {showTooltip && (
-                                  <div className={`absolute bottom-full ${tooltipPositionClass} mb-2 z-[9999] w-44 max-w-[calc(100vw-3rem)]`}>
-                                    <div className="bg-popover text-popover-foreground p-2 rounded-lg shadow-lg border text-xs">
-                                      <p className="font-medium mb-1">{symbol.name}</p>
-                                      <p className="text-muted-foreground">{symbol.meaning}</p>
-                                      <div className={`absolute top-full ${isLeftEdge ? 'left-4' : isRightEdge ? 'right-4' : 'left-1/2 transform -translate-x-1/2'} -mt-1`}>
-                                        <div className="border-8 border-transparent border-t-popover"></div>
-                                      </div>
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </Card>
-                );
-              })}
-            </div>
-          )}
-        </div>
       </div>
     </div>
   );

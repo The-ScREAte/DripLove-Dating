@@ -20,7 +20,10 @@ interface MessageBubbleProps {
   isLastInGroup: boolean;
   onDeleteForMe?: (messageId: string) => void;
   onDeleteForEveryone?: (messageId: string) => void;
-  onDormancyResponse?: (response: boolean) => void;
+  /** Saves the "heading somewhere?" answer; resolves true once it is stored. */
+  onDormancyResponse?: (response: boolean) => Promise<boolean> | boolean | void;
+  /** This viewer already answered that question for this match (read from the match row). */
+  dormancyAnswered?: boolean;
   onReply?: (message: ChatMessage) => void;
   repliedMessage?: ChatMessage | null;
   onReplyClick?: (messageId: string) => void;
@@ -74,6 +77,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   onDeleteForMe,
   onDeleteForEveryone,
   onDormancyResponse,
+  dormancyAnswered = false,
   onReply,
   repliedMessage,
   onReplyClick,
@@ -307,12 +311,18 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
     }
   }, [deleteType, onDeleteForMe, onDeleteForEveryone, message.id]);
 
-  const handleDormancyResponse = useCallback((response: boolean) => {
-    if (onDormancyResponse) {
-      onDormancyResponse(response);
-      setHasResponded(true);
+  const [dormancySaving, setDormancySaving] = useState(false);
+  const handleDormancyResponse = useCallback(async (response: boolean) => {
+    if (!onDormancyResponse || dormancySaving) return;
+    setDormancySaving(true);
+    try {
+      // only "noted" once it is really saved - a failed save keeps the buttons so it can be retried
+      const saved = await onDormancyResponse(response);
+      if (saved !== false) setHasResponded(true);
+    } finally {
+      setDormancySaving(false);
     }
-  }, [onDormancyResponse]);
+  }, [onDormancyResponse, dormancySaving]);
 
   const handleReplyPreviewClick = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
@@ -327,24 +337,22 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
       <div className="flex justify-center">
         <div className="bg-amber-950/40 border border-amber-500/40 rounded-xl px-4 py-3 max-w-sm shadow-sm">
           <p className="text-sm text-amber-200 text-center mb-3">{message.message}</p>
-          {!hasResponded && onDormancyResponse && (
+          {!(hasResponded || dormancyAnswered) && onDormancyResponse && (
             <div className="flex gap-2 justify-center">
-              <Button variant="success" size="sm"
-                onClick={() => handleDormancyResponse(true)}
-               
+              <Button variant="success" size="sm" disabled={dormancySaving}
+                onClick={() => void handleDormancyResponse(true)}
               >
-                Yes
+                {t('chat.headingYes', 'Yes')}
               </Button>
-              <Button variant="danger" size="sm"
-                onClick={() => handleDormancyResponse(false)}
-               
+              <Button variant="danger" size="sm" disabled={dormancySaving}
+                onClick={() => void handleDormancyResponse(false)}
               >
-                No
+                {t('chat.headingNo', 'No')}
               </Button>
             </div>
           )}
-          {hasResponded && (
-            <p className="text-xs text-amber-300 text-center">Thanks, noted</p>
+          {(hasResponded || dormancyAnswered) && (
+            <p className="text-xs text-amber-300 text-center">{t('chat.headingNoted', 'Thanks, noted')}</p>
           )}
         </div>
       </div>
@@ -447,8 +455,9 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   // One consistent, clean look for every option - tighter vertical rhythm
   // than before (each row was py-2.5, which read as oversized gaps between
   // Reply/Delete), and no more singling "Delete for everyone" out in red -
-  // every option is the same neutral white/gray now.
-  const menuItemClass = 'w-full flex items-center gap-2 px-3 py-2 text-[14px] text-gray-100 hover:bg-white/10 active:bg-white/15 transition-colors';
+  // every option is the same neutral white/gray now. Each row still keeps the
+  // 44px minimum tap height.
+  const menuItemClass = 'w-full min-h-[44px] flex items-center gap-2 px-3 py-2 text-[14px] text-gray-100 hover:bg-white/10 active:bg-white/15 transition-colors';
 
   return (
     <>
@@ -611,6 +620,7 @@ export default React.memo(MessageBubble, (prev, next) => {
     prev.isConsecutive === next.isConsecutive &&
     prev.isLastInGroup === next.isLastInGroup &&
     prev.isHighlighted === next.isHighlighted &&
+    prev.dormancyAnswered === next.dormancyAnswered &&
     prev.repliedMessage?.id === next.repliedMessage?.id &&
     prev.partnerAvatarUrl === next.partnerAvatarUrl &&
     prev.partnerInitials === next.partnerInitials

@@ -1,4 +1,5 @@
 
+import { COMPANY } from '@/components/legal/legalInfo';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Crown, Heart, RotateCcw, Users, AlertCircle, ArrowLeft, Globe, Circle, SlidersHorizontal, Zap, Sparkles, ChevronRight } from 'lucide-react';
@@ -298,9 +299,10 @@ const PaymentSuccess: React.FC = () => {
         });
 
         if (verifyError || !verifyData?.ok || !verifyData?.verified) {
-          const details = getErrorMessage(verifyError) || verifyData?.error || 'Verification failed';
+          // the raw server reason goes to the log, not the screen
+          console.error('paystack-verify did not confirm:', getErrorMessage(verifyError) || verifyData?.error);
           setError(
-            `We couldn't confirm this payment (${details}). If money was taken, contact support with this reference: ${referenceToVerify}`
+            `We couldn't confirm this payment yet. If money was taken, email ${COMPANY.email} with this reference: ${referenceToVerify}`
           );
           return;
         }
@@ -324,7 +326,7 @@ const PaymentSuccess: React.FC = () => {
         }
       } catch (err: unknown) {
         console.error('Payment processing error:', err);
-        setError(`We couldn't finish checking your payment (${getErrorMessage(err) || 'unknown error'}). If money was taken, please contact support.`);
+        setError(`We couldn't finish checking your payment. Check your connection and open this page again. If money was taken, email ${COMPANY.email}.`);
       } finally {
         setUpgrading(false);
       }
@@ -389,14 +391,15 @@ const PaymentSuccess: React.FC = () => {
               <ArrowLeft className="w-5 h-5 mr-2" />
               Try again
             </Button>
-            <Button variant="line" size="md"
+            {/* on this white card the default (light-on-dark) "line" button was invisible */}
+            <Button variant="line" size="md" className="border-gray-300 text-gray-700 hover:bg-gray-100 hover:text-gray-900"
               onClick={() => navigate('/')}
             >
               Go home
             </Button>
           </div>
           <div className="mt-6 text-xs text-gray-400">
-            Need help? Contact support with your payment details.
+            Need help? Email {COMPANY.email} with your payment details.
           </div>
         </div>
       </div>

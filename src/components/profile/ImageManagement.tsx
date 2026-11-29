@@ -154,8 +154,8 @@ const SortablePhotoThumb = ({
 
       {/* Pending approval indicator */}
       {userImage.is_approved === false && !pending && (
-        <div className="absolute top-2 left-2 bg-orange-500 text-white text-xs px-2 py-1 rounded-full flex items-center gap-1">
-          <Shield className="w-3 h-3" /> Reviewing...
+        <div className="absolute top-1 left-1 bg-black/65 text-white/90 text-[10px] px-1.5 py-0.5 rounded-full flex items-center gap-1 pointer-events-none">
+          <Shield className="w-3 h-3" aria-hidden="true" /> In review
         </div>
       )}
 
@@ -265,7 +265,7 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
       onProfileUpdate?.();
     } catch (error) {
       console.error('Error saving photo order:', error);
-      toast({ title: 'Error', description: 'Failed to save the new photo order. Please try again.', variant: 'destructive' });
+      toast({ title: "Couldn't save the new order", description: 'Check your connection and try again.', variant: 'destructive' });
       void fetchUserImages();
     }
   };
@@ -350,7 +350,7 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
       onProfileUpdate?.();
     } catch (error) {
       console.error('Error saving cropped photo:', error);
-      toast({ title: 'Error', description: 'Failed to save your cropped photo. Please try again.', variant: 'destructive' });
+      toast({ title: "Couldn't save your cropped photo", description: 'Check your connection and try again.', variant: 'destructive' });
     } finally {
       setSavingCropUrl(null);
     }
@@ -384,8 +384,8 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
 
       if (error) {
         toast({
-          title: "Verification Failed",
-          description: "Could not complete face verification. Please try again.",
+          title: "Couldn't verify your face",
+          description: "Check your connection and try again.",
           variant: "destructive",
         });
         return;
@@ -402,15 +402,15 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
         onProfileUpdate?.();
       } else {
         toast({
-          title: "Verification Failed",
-          description: data?.error || "Could not verify your face. Please try again.",
+          title: "Couldn't verify your face",
+          description: "Face the camera in good light and try again.",
           variant: "destructive",
         });
       }
     } catch (err) {
       toast({
-        title: "Error",
-        description: "An unexpected error occurred. Please try again.",
+        title: "Couldn't verify your face",
+        description: "Check your connection and try again.",
         variant: "destructive",
       });
     } finally {
@@ -464,12 +464,12 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
     }
 
     if (!isSupportedImageFile(file)) {
-      toast({ title: "Invalid file type", description: "Please upload an image file.", variant: "destructive" });
+      toast({ title: "That isn't a photo", description: "Choose a JPG, PNG or HEIC image.", variant: "destructive" });
       return;
     }
 
     if (file.size > MAX_SOURCE_PHOTO_BYTES) {
-      toast({ title: "File too large", description: "Please upload an image smaller than 80MB.", variant: "destructive" });
+      toast({ title: "Photo too large", description: "Choose one under 80 MB.", variant: "destructive" });
       return;
     }
 
@@ -516,8 +516,8 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
 
     if (isDuplicate) {
       toast({ 
-        title: "Duplicate image", 
-        description: "This image has already been uploaded.", 
+        title: "Already added",
+        description: "This photo is already on your profile.",
         variant: "destructive" 
       });
       setModerating(false);
@@ -668,12 +668,10 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
           title: (
             <span className="inline-flex items-center gap-1.5">
               <CheckCircle className="w-4 h-4 text-green-500" />
-              {wasReplacing ? 'Image Replaced Successfully' : 'Image Uploaded Successfully'}
+              {wasReplacing ? 'Photo replaced' : 'Photo added'}
             </span>
           ),
-          description: wasReplacing
-            ? "Your image has been replaced and is now visible to others."
-            : "Your image has been approved and is now visible to others.",
+          description: "It's approved and showing on your profile.",
           variant: "default"
         });
         // Friendly, non-blocking nudge - slot 1 is the one place we ask for
@@ -689,7 +687,7 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
         toast({
           title: (
             <span className="inline-flex items-center gap-1.5">
-              <Clock className="w-4 h-4 text-amber-500" /> Photo Queued for Review
+              <Clock className="w-4 h-4 text-amber-500" /> Sent for a quick review
             </span>
           ),
           description: decision.message,
@@ -699,7 +697,7 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
         toast({
           title: (
             <span className="inline-flex items-center gap-1.5">
-              <Shield className="w-4 h-4 text-red-500" /> Image Removed
+              <Shield className="w-4 h-4 text-red-500" /> Photo not accepted
             </span>
           ),
           description: decision.message,
@@ -713,23 +711,12 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
     } catch (error) {
       console.error('Error uploading image:', error);
 
-      // Provide more specific error messages
-      let errorMessage = "Failed to upload image.";
-      if (error instanceof Error) {
-        if (error.message.includes('duplicate key')) {
-          errorMessage = "Upload failed due to a database conflict. Please try again.";
-        } else if (error.message.includes('constraint')) {
-          errorMessage = "Upload failed due to database constraints. Please try again.";
-        } else if (error.message.includes('network')) {
-          errorMessage = "Network error. Please check your connection and try again.";
-        } else {
-          errorMessage = `Upload failed: ${error.message}`;
-        }
-      }
-
+      // What failed + what to do - never the raw server error.
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const network = offline || (error instanceof Error && /network|fetch|timeout/i.test(error.message));
       toast({
-        title: "Upload failed",
-        description: errorMessage,
+        title: "Couldn't upload your photo",
+        description: network ? "Check your connection and try again." : "Please try again in a moment.",
         variant: "destructive"
       });
     } finally {
@@ -764,12 +751,9 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
       onProfileUpdate?.();
     } catch (error) {
       console.error('Error saving photo label/caption:', error);
-      const message = error && typeof error === 'object' && 'message' in error
-        ? String((error as { message?: unknown }).message)
-        : "Something went wrong saving the photo description. Try again.";
       toast({
-        title: "Couldn't save",
-        description: message,
+        title: "Couldn't save the photo description",
+        description: "Check your connection and try again.",
         variant: "destructive",
       });
     } finally {
@@ -781,8 +765,8 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
     // Check if only 2 images remain - prevent deletion
     if (userImages.length <= 2) {
       toast({ 
-        title: "Cannot delete image", 
-        description: "You must have at least 2 images. Use 'Replace' to change this image.", 
+        title: "Keep at least 2 photos",
+        description: "Use Replace to swap this one for a new photo.",
         variant: "destructive" 
       });
       return;
@@ -818,7 +802,7 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
       onProfileUpdate?.();
     } catch (error) {
       console.error('Error deleting image:', error);
-      toast({ title: "Error", description: "Failed to delete image. Please try again.", variant: "destructive" });
+      toast({ title: "Couldn't delete the photo", description: "Check your connection and try again.", variant: "destructive" });
     } finally {
       setDeleting(false);
     }
@@ -829,8 +813,8 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
     
     // Show a toast notification
     toast({ 
-      title: "Replace Mode", 
-      description: "Select a new image from your files to replace the current one.",
+      title: "Choose a new photo",
+      description: "It will take this photo's place.",
       variant: "default"
     });
     

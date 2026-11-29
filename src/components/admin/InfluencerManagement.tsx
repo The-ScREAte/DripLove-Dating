@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { friendlyAdminError, serverMessageOr } from '@/utils/adminErrors';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -387,7 +388,16 @@ const InfluencerManagement = () => {
 
         const result = pwResult as { success: boolean; error?: string } | null;
         if (pwError || !result?.success) {
-          throw new Error(result?.error || pwError?.message || 'Failed to update password');
+          console.error('Error setting promoter password:', pwError || result?.error);
+          toast({
+            title: 'Password not changed',
+            description: pwError
+              ? friendlyAdminError(pwError, 'The details were saved, but the password could not be changed.')
+              : `The details were saved, but the password was not changed: ${serverMessageOr(result?.error, 'please try again.')}`,
+            variant: 'destructive',
+          });
+          fetchPromoCodes();
+          return;
         }
       }
 
@@ -397,7 +407,7 @@ const InfluencerManagement = () => {
       fetchPromoCodes();
     } catch (error) {
       console.error('Error updating promo code:', error);
-      toast({ title: 'Error', description: error instanceof Error ? error.message : 'Failed to update promo code', variant: 'destructive' });
+      toast({ title: 'Error', description: friendlyAdminError(error, 'Could not update this promo code.'), variant: 'destructive' });
     }
   };
 

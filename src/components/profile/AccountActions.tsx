@@ -13,6 +13,7 @@ import { useToast } from '@/hooks/use-toast';
 import RateUsCard from '@/rating/RateUsCard';
 import LanguageSelector from '@/components/LanguageSelector';
 import LiveChat from '@/components/LiveChat';
+import { COMPANY } from '@/components/legal/legalInfo';
 
 import { useEnhancedSubscription } from '@/hooks/useEnhancedSubscription';
 import { useNavigate } from 'react-router-dom';
@@ -218,8 +219,8 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
     } catch (error: any) {
       console.error('Delete account error:', error);
       toast({
-        title: "Error",
-        description: "Failed to delete account. Please try again.",
+        title: "Couldn't delete your account",
+        description: "Nothing was deleted. Check your connection and try again.",
         variant: "destructive",
       });
     } finally {
@@ -243,16 +244,16 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
            
           >
             <MessageCircle className="w-4 h-4 mr-2" />
-            Chat with Support
+            Chat with support
           </Button>
 
           <div className="flex items-center gap-2 text-sm text-white/80">
             <Mail className="w-4 h-4 text-white/60" />
             <a
-              href="mailto:driploveinfo@gmail.com"
+              href={`mailto:${COMPANY.email}`}
               className="text-pink-400 hover:text-pink-300 underline"
             >
-              driploveinfo@gmail.com
+              {COMPANY.email}
             </a>
           </div>
         </div>
@@ -327,15 +328,15 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
           <div className="space-y-3">
             {/* Show subscription status if cancellation requested but still active until expiration */}
             {subscriptionStatus && subscriptionStatus.status === 'cancelled' && subscriptionStatus.expires_at && (
-              <div className="p-4 bg-orange-50 border border-orange-200 rounded-lg">
+              <div className="p-4 bg-amber-400/10 border border-amber-400/30 rounded-lg">
                 <div className="flex items-center gap-2 mb-2">
-                  <AlertTriangle className="w-4 h-4 text-orange-600" />
-                  <span className="font-semibold text-orange-800">Subscription Will Not Renew</span>
+                  <AlertTriangle className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                  <span className="font-semibold text-amber-200">Premium won't renew</span>
                 </div>
-                <p className="text-sm text-orange-700 mb-1">
-                  Your current subscription expires on:
+                <p className="text-sm text-white/70 mb-1">
+                  You keep Premium until
                 </p>
-                <p className="text-base font-bold text-orange-900">
+                <p className="text-base font-bold text-white">
                   {new Date(subscriptionStatus.expires_at).toLocaleDateString('en-US', { 
                     weekday: 'long', 
                     year: 'numeric', 
@@ -343,8 +344,8 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
                     day: 'numeric' 
                   })}
                 </p>
-                <p className="text-xs text-orange-600 mt-2">
-                  You will not be charged again. You'll keep premium access until the expiration date above.
+                <p className="text-xs text-white/60 mt-2">
+                  You won't be charged again.
                 </p>
               </div>
             )}
@@ -355,11 +356,11 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
               <>
                 {/* Show expiration date for active subscriptions */}
                 {subscriptionStatus.expires_at && (
-                  <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                    <p className="text-xs text-blue-600 mb-1">
-                      Your subscription renews on:
+                  <div className="p-3 bg-white/[0.04] border border-white/10 rounded-lg">
+                    <p className="text-xs text-white/60 mb-1">
+                      Premium renews on
                     </p>
-                    <p className="text-sm font-semibold text-blue-900">
+                    <p className="text-sm font-semibold text-white">
                       {new Date(subscriptionStatus.expires_at).toLocaleDateString('en-US', { 
                         weekday: 'long', 
                         year: 'numeric', 
@@ -394,28 +395,29 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
 
                         if (data.charged_immediately) {
                           toast({
-                            title: 'Subscription Reactivated & Charged',
-                            description: `Your subscription has been reactivated and your card was charged. New expiry: ${new Date(data.new_expires_at).toLocaleDateString()}`,
+                            title: 'Premium is back on',
+                            description: `Your card was charged. Premium now runs until ${new Date(data.new_expires_at).toLocaleDateString()}.`,
                           });
                         } else {
                           toast({
-                            title: 'Subscription Reactivated',
-                            description: `Your subscription will auto-renew on ${new Date(data.will_renew_on).toLocaleDateString()}`,
+                            title: 'Premium is back on',
+                            description: `It renews on ${new Date(data.will_renew_on).toLocaleDateString()}.`,
                           });
                         }
 
                         // Refresh the page to update UI
                         window.location.reload();
-                      } catch (err: any) {
+                      } catch (err: unknown) {
+                        console.error('Reactivate subscription failed:', err);
                         toast({
-                          title: 'Error',
-                          description: err.message || 'Failed to reactivate subscription. Please try again.',
+                          title: "Couldn't turn Premium back on",
+                          description: 'Nothing was charged. Check your connection and try again.',
                           variant: 'destructive',
                         });
                       }
                     }}
                   >
-                    Continue with Subscription
+                    Keep Premium
                   </Button>
                 )}
 
@@ -447,21 +449,22 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
                           if (error) throw error;
 
                           toast({
-                            title: 'Subscription Reactivated',
-                            description: 'Auto-renew has been turned back on.',
+                            title: 'Premium is back on',
+                            description: 'It will renew as usual.',
                           });
 
                           window.location.reload();
-                        } catch (err: any) {
+                        } catch (err: unknown) {
+                          console.error('Reactivate subscription failed:', err);
                           toast({
-                            title: 'Error',
-                            description: err.message || 'Failed to reactivate subscription. Please try again.',
+                            title: "Couldn't turn Premium back on",
+                            description: 'Check your connection and try again.',
                             variant: 'destructive',
                           });
                         }
                       }}
                     >
-                      Continue with Subscription
+                      Keep Premium
                     </Button>
                   )}
 
@@ -483,7 +486,7 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
                           await openStoreSubscriptionManagement();
                         }}
                       >
-                        Continue with Subscription
+                        Keep Premium
                       </Button>
                       <Button variant="line" size={isAndroidNative ? 'sm' : 'md'} className="w-full"
                        
@@ -494,7 +497,7 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
                           toast({ title: 'Refreshed', description: 'We re-checked your subscription status.' });
                         }}
                       >
-                        I reactivated — Refresh
+                        I've turned it back on
                       </Button>
                     </div>
                   </div>
@@ -518,7 +521,7 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
                           await openStoreSubscriptionManagement();
                         }}
                       >
-                        Continue with Subscription
+                        Keep Premium
                       </Button>
                       <Button variant="line" size={isAndroidNative ? 'sm' : 'md'} className="w-full"
                        
@@ -529,7 +532,7 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
                           toast({ title: 'Refreshed', description: 'We re-checked your subscription status.' });
                         }}
                       >
-                        I reactivated — Refresh
+                        I've turned it back on
                       </Button>
                     </div>
                   </div>
@@ -581,33 +584,33 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
                 </AlertDialogTrigger>
                 <AlertDialogContent className="sm:max-w-lg bg-black border border-pink-500/30 text-white">
                   <AlertDialogHeader>
-                    <AlertDialogTitle className="text-white">Delete Account</AlertDialogTitle>
+                    <AlertDialogTitle className="text-white">Delete your account?</AlertDialogTitle>
                     <AlertDialogDescription asChild>
                       <div className="text-white/80">
                         <p>
-                          Are you sure you want to permanently delete your account? This action will:
+                          This permanently removes:
                         </p>
                         <ul className="list-disc ml-6 mt-2 space-y-1">
-                          <li>Delete your profile and all personal information</li>
-                          <li>Remove all your photos</li>
-                          <li>Delete all your matches and conversations</li>
-                          <li>Remove all likes given and received</li>
+                          <li>Your profile and personal details</li>
+                          <li>Your photos</li>
+                          <li>Your matches and conversations</li>
+                          <li>Likes you gave and received</li>
                         </ul>
                         <p className="mt-2">
                           <strong className="text-white">
-                            This action cannot be undone and your profile won't exist anymore.
+                            It can't be undone.
                           </strong>
                         </p>
                       </div>
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
-                    <AlertDialogCancel>No, Cancel</AlertDialogCancel>
+                    <AlertDialogCancel>Keep my account</AlertDialogCancel>
                     <AlertDialogAction variant="danger"
                       onClick={handleDeleteAccountRequest}
                      
                     >
-                      Yes, Delete My Account
+                      Delete my account
                     </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
@@ -631,9 +634,9 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
         <Dialog open={showDeleteConfirmDialog} onOpenChange={setShowDeleteConfirmDialog}>
           <DialogContent className="sm:max-w-md bg-black border border-pink-500/30 text-white">
             <DialogHeader>
-              <DialogTitle className="text-white">Confirm Account Deletion</DialogTitle>
+              <DialogTitle className="text-white">One last check</DialogTitle>
               <DialogDescription className="text-white/80">
-                This action is permanent and cannot be undone. Type <strong className="text-white">{DELETE_CONFIRMATION_PHRASE}</strong> below to confirm.
+                Type <strong className="text-white">{DELETE_CONFIRMATION_PHRASE}</strong> below to delete your account for good.
               </DialogDescription>
             </DialogHeader>
             <div>
@@ -662,7 +665,7 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
                 }}
                 disabled={deletingAccount}
               >
-                Cancel
+                Keep my account
               </Button>
               <Button variant="danger" size="md"
                 onClick={handleDeleteAccount}
@@ -671,9 +674,9 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
                 {deletingAccount ? (
                   <>
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    Deleting...
+                    Deleting…
                   </>
-                ) : 'Delete Account'}
+                ) : 'Delete my account'}
               </Button>
             </DialogFooter>
           </DialogContent>

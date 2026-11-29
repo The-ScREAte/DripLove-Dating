@@ -131,6 +131,7 @@ SheetDescription.displayName = SheetPrimitive.Description.displayName
 
 export {
   Sheet, 
+  SheetClose,
   SheetContent,   SheetHeader,   SheetTitle, 
   SheetDescription,
 }

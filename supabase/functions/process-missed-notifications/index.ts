@@ -48,7 +48,7 @@ type Summary = {
   messages: number;
   messageSenders: string[];
   chatIds: string[];
-  notices: Array<{ title: string; body: string | null }>;
+  notices: Array<{ title: string; body: string | null; kind: string }>;
 };
 
 const summarize = (items: Item[]): Summary => {
@@ -62,12 +62,13 @@ const summarize = (items: Item[]): Summary => {
       sum.matches += 1;
       if (sender) sum.matchSenders.push(sender);
       if (item.data?.matchId) sum.matchIds.push(item.data.matchId);
-    } else if (item.kind === 'message') {
+    } else if (item.kind === 'message' || item.kind === 'icebreaker') {
+      // A Break the ice hello is a message in their chats (what was written is never emailed).
       sum.messages += 1;
       if (sender) sum.messageSenders.push(sender);
       if (item.data?.chatId) sum.chatIds.push(item.data.chatId);
     } else if (item.title) {
-      sum.notices.push({ title: item.title, body: item.body });
+      sum.notices.push({ title: item.title, body: item.body, kind: item.kind });
     }
   }
   return sum;
@@ -108,7 +109,7 @@ async function sendPush(supabase: SupabaseClient, due: Due, sum: Summary, names:
   if (sum.matches > 0) {
     const name = sum.matches === 1 ? names.get(sum.matchSenders[0] ?? '') : undefined;
     pushes.push({
-      title: "It's a match!",
+      title: "It's a match",
       body: name ? `You and ${name} like each other. Say hello.` : `You have ${sum.matches} new matches. Say hello.`,
       type: 'match', kind: 'match', category: 'event',
       data: {
@@ -140,7 +141,9 @@ async function sendPush(supabase: SupabaseClient, due: Due, sum: Summary, names:
   }
   for (const notice of sum.notices) {
     pushes.push({
-      title: notice.title, body: notice.body ?? '', type: 'system', kind: 'notice', category: 'transactional',
+      // A photo notice keeps its type, so the tap opens Profile.
+      title: notice.title, body: notice.body ?? '', type: notice.kind === 'image_rejected' ? 'image_rejected' : 'system',
+      kind: 'notice', category: 'transactional',
       data: { catchup: 'true' },
     });
   }

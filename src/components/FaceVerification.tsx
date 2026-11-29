@@ -55,6 +55,12 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
   const [nativeLiveFrame, setNativeLiveFrame] = useState<string | null>(null);
   const nativeFrameIntervalRef = useRef<number | null>(null);
 
+  // Each camera start gets a number; a start that finishes after a newer one (or after unmount) quietly
+  // releases its camera instead of fighting the newer one. React's dev double-mount, or a quick
+  // Retake, used to make the first play() abort and show "Please allow camera access" by mistake.
+  const startTokenRef = useRef(0);
+  const mountedRef = useRef(true);
+
   useEffect(() => {
     if (autoStart) void startCamera('front');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -62,7 +68,10 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
 
   // Cleanup on unmount
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      startTokenRef.current += 1;
       stopNativeLiveFrameCapture();
       if (isNative) {
         CameraPreview.stop().catch(() => {});
@@ -105,7 +114,9 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
 
   async function startCamera(captureType: CaptureStep = 'front') {
     if (disabled) return;
-    
+    const token = ++startTokenRef.current;
+    const stale = () => token !== startTokenRef.current || !mountedRef.current;
+
     try {
       setIsLoading(true);
       setErrorMessage(null);
@@ -156,6 +167,12 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
           video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 640 } },
           audio: false,
         });
+        if (stale()) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        // a previous stream (Retake) is replaced, not leaked
+        if (streamRef.current && streamRef.current !== stream) streamRef.current.getTracks().forEach((t) => t.stop());
 
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
@@ -164,6 +181,8 @@ export default function FaceVerification({ onVerified, disabled, autoStart }: Fa
         }
       }
     } catch (error) {
+      // A newer start (or leaving the screen) interrupted this one: not a camera problem.
+      if (stale() || (error instanceof DOMException && error.name === 'AbortError')) return;
       console.error('Camera error:', error);
       if (isPermissionDeniedError(error)) {
         setCameraDenied(true);

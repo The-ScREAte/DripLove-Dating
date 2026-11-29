@@ -6,6 +6,10 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/components/ui/use-toast';
 import { Lightbulb, Heart, Users, Sparkles, Check } from 'lucide-react';
 import { calculateAge } from '@/utils/dateUtils';
+import { adminGetProfiles } from '@/utils/adminProfiles';
+import { isMissingRpcError } from '@/utils/profileColumns';
+import { friendlyAdminError, serverMessageOr } from '@/utils/adminErrors';
+import { fetchAllRows } from '@/hooks/useBatchFetch';
 
 interface UserProfile {
   id: string;
@@ -29,11 +33,12 @@ interface MatchSuggestion {
 }
 
 interface Props {
-  users: UserProfile[];
   onMatchCreated: () => void;
 }
 
-const SmartMatchSuggestions: React.FC<Props> = ({ users, onMatchCreated }) => {
+const PAIR_COLUMNS = 'id, first_name, last_name, email, gender, preference, date_of_birth, min_age, max_age, country, city, is_admin, account_status, is_archived';
+
+const SmartMatchSuggestions: React.FC<Props> = ({ onMatchCreated }) => {
   const [suggestions, setSuggestions] = useState<MatchSuggestion[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [matchingIds, setMatchingIds] = useState<Set<string>>(new Set());
@@ -96,88 +101,100 @@ const SmartMatchSuggestions: React.FC<Props> = ({ users, onMatchCreated }) => {
     return { compatible: true, reason: reasons.join(', '), score };
   };
 
+  // Candidate pairs: the newest one-way likes that are not matched, not mutual and not blocked, between
+  // two active members (admin_match_suggestions). The old version read an arbitrary 1,000 of ~41,000
+  // likes (no order) and only paired people who happened to be in the bulk-loaded user list.
+  const loadLikePairs = async (): Promise<Array<{ liker: UserProfile; liked: UserProfile }>> => {
+    const rpc = await supabase.rpc('admin_match_suggestions' as never, { p_limit: 200 } as never);
+    if (!rpc.error) {
+      return ((rpc.data as unknown as Array<{ liker: UserProfile; liked: UserProfile }>) || []);
+    }
+    if (!isMissingRpcError(rpc.error)) throw rpc.error;
+
+    // Database without that function yet: the same rule from bounded, ordered reads.
+    const [{ data: recentLikes, error: likesError }, matchRows] = await Promise.all([
+      supabase
+        .from('likes')
+        .select('liker_id, liked_id, created_at')
+        .order('created_at', { ascending: false })
+        .limit(1000),
+      fetchAllRows<{ user1_id: string; user2_id: string }>('matches' as never, 'user1_id, user2_id'),
+    ]);
+    if (likesError) throw likesError;
+    const likes = recentLikes || [];
+    const matched = new Set<string>();
+    matchRows.forEach(m => matched.add([m.user1_id, m.user2_id].sort().join('_')));
+    const liked = new Set(likes.map(l => `${l.liker_id}>${l.liked_id}`));
+    const oneWay = likes.filter(l =>
+      !liked.has(`${l.liked_id}>${l.liker_id}`) && !matched.has([l.liker_id, l.liked_id].sort().join('_'))
+    );
+    const ids = [...new Set(oneWay.flatMap(l => [l.liker_id, l.liked_id]))];
+    const profiles = new Map<string, UserProfile & { is_admin?: boolean; account_status?: string; is_archived?: boolean | null }>();
+    for (let i = 0; i < ids.length; i += 150) {
+      const { data, error } = await adminGetProfiles<UserProfile & { is_admin?: boolean; account_status?: string; is_archived?: boolean | null }>({
+        ids: ids.slice(i, i + 150),
+        fallbackColumns: PAIR_COLUMNS,
+      });
+      if (error) throw error;
+      (data || []).forEach(p => profiles.set(p.id, p));
+    }
+    const usable = (p?: { is_admin?: boolean; account_status?: string; is_archived?: boolean | null }) =>
+      !!p && !p.is_admin && (p.account_status || 'active') === 'active' && !p.is_archived;
+    return oneWay
+      .map(l => ({ liker: profiles.get(l.liker_id)!, liked: profiles.get(l.liked_id)! }))
+      .filter(pair => usable(pair.liker) && usable(pair.liked));
+  };
+
   const generateSuggestions = async () => {
     setIsLoading(true);
     try {
-      // Fetch existing matches to exclude
-      const { data: existingMatches } = await supabase
-        .from('matches')
-        .select('user1_id, user2_id');
-
-      const matchedPairs = new Set<string>();
-      (existingMatches || []).forEach(m => {
-        matchedPairs.add(`${m.user1_id}_${m.user2_id}`);
-        matchedPairs.add(`${m.user2_id}_${m.user1_id}`);
-      });
-
-      // Fetch all likes (mutual likes are highest priority)
-      const { data: allLikes } = await supabase
-        .from('likes')
-        .select('liker_id, liked_id');
-
-      // Build like maps
-      const likesMap = new Map<string, Set<string>>();
-      (allLikes || []).forEach(like => {
-        if (!likesMap.has(like.liker_id)) {
-          likesMap.set(like.liker_id, new Set());
-        }
-        likesMap.get(like.liker_id)!.add(like.liked_id);
-      });
+      const [pairs, { data: recentMembers, error: membersError }] = await Promise.all([
+        loadLikePairs(),
+        // Newest active members, for "high compatibility, not met yet" pairs.
+        adminGetProfiles<UserProfile>({
+          filters: { is_admin: false, account_status: 'active', archive: 'not_archived' },
+          newestFirst: true,
+          limit: 100,
+          fallbackColumns: PAIR_COLUMNS,
+        }),
+      ]);
+      if (membersError) throw membersError;
 
       const suggestions: MatchSuggestion[] = [];
       const processedPairs = new Set<string>();
-      const usersMap = new Map(users.map(u => [u.id, u]));
 
-      // Priority 1: One-way likes (skip mutual likes - they should already be matched by the system)
-      // If both users liked each other, the match trigger should have created the match automatically
-
-      // Priority 1: One-way likes with compatible filters (user1 liked user2 but not matched)
-      for (const [likerId, likedIds] of likesMap) {
-        for (const likedId of likedIds) {
-          const pairKey = [likerId, likedId].sort().join('_');
-          if (processedPairs.has(pairKey) || matchedPairs.has(pairKey)) continue;
-
-          // Skip if mutual like exists - they should already be matched
-          const reverseLikes = likesMap.get(likedId);
-          if (reverseLikes && reverseLikes.has(likerId)) {
-            processedPairs.add(pairKey);
-            continue;
-          }
-
-          const user1 = usersMap.get(likerId);
-          const user2 = usersMap.get(likedId);
-          
-          if (user1 && user2) {
-            const compatibility = checkCompatibility(user1, user2);
-            if (compatibility.compatible) {
-              suggestions.push({
-                user1,
-                user2,
-                reason: `❤️ ${user1.first_name} liked ${user2.first_name}. ${compatibility.reason}`,
-                score: 80 + compatibility.score
-              });
-              processedPairs.add(pairKey);
-            }
-          }
+      // Priority 1: one-way likes with compatible filters (user1 liked user2, no match yet).
+      // Mutual likes are left out on the server - the match trigger already pairs those.
+      for (const { liker: user1, liked: user2 } of pairs) {
+        const pairKey = [user1.id, user2.id].sort().join('_');
+        if (processedPairs.has(pairKey)) continue;
+        processedPairs.add(pairKey);
+        const compatibility = checkCompatibility(user1, user2);
+        if (compatibility.compatible) {
+          suggestions.push({
+            user1,
+            user2,
+            reason: `${user1.first_name} liked ${user2.first_name}. ${compatibility.reason}`,
+            score: 80 + compatibility.score
+          });
         }
       }
 
-      // Priority 3: Compatible users who haven't interacted (limit to prevent too many)
-      const activeUsers = users.filter(u => u.gender && u.preference).slice(0, 100);
+      // Priority 2: compatible newer members who haven't interacted (capped).
+      const activeUsers = (recentMembers || []).filter(u => u.gender && u.preference);
       for (let i = 0; i < activeUsers.length && suggestions.length < 50; i++) {
         for (let j = i + 1; j < activeUsers.length && suggestions.length < 50; j++) {
           const user1 = activeUsers[i];
           const user2 = activeUsers[j];
           const pairKey = [user1.id, user2.id].sort().join('_');
-          
-          if (processedPairs.has(pairKey) || matchedPairs.has(pairKey)) continue;
+          if (processedPairs.has(pairKey)) continue;
 
           const compatibility = checkCompatibility(user1, user2);
           if (compatibility.compatible && compatibility.score >= 50) {
             suggestions.push({
               user1,
               user2,
-              reason: `✨ High compatibility: ${compatibility.reason}`,
+              reason: `High compatibility: ${compatibility.reason}`,
               score: compatibility.score
             });
             processedPairs.add(pairKey);
@@ -192,15 +209,17 @@ const SmartMatchSuggestions: React.FC<Props> = ({ users, onMatchCreated }) => {
       setSuggestions(suggestions.slice(0, 20));
 
       toast({
-        title: 'Suggestions Generated',
-        description: `Found ${Math.min(suggestions.length, 20)} potential matches!`
+        title: 'Suggestions ready',
+        description: suggestions.length
+          ? `Found ${Math.min(suggestions.length, 20)} possible matches.`
+          : 'No compatible pairs right now.'
       });
 
     } catch (error) {
       console.error('Error generating suggestions:', error);
       toast({
         title: 'Error',
-        description: 'Failed to generate suggestions',
+        description: friendlyAdminError(error, 'Could not build suggestions.'),
         variant: 'destructive'
       });
     } finally {
@@ -222,7 +241,12 @@ const SmartMatchSuggestions: React.FC<Props> = ({ users, onMatchCreated }) => {
 
       const result = data as { success?: boolean; error?: string; message?: string } | null;
       if (result?.success === false) {
-        throw new Error(result.error || 'Failed to create match');
+        toast({
+          title: 'Match not created',
+          description: serverMessageOr(result.error, 'Could not create this match.'),
+          variant: 'destructive'
+        });
+        return;
       }
 
       toast({
@@ -241,7 +265,7 @@ const SmartMatchSuggestions: React.FC<Props> = ({ users, onMatchCreated }) => {
       console.error('Error creating match:', error);
       toast({
         title: 'Error',
-        description: error instanceof Error ? error.message : 'Failed to create match',
+        description: friendlyAdminError(error, 'Could not create this match.'),
         variant: 'destructive'
       });
     } finally {

@@ -69,17 +69,18 @@ const LocationInput = ({
   const ui = isDark
     ? {
         label: `${formLabel} flex items-center gap-2`,
-        field: (hasError?: boolean) => formInput(hasError),
-        trigger: (hasError?: boolean) => formSelectTrigger(hasError),
+        field: (hasError?: boolean) => `${formInput(hasError)} h-[52px]`,
+        trigger: (hasError?: boolean) => `${formSelectTrigger(hasError)} h-[52px]`,
         selectContent: formSelectContent,
-        readOnlyBox: 'flex h-12 items-center justify-between rounded-xl border border-white/15 bg-white/[0.06] px-3.5 text-[15px] text-white',
+        readOnlyBox: 'flex h-[52px] items-center justify-between rounded-xl border border-white/15 bg-white/[0.06] px-3.5 text-[16px] text-white',
         muted: 'text-white/55',
         error: formError,
-        suggestions: 'absolute top-full left-0 right-0 z-50 mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-white/10 bg-[#17171D] text-white shadow-xl',
+        // capped by the screen height too, so the list still fits above an open keyboard
+        suggestions: 'absolute top-full left-0 right-0 z-50 mt-1.5 max-h-[min(16rem,40vh)] overflow-y-auto overscroll-contain rounded-xl border border-white/10 bg-[#17171D] text-white shadow-xl',
         suggestionItem: 'w-full justify-start text-left h-auto p-2.5 rounded-lg text-white hover:bg-white/10 hover:text-white',
         detecting: 'flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-xs',
         detectingText: 'text-white/75',
-        warn: 'text-xs text-amber-300/90 mt-1.5',
+        warn: 'text-[13px] text-white/55 mt-1.5',
         prompt: 'absolute top-full left-0 right-0 z-50 mt-1.5 rounded-2xl border border-white/10 bg-[#17171D] p-4 text-white shadow-xl',
         promptMuted: 'text-white/60',
         promptPrimary: 'h-11 w-full rounded-full bg-gradient-to-r from-[#9d0d52] to-[#e0187a] text-[14px] font-semibold text-white hover:opacity-95',
@@ -135,6 +136,8 @@ const LocationInput = ({
   }>({ checked: false, isOutside: false, currentLocation: null, currentCountryCode: null });
   const [detectionMethod, setDetectionMethod] = useState<'gps' | 'ip' | null>(null);
   const [isChangingCountry, setIsChangingCountry] = useState(false);
+  // sign-up: a short, calm line when we couldn't use the country we detected
+  const [detectNote, setDetectNote] = useState<string | null>(null);
   const { toast } = useToast();
   const { t } = useTranslation();
 
@@ -289,14 +292,9 @@ const LocationInput = ({
       const result = await autoDetectCountry();
       
       if (result.method === 'failed') {
-        // Detection failed - allow manual selection as fallback, but once selected it will be locked
+        // Couldn't tell where they are: they simply pick their country (the field says so).
         setIsCountryLocked(false);
         setIsDetecting(false);
-        toast({
-          title: "Auto-detection unavailable",
-          description: "Please select your country manually. Once selected, it cannot be changed to prevent fake locations.",
-          variant: "default"
-        });
         return;
       }
 
@@ -307,11 +305,7 @@ const LocationInput = ({
         // Country not in enabled list - allow manual selection from available countries
         setIsCountryLocked(false);
         setIsDetecting(false);
-        toast({
-          title: "Country not available",
-          description: `${result.countryName} is not currently available. Please select an available country manually.`,
-          variant: "default"
-        });
+        setDetectNote(`DripLove isn't in ${result.countryName || 'your country'} yet.`);
         return;
       }
 
@@ -340,12 +334,6 @@ const LocationInput = ({
           longitude: result.longitude,
           isCustomCity: false
         });
-        
-        toast({
-          title: "Location detected",
-          description: `${result.countryName}, ${result.city}. You can change the city if needed.`,
-          variant: "default"
-        });
       } else {
         // No city detected - leave the list closed; it opens when the user taps the field.
         setShowCitySuggestions(false);
@@ -359,22 +347,11 @@ const LocationInput = ({
           longitude: result.longitude,
           isCustomCity: false
         });
-        
-        toast({
-          title: "Country detected",
-          description: `${result.countryName}. Please select your city.`,
-          variant: "default"
-        });
       }
     } catch (error) {
       console.error('Auto-detection error:', error);
-      // Detection failed - allow manual selection as fallback
+      // Detection failed - they pick their country themselves (the field says so)
       setIsCountryLocked(false);
-      toast({
-        title: "Location detection failed",
-        description: "Please select your country manually. Once selected, it cannot be changed.",
-        variant: "default"
-      });
     } finally {
       setIsDetecting(false);
     }
@@ -469,13 +446,10 @@ const LocationInput = ({
       setCoordinates({});
       setShowCitySuggestions(false); // Stay closed until the user taps the city field
       
-      // Lock country immediately after manual selection (can't be changed)
+      // Lock country immediately after manual selection (can't be changed - the hint under the field said so)
       if (!isProfileEdit) {
         setIsCountryLocked(true);
-        toast({
-          title: "Country set",
-          description: `Your country has been set to ${selectedCountry.name}. This cannot be changed to prevent fake locations.`,
-        });
+        setDetectNote(null);
       }
       
       onLocationChange({
@@ -756,18 +730,6 @@ const LocationInput = ({
         <Label className={ui.label}>
           <MapPin className="w-4 h-4" />
           Country
-          {!isProfileEdit && isCountryLocked && detectionMethod && (
-            <span className={`flex items-center gap-1 text-xs font-medium ${isDark ? 'text-emerald-400' : 'text-green-600'}`}>
-              <CheckCircle2 className="w-3 h-3" />
-              Auto-detected {detectionMethod === 'gps' ? '(GPS)' : '(IP)'}
-            </span>
-          )}
-          {!isProfileEdit && isCountryLocked && !detectionMethod && selectedCountryCode && (
-            <span className={`flex items-center gap-1 text-xs font-medium ${isDark ? 'text-amber-300' : 'text-amber-600'}`}>
-              <Lock className="w-3 h-3" />
-              Manually set (locked)
-            </span>
-          )}
           {isProfileEdit && (
             <span className={`flex items-center gap-1 text-xs ${isDark ? "text-white/45" : "text-black"}`} aria-label="Location locked">
               <Lock className="w-3 h-3" />
@@ -778,15 +740,20 @@ const LocationInput = ({
         
         {/* Show read-only display when country is locked */}
         {isCountryLocked && selectedCountryCode ? (
-          <div className={ui.readOnlyBox}>
-            <div className="flex items-center gap-2">
-              <span className="font-medium">{country || 'Detecting...'}</span>
-              {selectedCountryData?.continent === 'Africa' && (
-                <span className={`text-xs ${isDark ? 'text-emerald-400' : 'text-green-600'}`}>Africa</span>
-              )}
+          <>
+            <div className={ui.readOnlyBox}>
+              <div className="flex items-center gap-2">
+                <span className="font-medium">{country || 'Detecting...'}</span>
+                {!isDark && selectedCountryData?.continent === 'Africa' && (
+                  <span className="text-xs text-green-600">Africa</span>
+                )}
+              </div>
+              <Lock className={`w-4 h-4 ${isDark ? 'text-white/45' : 'text-muted-foreground'}`} aria-hidden="true" />
             </div>
-            <Lock className={`w-4 h-4 ${isDark ? 'text-white/45' : 'text-muted-foreground'}`} />
-          </div>
+            {isDark && !isProfileEdit && detectionMethod && (
+              <p className={ui.warn}>Based on where you are now.</p>
+            )}
+          </>
         ) : !isCountryLocked && !isDetecting ? (
           /* Show manual selection dropdown when detection failed or not locked yet */
           <div className="relative">
@@ -798,15 +765,15 @@ const LocationInput = ({
               <SelectTrigger
                 className={ui.trigger(!!errors.country)}
               >
-                <SelectValue placeholder={loadingCountries ? "Loading..." : isDark ? "Select" : "Select your country (cannot be changed later)"} />
+                <SelectValue placeholder={loadingCountries ? "Loading…" : isDark ? "Choose your country" : "Select your country (cannot be changed later)"} />
               </SelectTrigger>
               <SelectContent className={ui.selectContent}>
                 {countries.map((countryItem) => (
                   <SelectItem key={countryItem.code} value={countryItem.code}>
                     <div className="flex items-center justify-between w-full">
                       <span>{countryItem.name}</span>
-                      {countryItem.continent === 'Africa' && (
-                        <span className={`text-xs ml-2 ${isDark ? 'text-emerald-400' : 'text-green-600'}`}>Africa</span>
+                      {!isDark && countryItem.continent === 'Africa' && (
+                        <span className="text-xs ml-2 text-green-600">Africa</span>
                       )}
                     </div>
                   </SelectItem>
@@ -815,7 +782,7 @@ const LocationInput = ({
             </Select>
             {!selectedCountryCode && (
               <p className={ui.warn}>
-                ⚠️ Once selected, your country cannot be changed to prevent fake locations
+                {detectNote ? `${detectNote} ` : ''}Choose the country you live in. You can't change it later.
               </p>
             )}
           </div>
@@ -832,7 +799,7 @@ const LocationInput = ({
         )}
         
         {errors.country && (
-          <p className={ui.error}>{errors.country}</p>
+          <p role="alert" className={ui.error}>{errors.country}</p>
         )}
       </div>
 
@@ -848,15 +815,15 @@ const LocationInput = ({
         <div className="flex h-5 items-center justify-between gap-2">
           <Label className={`${ui.label} h-5`}>
             <Search className="w-4 h-4" />
-            City/Town {required && <span className={isDark ? formRequired : 'text-red-500'}>*</span>}
+            Town or city {required && <span className={isDark ? formRequired : 'text-red-500'}>*</span>}
           </Label>
           {!disabled && locationPromptAnswered && locationPrompt === 'closed' && (
             <button
               type="button"
               onClick={handleUseCurrentLocation}
-              className={`flex items-center gap-1 text-xs font-medium ${ui.link}`}
+              className={`-my-3 -mr-2 flex min-h-[44px] items-center gap-1 px-2 text-[13px] font-medium ${ui.link}`}
             >
-              <LocateFixed className="h-3.5 w-3.5" />
+              <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
               Use current location
             </button>
           )}
@@ -868,7 +835,11 @@ const LocationInput = ({
             value={cityInput}
             onChange={(e) => !disabled && handleCityInputChange(e.target.value)}
             onFocus={handleCityFocus}
-            onBlur={() => { void handleCityBlur(); }}
+            onBlur={(e) => {
+              const next = e.relatedTarget as Node | null;
+              if (!next || !cityFieldRef.current?.contains(next)) setShowCitySuggestions(false);
+              void handleCityBlur();
+            }}
             placeholder={selectedCountryData?.name ? `Search towns in ${selectedCountryData.name}` : 'Search your town'}
             autoComplete="off"
             role="combobox"
@@ -984,7 +955,7 @@ const LocationInput = ({
           </div>
 
           {errors.city && (
-            <p className={ui.error}>{errors.city}</p>
+            <p role="alert" className={ui.error}>{errors.city}</p>
           )}
         </div>
 
@@ -992,9 +963,9 @@ const LocationInput = ({
       {selectedCountryCode && (
         <div className="space-y-2">
           <Label className={isDark ? `${formLabel} flex h-5 items-center` : 'flex h-5 items-center'}>
-            {selectedCountryData?.code === 'US' ? 'ZIP Code' : 
-             selectedCountryData?.code === 'GB' ? 'Postcode' : 
-             'Postal Code'}
+            {selectedCountryData?.code === 'US' ? 'ZIP code' :
+             selectedCountryData?.code === 'GB' ? 'Postcode' :
+             'Postal code'}
             {selectedCountryData?.continent === 'Africa' && (
               <span className={`text-xs ml-1 ${ui.muted}`}>(optional)</span>
             )}
@@ -1019,7 +990,7 @@ const LocationInput = ({
             disabled={disabled}
           />
           {errors.zipCode && (
-            <p className={ui.error}>{errors.zipCode}</p>
+            <p role="alert" className={ui.error}>{errors.zipCode}</p>
           )}
         </div>
       )}
@@ -1053,7 +1024,7 @@ const LocationInput = ({
               <Check className="w-3 h-3" />
               Exact location found
             </span>
-          ) : cityNeedsPick ? (
+          ) : cityNeedsPick && !errors.city ? (
             <span className={`flex items-center gap-1 ${isDark ? 'text-amber-300/90' : 'text-orange-600'}`}>
               <MapPin className="w-3 h-3" />
               Choose your town from the list

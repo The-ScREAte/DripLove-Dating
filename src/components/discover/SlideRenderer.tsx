@@ -16,6 +16,8 @@ interface SlideRendererProps {
   preloadedBlobImages?: { [url: string]: string };
   imageStatus?: Record<string, 'idle'|'loading'|'loaded'|'error'>;
   getOptimizedUrl: (url: string) => string;
+  /** 'high' for the card in front (default), 'low' for the card waiting behind it (NextCardPreview). */
+  fetchPriority?: 'high' | 'low';
 }
 
 const areBlobMapsEqual = (
@@ -52,7 +54,8 @@ const ImageSlide = React.memo<{
   matchLastName: string;
   usingBlob: boolean;
   showLoader: boolean;
-}>(({ imageSrc, originalUrl, matchFirstName, matchLastName, usingBlob, showLoader }) => {
+  fetchPriority: 'high' | 'low';
+}>(({ imageSrc, originalUrl, matchFirstName, matchLastName, usingBlob, showLoader, fetchPriority }) => {
   const [hasError, setHasError] = React.useState(false);
   // Photo's natural width/height, set on load - sizes the reflection box. Seeded from photoAspectByUrl so a card that
   // takes over from the preview behind it (same photo, already measured) has the right layout on its first frame.
@@ -204,6 +207,11 @@ const ImageSlide = React.memo<{
     return { maskImage: grad, WebkitMaskImage: grad };
   })();
 
+  // The card in front paints its photo in the same frame it appears: with async decoding Chrome drew the new card's
+  // first frame(s) without the photo - a black flash at every hand-over, even though the same photo was already on
+  // screen in the card behind (its decoded pixels are reused, so this costs nothing extra). The card behind keeps
+  // async decoding: it loads out of sight.
+  const decoding = fetchPriority === 'high' ? 'sync' : 'async';
   return (
     // Absolute + inset 0, not w-full/h-full: this is the one element shared by
     // Discover, Liked Me, and the profile preview, so it's the most direct place
@@ -231,7 +239,7 @@ const ImageSlide = React.memo<{
     <div ref={frameRef} className="absolute inset-0 bg-black overflow-hidden">
       <img
         src={displaySrc}
-        decoding="async"
+        decoding={decoding}
         aria-hidden="true"
         alt=""
         className="absolute inset-0 w-full h-full object-cover"
@@ -263,7 +271,7 @@ const ImageSlide = React.memo<{
               <img
                 key={part.top}
                 src={displaySrc}
-                decoding="async"
+                decoding={decoding}
                 alt=""
                 className="absolute left-0 w-full object-fill"
                 style={{ top: part.top, height: '33.3334%', transform: part.flip ? 'scaleY(-1)' : undefined }}
@@ -287,7 +295,11 @@ const ImageSlide = React.memo<{
       <img
         key={imageSrc}
         loading="eager"
-        decoding="async"
+        decoding={decoding}
+        // The photo on the card in front is the one the person is looking at: ask for it before the card waiting
+        // behind (which passes 'low'). Lowercase attribute (React 18 does not know the camelCase prop yet) and placed
+        // before src so the very first request already carries it.
+        {...({ fetchpriority: fetchPriority } as Record<string, string>)}
         // blobAbandoned swaps a dead blob: preview for the real network URL
         // (see handleError); originalUrl is never a blob, so this is always a
         // genuinely different, re-fetchable source.
@@ -346,7 +358,8 @@ export const SlideRenderer = React.memo<SlideRendererProps>(({
   matchLastName,
   preloadedBlobImages,
   imageStatus,
-  getOptimizedUrl
+  getOptimizedUrl,
+  fetchPriority = 'high',
 }) => {
   // ⭐ CRITICAL FIX: Guard against undefined slide to prevent crash during rapid swiping
   if (!slide || !slide.type) {
@@ -373,6 +386,7 @@ export const SlideRenderer = React.memo<SlideRendererProps>(({
           matchLastName={matchLastName}
           usingBlob={usingBlob}
           showLoader={showLoader}
+          fetchPriority={fetchPriority}
         />
       );
     }
@@ -396,6 +410,7 @@ export const SlideRenderer = React.memo<SlideRendererProps>(({
     prev.userBackgroundColor === next.userBackgroundColor &&
     prev.matchFirstName === next.matchFirstName &&
     prev.matchLastName === next.matchLastName &&
+    prev.fetchPriority === next.fetchPriority &&
     areBlobMapsEqual(prev.preloadedBlobImages, next.preloadedBlobImages)
   );
 });

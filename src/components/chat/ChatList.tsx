@@ -222,8 +222,8 @@ const ChatList: React.FC<ChatListProps> = ({
                 <button
                   type="button"
                   onClick={() => setQuery('')}
-                  className="grid h-6 w-6 place-items-center rounded-full text-white/60 hover:bg-white/10"
-                  aria-label={t('chat.cancel')}
+                  className="-my-2 -mr-2.5 grid h-11 w-11 shrink-0 place-items-center rounded-full text-white/60 hover:bg-white/10"
+                  aria-label={t('chat.clearSearch', 'Clear search')}
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>

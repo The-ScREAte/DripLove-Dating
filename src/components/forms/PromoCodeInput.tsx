@@ -3,8 +3,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
-import { CheckCircle, XCircle, Gift, Loader2 } from 'lucide-react';
-import { formLabel, formInput, formError } from '@/components/forms/formTheme';
+import { CheckCircle, XCircle, Loader2 } from 'lucide-react';
+import { formInput, formError } from '@/components/forms/formTheme';
 
 interface PromoCodeInputProps {
   value: string;
@@ -71,10 +71,9 @@ const PromoCodeInput = ({ value, onChange, disabled, className }: PromoCodeInput
 
   return (
     <div className={`space-y-2 ${className}`}>
-      <Label htmlFor="promoCode" className={`${formLabel} flex items-center gap-2`}>
-        <Gift className="w-4 h-4 text-pink-400" />
-        Promo Code
-        <span className="text-xs font-normal text-white/50">(optional)</span>
+      {/* the card's own "Have a promo code?" toggle is the visible label */}
+      <Label htmlFor="promoCode" className="sr-only">
+        Promo code (optional)
       </Label>
       <div className="flex gap-2">
         <div className="relative flex-1">
@@ -85,12 +84,12 @@ const PromoCodeInput = ({ value, onChange, disabled, className }: PromoCodeInput
               onChange(e.target.value.toUpperCase());
               setValidationResult(null);
             }}
-            placeholder="Code"
+            placeholder="Enter your code"
             autoCapitalize="characters"
             autoCorrect="off"
             spellCheck={false}
             disabled={disabled || validationResult?.valid}
-            className={`${formInput(validationResult?.valid === false)} pr-10 uppercase tracking-wide ${
+            className={`${formInput(validationResult?.valid === false)} pr-10 uppercase tracking-wide placeholder:normal-case placeholder:tracking-normal ${
               validationResult?.valid ? '!border-emerald-400/70 disabled:opacity-100' : ''
             }`}
           />

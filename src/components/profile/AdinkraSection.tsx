@@ -67,7 +67,8 @@ const AdinkraSection = ({ editedProfile, profile, isEditing, onAdinkraChange }: 
 
   return (
         <div className="space-y-4">
-          <Label className="text-white">{t('profile.adinkraDescription')}</Label>
+          {/* the cap is MAX_CULTURAL_SIGNS (3) - the old label said "up to 10" */}
+          <Label className="text-white">{t('onboarding.signs.aboutText', { max: MAX_CULTURAL_SIGNS, defaultValue: 'Pick up to {{max}} symbols that feel like you: your roots, personality or values. They show on your profile.' })}</Label>
 
           {/* Selected Symbols */}
           {selectedSymbols.length > 0 && (

@@ -21,6 +21,10 @@ interface UnlockCountriesDialogProps {
   onSave: (countries: string[]) => void;
 }
 
+// Premium members may add up to 3 countries beyond their own (the server enforces the same cap:
+// entitled_country_codes / profile_unlocked_countries_guard).
+const MAX_UNLOCKED = 3;
+
 const UnlockCountriesDialog = ({
   isOpen,
   onClose,
@@ -36,6 +40,8 @@ const UnlockCountriesDialog = ({
   const [isSaving, setIsSaving] = useState(false);
   const [countries, setCountries] = useState<{ code: string; name: string }[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  // Tapping a country while 3 are already picked: the limit line below the count lights up.
+  const [limitNudged, setLimitNudged] = useState(false);
 
   useEffect(() => {
     // Get all countries from location data
@@ -51,7 +57,12 @@ const UnlockCountriesDialog = ({
 
   useEffect(() => {
     if (!isOpen) setSearchQuery('');
+    setLimitNudged(false);
   }, [isOpen]);
+
+  useEffect(() => {
+    if (selectedCountries.length < MAX_UNLOCKED) setLimitNudged(false);
+  }, [selectedCountries.length]);
 
   const filteredCountries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -63,7 +74,7 @@ const UnlockCountriesDialog = ({
     setSelectedCountries(prev => {
       if (prev.includes(countryCode)) {
         return prev.filter(c => c !== countryCode);
-      } else if (prev.length < 3) {
+      } else if (prev.length < MAX_UNLOCKED) {
         return [...prev, countryCode];
       }
       return prev;
@@ -105,7 +116,9 @@ const UnlockCountriesDialog = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md bg-black border border-pink-500/30 text-white">
+      {/* z-[10001]: this dialog also opens from the DripCheck filters sheet, whose own layer is z-[10000] - at
+          the default z-50 it opened underneath that sheet, invisible and impossible to tap. */}
+      <DialogContent className="z-[10001] sm:max-w-md bg-black border border-pink-500/30 text-white">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-white">
             <Globe className="w-5 h-5 text-pink-400" />
@@ -129,8 +142,17 @@ const UnlockCountriesDialog = ({
           {/* Selected countries summary */}
           <div className="mb-3">
             <div className="text-xs text-white mb-1.5">
-              {t('profile.selectedCountries')}: {selectedCountries.length}/3
+              {t('profile.selectedCountries')}: {selectedCountries.length}/{MAX_UNLOCKED}
             </div>
+            {selectedCountries.length >= MAX_UNLOCKED && (
+              <p
+                className={`mb-1.5 text-xs transition-colors ${limitNudged ? 'text-pink-300' : 'text-white/60'}`}
+                role="status"
+                aria-live="polite"
+              >
+                {t('profile.countriesLimitReached', "That's 3 countries, the most you can add. Remove one to choose another.")}
+              </p>
+            )}
             {selectedCountries.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {selectedCountries.map(code => (
@@ -172,7 +194,7 @@ const UnlockCountriesDialog = ({
               )}
               {filteredCountries.map(country => {
                 const isSelected = selectedCountries.includes(country.code);
-                const isDisabled = !isSelected && selectedCountries.length >= 3;
+                const isDisabled = !isSelected && selectedCountries.length >= MAX_UNLOCKED;
 
                 return (
                   <div
@@ -184,14 +206,14 @@ const UnlockCountriesDialog = ({
                           ? 'opacity-50 cursor-not-allowed'
                           : 'hover:bg-neutral-800'
                     }`}
-                    onClick={() => !isDisabled && handleToggleCountry(country.code)}
+                    onClick={() => (isDisabled ? setLimitNudged(true) : handleToggleCountry(country.code))}
                   >
                     <Checkbox
                       id={country.code}
                       checked={isSelected}
                       disabled={isDisabled}
                       onCheckedChange={() => !isDisabled && handleToggleCountry(country.code)}
-                      className="w-5 h-5 rounded-full border-2 border-pink-500 data-[state=checked]:bg-pink-600 data-[state=checked]:border-pink-600 data-[state=checked]:text-white"
+                      className="w-5 h-5 !min-h-0 rounded-full border-2 border-pink-500 data-[state=checked]:bg-pink-600 data-[state=checked]:border-pink-600 data-[state=checked]:text-white"
                     />
                     <Label
                       htmlFor={country.code}
@@ -207,7 +229,7 @@ const UnlockCountriesDialog = ({
         </div>
 
         <DialogFooter className="flex-row items-center justify-end gap-2 space-x-0">
-          <Button variant="line" size="sm" className="text-black"
+          <Button variant="line" size="sm" className="text-white"
             onClick={onClose}
             disabled={isSaving}
           >

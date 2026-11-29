@@ -20,7 +20,7 @@ export interface LikeMatchEmailInput {
   /** First names of people who sent messages, when known. */
   messageNames?: string[];
   /** Account notices (e.g. a photo that needs changing): the push's own text. */
-  notices?: Array<{ title: string; body?: string | null }>;
+  notices?: Array<{ title: string; body?: string | null; kind?: string | null }>;
 }
 
 export interface ComposedEmail {
@@ -65,8 +65,11 @@ export function composeLikeMatchEmail(input: LikeMatchEmailInput): ComposedEmail
   const matchName = matches === 1 ? tidyName(input.matchNames?.[0]) : '';
   const senders = Array.from(new Set((input.messageNames || []).map(tidyName).filter(Boolean)));
 
+  // After a match, "more" people (the match liked them too); after messages there is no one to be "more" than.
   const likesTail = likes > 0
-    ? ` And ${likes} ${plural(likes, 'more person', 'more people')} liked your profile.`
+    ? (matches > 0
+      ? ` And ${likes} ${plural(likes, 'more person', 'more people')} liked your profile.`
+      : ` Also, ${likes} ${plural(likes, 'person', 'people')} liked your profile.`)
     : '';
 
   // What people wrote is never put in an email - just who and how many.
@@ -95,8 +98,8 @@ export function composeLikeMatchEmail(input: LikeMatchEmailInput): ComposedEmail
         ? `You matched with ${matchName} - and ${likes} new ${plural(likes, 'like', 'likes')} on DripLove`
         : `You matched with ${matchName} on DripLove`;
       preheader = `Say hello to ${matchName} while it's fresh.`;
-      headlineHtml = `You and <strong>${escapeHtml(matchName)}</strong> liked each other - it's a match! Say hello while it's fresh.${escapeHtml(likesTail)}`;
-      headlineText = `You and ${matchName} liked each other - it's a match! Say hello while it's fresh.${likesTail}`;
+      headlineHtml = `It's a match: you and <strong>${escapeHtml(matchName)}</strong> like each other. Say hello while it's fresh.${escapeHtml(likesTail)}`;
+      headlineText = `It's a match: you and ${matchName} like each other. Say hello while it's fresh.${likesTail}`;
     } else {
       const label = matches === 1 ? 'a new match' : `${matches} new matches`;
       subject = likes > 0
@@ -134,9 +137,11 @@ export function composeLikeMatchEmail(input: LikeMatchEmailInput): ComposedEmail
       headlineText = `${likes} people liked your profile. Open DripLove to see who's interested.`;
     }
   } else {
-    url = APP_URL;
-    cta = 'Open DripLove';
     const first = notices[0] ?? { title: 'An update from DripLove', body: '' };
+    // A photo that wasn't approved: straight to Profile, where a new one is added.
+    const photo = first.kind === 'image_rejected';
+    url = photo ? `${APP_URL}/?tab=profile` : APP_URL;
+    cta = photo ? 'Add a photo' : 'Open DripLove';
     subject = stripEmoji(first.title) || 'An update from DripLove';
     preheader = stripEmoji(first.body || '') || 'Open DripLove for details.';
     headlineText = first.body ? String(first.body) : 'Open DripLove for details.';
@@ -152,7 +157,7 @@ export function composeLikeMatchEmail(input: LikeMatchEmailInput): ComposedEmail
   }
 
   const greeting = firstName ? `Hi ${firstName},` : 'Hi there,';
-  const footnote = 'Reply from the DripLove app. Deleted it? Get it again from the App Store or Google Play and log in with this email address.';
+  const footnote = 'Everything is waiting in the DripLove app. Deleted it? Get it again from the App Store or Google Play and log in with this email address.';
 
   const html = [
     paragraph(escapeHtml(greeting)),

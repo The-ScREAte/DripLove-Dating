@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -25,7 +25,6 @@ interface UserProfile {
 }
 
 interface Props {
-  users: UserProfile[];
   onLikesCreated: () => void;
 }
 
@@ -64,8 +63,11 @@ const describeLastActive = (u: UserProfile): string => {
   return u.last_login_at ? `Active ${when}` : `Joined ${when}`;
 };
 
-const SmartLikeGiving: React.FC<Props> = ({ users, onLikesCreated }) => {
+const SmartLikeGiving: React.FC<Props> = ({ onLikesCreated }) => {
   const [selectedGiver, setSelectedGiver] = useState<string | null>(null);
+  const [giverUser, setGiverUser] = useState<UserProfile | null>(null);
+  const [giverResults, setGiverResults] = useState<UserProfile[]>([]);
+  const [searchingGivers, setSearchingGivers] = useState(false);
   const [selectedReceivers, setSelectedReceivers] = useState<Set<string>>(new Set());
   const [giverSearch, setGiverSearch] = useState('');
   const [receiverSearch, setReceiverSearch] = useState('');
@@ -84,17 +86,31 @@ const SmartLikeGiving: React.FC<Props> = ({ users, onLikesCreated }) => {
 
   const countries = useMemo(() => getCountriesList(), []);
 
-  // Filter users based on search for givers - show up to 200 for better selection
-  const filteredGivers = useMemo(() => {
-    const search = giverSearch.toLowerCase().trim();
-    if (!search) return users.slice(0, 200);
-    return users.filter(u => 
-      u.first_name?.toLowerCase().includes(search) ||
-      u.last_name?.toLowerCase().includes(search) ||
-      u.email?.toLowerCase().includes(search) ||
-      u.id.toLowerCase().includes(search)
-    ).slice(0, 200);
-  }, [users, giverSearch]);
+  // Giver search runs on the server (admin_search_users_page, 50 at a time) instead of filtering a
+  // bulk download of every member made when the Dashboard opened.
+  useEffect(() => {
+    if (selectedGiver) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setSearchingGivers(true);
+      const { data, error } = await supabase.rpc('admin_search_users_page', {
+        p_search: giverSearch.trim() || null,
+        p_status: 'all', p_gender: 'all', p_preference: 'all', p_country: 'all',
+        p_relationship_intent: 'all', p_premium: 'all', p_activity: 'all', p_archive: 'all',
+        p_limit: 50, p_offset: 0,
+      });
+      if (cancelled) return;
+      setSearchingGivers(false);
+      if (error) {
+        console.error('Error searching givers:', error);
+        setGiverResults([]);
+        return;
+      }
+      setGiverResults(((data || []) as unknown as UserProfile[]));
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [giverSearch, selectedGiver]);
+  const filteredGivers = giverResults;
 
   // Filter receivers with country and search filters, excluding already liked
   const filteredReceivers = useMemo(() => {
@@ -223,6 +239,7 @@ const SmartLikeGiving: React.FC<Props> = ({ users, onLikesCreated }) => {
 
   const handleSelectGiver = async (userId: string) => {
     setSelectedGiver(userId);
+    setGiverUser(giverResults.find(u => u.id === userId) || null);
     setSelectedReceivers(new Set());
     setCountryFilter('all');
     setGenderFilter('all');
@@ -259,6 +276,8 @@ const SmartLikeGiving: React.FC<Props> = ({ users, onLikesCreated }) => {
 
   const handleCreateLikes = async () => {
     if (!selectedGiver || selectedReceivers.size === 0) return;
+    const n = selectedReceivers.size;
+    if (!confirm(`Create ${n} like(s) from ${giverUser?.first_name || 'this user'}?\n\nEach of the ${n} people gets a "someone liked you" notification.`)) return;
 
     setIsLoading(true);
     let successCount = 0;
@@ -324,6 +343,7 @@ const SmartLikeGiving: React.FC<Props> = ({ users, onLikesCreated }) => {
   // production data no longer needs them.
   const handleRevertAllLikes = async () => {
     if (!selectedGiver || existingLikes.size === 0) return;
+    if (!confirm(`Delete ALL ${existingLikes.size} likes given by ${giverUser?.first_name || 'this user'}?\n\nThis removes every like they ever gave (not only the ones made here) and cannot be undone.`)) return;
 
     setIsReverting(true);
     try {
@@ -355,8 +375,6 @@ const SmartLikeGiving: React.FC<Props> = ({ users, onLikesCreated }) => {
     }
   };
 
-  const giverUser = users.find(u => u.id === selectedGiver);
-
   return (
     <div className="space-y-4">
       <div className="text-xs text-gray-600 mb-2">
@@ -387,6 +405,7 @@ const SmartLikeGiving: React.FC<Props> = ({ users, onLikesCreated }) => {
               className="h-6 w-6 p-0"
               onClick={() => {
                 setSelectedGiver(null);
+                setGiverUser(null);
                 setSelectedReceivers(new Set());
                 setExistingLikes(new Set());
               }}
@@ -407,6 +426,9 @@ const SmartLikeGiving: React.FC<Props> = ({ users, onLikesCreated }) => {
             </div>
             <ScrollArea className="h-40 border rounded-lg">
               <div className="p-1 space-y-1">
+                {filteredGivers.length === 0 && (
+                  <div className="p-2 text-xs text-gray-500">{searchingGivers ? 'Searching...' : 'No users match your search'}</div>
+                )}
                 {filteredGivers.map(user => (
                   <div
                     key={user.id}
@@ -571,7 +593,7 @@ const SmartLikeGiving: React.FC<Props> = ({ users, onLikesCreated }) => {
                         >
                           <Checkbox
                             checked={isSelected}
-                            className="pointer-events-none"
+                            className="min-h-0 pointer-events-none"
                           />
                           <div className="flex-1 min-w-0">
                             <div className="font-medium truncate">

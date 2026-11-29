@@ -2,43 +2,65 @@ import { supabase } from '@/integrations/supabase/client';
 import { isMissingRpcError } from '@/utils/profileColumns';
 
 /**
- * The signed-in user's own FULL profiles row (incl. email, zip_code,
- * face_descriptor). Calls the SECURITY DEFINER RPC get_my_profile(); if the RPC
- * does not exist yet (migration not applied) it falls back to a direct
- * select('*'), which works while table-wide SELECT is still granted.
+ * The signed-in user's own FULL profiles row (incl. email, zip_code, face_descriptor).
  *
- * `userId` is only used for the fallback query (the RPC always returns the caller's row).
+ * Today table-wide SELECT on profiles is granted, so the direct select('*') returns the whole row - it is tried first.
+ * The SECURITY DEFINER RPC get_my_profile() only exists once the staged column-privacy migration is applied
+ * (supabase/migrations_staged/20261201000000_profiles_column_privacy.sql); after that the direct read is refused
+ * with "permission denied" (42501) and this switches to the RPC, and remembers it on this device so later launches
+ * go straight to the RPC. Before this order, every launch on a fresh device spent a failing request (404) on the RPC
+ * before the profile could load.
+ *
+ * `userId` is only used for the direct query (the RPC always returns the caller's row).
  */
-// When the RPC isn't deployed, remember it for a day (per device) so every launch doesn't spend a failing request
-// on it first; after a day it is tried again, in case the migration has been applied since.
-const RPC_MISSING_KEY = 'dl_get_my_profile_missing_until';
-const rpcKnownMissing = (): boolean => {
+const VIA_RPC_KEY = 'dl_my_profile_via_rpc';
+const viaRpcRemembered = (): boolean => {
   try {
-    return Number(localStorage.getItem(RPC_MISSING_KEY) || 0) > Date.now();
+    return localStorage.getItem(VIA_RPC_KEY) === '1';
   } catch {
     return false;
   }
 };
-const markRpcMissing = (): void => {
+const rememberViaRpc = (on: boolean): void => {
   try {
-    localStorage.setItem(RPC_MISSING_KEY, String(Date.now() + 24 * 60 * 60 * 1000));
+    if (on) localStorage.setItem(VIA_RPC_KEY, '1');
+    else localStorage.removeItem(VIA_RPC_KEY);
   } catch {
     /* storage unavailable */
   }
 };
+const isPermissionDenied = (error: unknown): boolean => {
+  if (!error || typeof error !== 'object') return false;
+  const e = error as { code?: string; message?: string };
+  return e.code === '42501' || /permission denied/i.test(e.message || '');
+};
 
-export async function fetchMyProfile(
-  userId: string,
-): Promise<{ data: Record<string, any> | null; error: any }> {
-  if (!rpcKnownMissing()) {
-    const rpc = await supabase.rpc('get_my_profile' as any).maybeSingle();
-    if (!rpc.error) return { data: (rpc.data as Record<string, any> | null) ?? null, error: null };
-    if (!isMissingRpcError(rpc.error)) return { data: null, error: rpc.error };
-    markRpcMissing();
+type MyProfileResult = { data: Record<string, any> | null; error: any };
+
+const viaRpc = async (): Promise<MyProfileResult & { missing?: boolean }> => {
+  const rpc = await supabase.rpc('get_my_profile' as any).maybeSingle();
+  if (!rpc.error) return { data: (rpc.data as Record<string, any> | null) ?? null, error: null };
+  return { data: null, error: rpc.error, missing: isMissingRpcError(rpc.error) };
+};
+
+const direct = async (userId: string): Promise<MyProfileResult> => {
+  const res = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+  return { data: (res.data as Record<string, any> | null) ?? null, error: res.error };
+};
+
+export async function fetchMyProfile(userId: string): Promise<MyProfileResult> {
+  if (viaRpcRemembered()) {
+    const rpc = await viaRpc();
+    if (!rpc.missing) return { data: rpc.data, error: rpc.error };
+    rememberViaRpc(false); // the RPC is gone again (rolled back): back to the direct read
+    return direct(userId);
   }
-
-  const direct = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
-  return { data: (direct.data as Record<string, any> | null) ?? null, error: direct.error };
+  const res = await direct(userId);
+  if (!res.error || !isPermissionDenied(res.error)) return res;
+  const rpc = await viaRpc();
+  if (rpc.missing) return res;
+  if (!rpc.error) rememberViaRpc(true);
+  return { data: rpc.data, error: rpc.error };
 }
 
 /**

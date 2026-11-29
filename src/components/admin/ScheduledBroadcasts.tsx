@@ -1377,7 +1377,7 @@ export default function ScheduledBroadcasts() {
                           <Checkbox
                             checked={selectedCountries.includes(country.code)}
                             onCheckedChange={() => toggleCountry(country.code)}
-                            className="data-[state=checked]:bg-purple-600"
+                            className="min-h-0 data-[state=checked]:bg-purple-600"
                           />
                           <span className={`text-sm ${
                             selectedCountries.includes(country.code) ? 'font-medium' : ''

@@ -150,6 +150,10 @@ const shouldShowToast = (props: Toast): boolean => {
   // Always allow explicit destructive variant (errors)
   if (props.variant === "destructive") return true
 
+  // The admin area needs every confirmation ("Saved", "Match created", "User deleted"); the quiet filter
+  // below is for members only.
+  if (typeof document !== "undefined" && document.querySelector(".admin-page-container")) return true
+
   const title = getText(props.title).toLowerCase()
   const description = getText(props.description).toLowerCase()
   const text = `${title} ${description}`.trim()

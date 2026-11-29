@@ -1,9 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { useCallback, useEffect, useState } from 'react';
 import { fetchMyProfile } from '@/utils/myProfile';
 import { useToast } from '@/hooks/use-toast';
-import { extractDuplicateFaceDetails, formatDuplicateFaceMessage } from '@/utils/faceReference';
 import type { OnboardingMode } from './types';
 
 /** localStorage keys the two flows have always used - kept so an interrupted
@@ -22,7 +19,6 @@ export function useOnboardingFace(mode: OnboardingMode, userId: string | null) {
   const { toast } = useToast();
   const storageKey = FACE_STORAGE_KEY[mode];
   const [faceVerified, setFaceVerified] = useState(false);
-  const [isVerifying, setIsVerifying] = useState(false);
   // true once we know whether a face is already on file (local capture or DB),
   // so the wizard can decide which steps to skip without a flash
   const [faceChecked, setFaceChecked] = useState(false);
@@ -60,65 +56,21 @@ export function useOnboardingFace(mode: OnboardingMode, userId: string | null) {
     };
   }, [userId]);
 
+  // <FaceVerification> has already checked this capture with the server (face-verify, validate_only:
+  // a face is there and it isn't already on another account) before it calls us - so there is no
+  // second request here. We only keep the capture on this device until the final submit indexes it.
   const handleFaceVerified = useCallback(
-    async (faceImageBase64: string) => {
-      setIsVerifying(true);
+    (faceImageBase64: string) => {
       try {
-        // Validate (duplicate check) WITHOUT indexing.
-        const { data, error } = await supabase.functions.invoke('face-verify', {
-          body: { action: 'validate_only', front: faceImageBase64 },
-        });
-
-        if (error) {
-          console.error('Face validation error:', error);
-          toast({
-            title: "Couldn't check your face",
-            description: 'Face the camera in good light and try again.',
-            variant: 'destructive',
-          });
-          return;
-        }
-
-        if (!data?.success) {
-          const isDuplicateFace = data?.code === 'DUPLICATE_FACE';
-          toast({
-            title: isDuplicateFace ? 'Already on DripLove' : "Couldn't verify your face",
-            description: isDuplicateFace
-              ? formatDuplicateFaceMessage(extractDuplicateFaceDetails(data))
-              : data?.error || 'Face the camera in good light and try again.',
-            variant: 'destructive',
-          });
-          return;
-        }
-
-        // Stored locally, not in the DB yet - indexed at final submit.
         localStorage.setItem(storageKey, faceImageBase64);
-        setFaceVerified(true);
-
-        toast({
-          title: React.createElement(
-            'span',
-            { className: 'inline-flex items-center gap-1.5' },
-            React.createElement(CheckCircle, { className: 'w-4 h-4 text-green-500' }),
-            ' Face verified',
-          ),
-          description:
-            mode === 'register'
-              ? "We'll save it when you finish signing up."
-              : "We'll save it when you finish your profile.",
-        });
-      } catch (err) {
-        console.error('Face verification error:', err);
-        toast({
-          title: "Couldn't take the photo",
-          description: 'Please try again.',
-          variant: 'destructive',
-        });
-      } finally {
-        setIsVerifying(false);
+      } catch {
+        // Nowhere to keep it until the account is saved (storage full / blocked).
+        toast({ title: "Couldn't save your face check", description: 'Free up some space on your phone and try again.', variant: 'destructive' });
+        return;
       }
+      setFaceVerified(true);
     },
-    [mode, storageKey, toast],
+    [storageKey, toast],
   );
 
   return {
@@ -126,7 +78,6 @@ export function useOnboardingFace(mode: OnboardingMode, userId: string | null) {
     faceChecked,
     capturing,
     setCapturing,
-    isVerifying,
     handleFaceVerified,
     storageKey,
   };

@@ -735,7 +735,7 @@ const AdsManagement = () => {
                             setFormData(prev => ({ ...prev, target_countries: prev.target_countries.filter(c => c !== country.code) }));
                           }
                         }}
-                        className="w-4 h-4 rounded-full border-2 border-pink-500 data-[state=checked]:bg-pink-600 data-[state=checked]:border-pink-600 data-[state=checked]:text-white"
+                        className="min-h-0 w-4 h-4 rounded-full border-2 border-pink-500 data-[state=checked]:bg-pink-600 data-[state=checked]:border-pink-600 data-[state=checked]:text-white"
                       />
                       <span className={isSelected ? 'font-medium' : ''}>
                         {country.name}

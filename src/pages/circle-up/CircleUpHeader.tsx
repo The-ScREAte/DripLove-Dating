@@ -58,7 +58,7 @@ const CircleUpHeader = ({ onBack, backLabel = 'Back' }: CircleUpHeaderProps) => 
       </div>
 
       <div className="flex items-center gap-2 px-4 py-2 bg-black">
-        <button type="button" onClick={onBack} className="p-2 -ml-2 text-white/70 hover:text-white" aria-label={backLabel}>
+        <button type="button" onClick={onBack} className="-ml-2.5 grid h-11 w-11 place-items-center text-white/70 hover:text-white" aria-label={backLabel}>
           <ChevronLeft className="w-6 h-6" />
         </button>
         <h2 className="text-white font-semibold text-base">Circle Up</h2>

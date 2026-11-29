@@ -41,11 +41,73 @@ export const fetchOwnImages = (userId: string): Promise<OwnImagesResult> =>
     (error) => ({ data: null, error }),
   );
 
-export const fetchSubscriptionStatus = (userId: string): Promise<SubscriptionResult> =>
-  Promise.resolve(supabase.rpc('get_current_subscription_status', { p_user_id: userId })).then(
-    (r) => ({ data: r.data as unknown, error: r.error as unknown }),
-    (error) => ({ data: null, error }),
-  );
+/**
+ * Shared reads of the member's own plan. At launch MainApp, DripCheck, Circle, Liked Me and every free-trial / upgrade
+ * hook asked the server the same three questions on their own (plan status x5, subscription row x6, auth user x3 on a
+ * cold start). Now callers that ask within SHARED_MAX_AGE_MS of each other get the same answer (one request in flight,
+ * reused for a few seconds; a failed answer is never reused). `fresh: true` always asks the server again - used after a
+ * purchase, a realtime change to the subscription row, coming back to the app, or an explicit refetch().
+ */
+const SHARED_MAX_AGE_MS = 5000;
+const sharedReads = new Map<string, { settledAt: number; promise: Promise<{ data: unknown; error: unknown }> }>();
+function sharedRead<T extends { data: unknown; error: unknown }>(key: string, run: () => Promise<T>, fresh = false): Promise<T> {
+  const hit = sharedReads.get(key);
+  if (!fresh && hit && (hit.settledAt === 0 || Date.now() - hit.settledAt < SHARED_MAX_AGE_MS)) return hit.promise as Promise<T>;
+  const entry = { settledAt: 0, promise: null as unknown as Promise<T> };
+  entry.promise = run().then((result) => {
+    if (result.error) {
+      if (sharedReads.get(key) === entry) sharedReads.delete(key);
+    } else {
+      entry.settledAt = Date.now();
+    }
+    return result;
+  });
+  sharedReads.set(key, entry);
+  return entry.promise;
+}
+
+/** For tests and sign-out: forget every shared answer. */
+export const clearSharedReads = (): void => sharedReads.clear();
+
+export const fetchSubscriptionStatus = (userId: string, opts: { fresh?: boolean } = {}): Promise<SubscriptionResult> =>
+  sharedRead(`plan-status:${userId}`, () =>
+    Promise.resolve(supabase.rpc('get_current_subscription_status', { p_user_id: userId })).then(
+      (r) => ({ data: r.data as unknown, error: r.error as unknown }),
+      (error) => ({ data: null, error }),
+    ), opts.fresh);
+
+export type LatestSubscriptionRow = { plan_name: string; status: string; expires_at: string | null; payment_method: string | null };
+/** The member's newest user_subscriptions row (null when there is none). */
+export const fetchLatestSubscriptionRow = (userId: string, opts: { fresh?: boolean } = {}): Promise<{ data: LatestSubscriptionRow | null; error: unknown }> =>
+  sharedRead(`plan-row:${userId}`, () =>
+    Promise.resolve(
+      supabase
+        .from('user_subscriptions')
+        .select('plan_name, status, expires_at, payment_method')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ).then(
+      (r) => ({ data: (r.data as LatestSubscriptionRow | null) ?? null, error: r.error as unknown }),
+      (error) => ({ data: null, error }),
+    ), opts.fresh);
+
+/** Has this account ever had an Apple/Google subscription row (any status)? */
+export const fetchHadStoreSubscription = (userId: string): Promise<{ data: boolean; error: unknown }> =>
+  sharedRead(`plan-store-history:${userId}`, () =>
+    Promise.resolve(
+      supabase
+        .from('user_subscriptions')
+        .select('id')
+        .eq('user_id', userId)
+        .in('payment_method', ['apple', 'google'])
+        .limit(1)
+        .maybeSingle(),
+    ).then(
+      (r) => ({ data: !r.error && !!r.data, error: r.error as unknown }),
+      (error) => ({ data: false, error }),
+    ));
 
 export const startLaunchPrefetch = (userId: string | null | undefined): void => {
   if (!userId) return;

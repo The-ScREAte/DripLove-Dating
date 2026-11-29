@@ -6,6 +6,7 @@ import { Capacitor } from '@capacitor/core'
 import { readCachedPremiumStatus, writeCachedPremiumStatus, clearCachedPremiumStatus } from '@/utils/premiumStatusCache'
 
 import { isPastGracePeriod } from '@/utils/subscriptionEntitlement'
+import { fetchLatestSubscriptionRow, fetchSubscriptionStatus } from '@/utils/launchPrefetch'
 interface SubscriptionStatus {
   plan_name: string
   status: string
@@ -99,9 +100,14 @@ export function useEnhancedSubscription() {
     }
   }
 
-  const checkSubscription = async () => {
+  // fresh=false (mount, the 5-minute timer, token refresh): shares the answer other screens just asked for (see
+  // utils/launchPrefetch.ts). refetch() - after a purchase, from the upgrade page - always asks the server again.
+  const checkSubscription = async (fresh = false) => {
     try {
-      const { data: { user } } = await supabase.auth.getUser()
+      // The stored session is enough to know whose plan to read (the reads below are checked by the server with
+      // the same token); getUser() was one extra network round trip per screen using this hook.
+      const { data: { session } } = await supabase.auth.getSession()
+      const user = session?.user ?? null
       if (!user) {
         setSubscriptionStatus({
           plan_name: 'free',
@@ -130,13 +136,7 @@ export function useEnhancedSubscription() {
 
 
       // First, quickly check user_subscriptions table for immediate feedback
-      const { data: quickCheck } = await supabase
-        .from('user_subscriptions')
-        .select('plan_name, status, expires_at, payment_method')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .single()
+      const { data: quickCheck } = await fetchLatestSubscriptionRow(user.id, { fresh })
 
       // Set loading to false immediately to show UI faster
       setLoading(false)
@@ -209,14 +209,13 @@ export function useEnhancedSubscription() {
       }
 
       // Now do the comprehensive check with the database function for accuracy
-      const { data, error } = await supabase.rpc('get_current_subscription_status', {
-        p_user_id: user.id
-      })
+      const { data: statusData, error } = await fetchSubscriptionStatus(user.id, { fresh })
+      const data = statusData as SubscriptionStatus[] | null
 
       if (error) {
         console.error('Subscription check failed:', error)
         // Keep the quick check result if comprehensive check fails
-      } else if (data && data.length > 0) {
+      } else if (Array.isArray(data) && data.length > 0) {
         const status = data[0]
         // Update with the comprehensive result
         setSubscriptionStatus(status)
@@ -263,7 +262,7 @@ export function useEnhancedSubscription() {
     checkSubscription()
     
     // Recheck subscription status every 5 minutes
-    const interval = setInterval(checkSubscription, 5 * 60 * 1000)
+    const interval = setInterval(() => { void checkSubscription() }, 5 * 60 * 1000)
     
     // Also listen for auth state changes
     const { data: { subscription: authSubscription } } = supabase.auth.onAuthStateChange((event) => {
@@ -294,6 +293,6 @@ export function useEnhancedSubscription() {
     isActive: subscriptionStatus?.is_active || false,
     isPremium: subscriptionStatus?.plan_name === 'premium' && subscriptionStatus?.is_active,
     loading,
-    refetch: checkSubscription
+    refetch: () => checkSubscription(true)
   }
 }

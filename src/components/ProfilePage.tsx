@@ -118,6 +118,9 @@ interface ProfilePageProps {
 
 const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTerms, onShowPrivacy, isPremium, isActiveTab = true, profileTabSignal = 0, advertiseSignal = 0, verifySignal = 0, openSectionSignal = null }: ProfilePageProps) => {
   const { t, i18n } = useTranslation();
+  // Section titles in sentence case for English; other languages keep their translations.
+  const isEnglish = (i18n.resolvedLanguage || i18n.language || 'en').toLowerCase().startsWith('en');
+  const sectionTitle = (key: string, en: string) => (isEnglish ? en : t(key));
   const navigate = useNavigate();
   // Screenshots are blocked app-wide by default - Profile is one of the two
   // exemptions (the other is the mini-games), so protection is off for as
@@ -310,15 +313,12 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
       }
       await loadBroadcastMessages();
       await refreshBroadcastUnreadCount();
-      toast({
-        title: 'Message deleted',
-        description: 'The message has been removed',
-      });
+      toast({ title: 'Message deleted' });
     } catch (err) {
       console.error('[ProfilePage] Failed to delete broadcast message:', err);
       toast({
-        title: 'Error',
-        description: 'Failed to delete message',
+        title: "Couldn't delete that message",
+        description: 'Check your connection and try again.',
         variant: 'destructive',
       });
     }
@@ -1172,7 +1172,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
                   onClick={() => openPremiumUpgrade()}
                   style={{ width: 36, height: 36, minWidth: 36, minHeight: 36, padding: 0, boxShadow: 'none' }}
                   className="rounded-full shadow-sm"
-                  aria-label={t('Upgrade')}
+                  aria-label={t('premium.upgradeToPremium', 'Upgrade to Premium')}
                 >
                   <Crown className="w-4 h-4" />
                 </Button>
@@ -1422,7 +1422,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
           </CollapsibleSection>
 
           <CollapsibleSection
-            title={t('profile.basicInfo')}
+            title={sectionTitle('profile.basicInfo', 'Basic info')}
             isOpen={showBasicInfoSection}
             onToggle={() => toggleSection('basicInfo')}
             id="section-basicInfo"
@@ -1511,7 +1511,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             />
           </CollapsibleSection>
           <CollapsibleSection
-            title={t('profile.workEducation')}
+            title={sectionTitle('profile.workEducation', 'Work & education')}
             isOpen={showWorkEducationSection}
             onToggle={() => toggleSection('workEducation')}
             id="section-workEducation"
@@ -1600,7 +1600,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
           </CollapsibleSection>
 
           <CollapsibleSection
-            title="Social Media"
+            title="Social media"
             isOpen={showSocialMediaSection}
             onToggle={() => toggleSection('socialMedia')}
             id="section-socialMedia"
@@ -1621,7 +1621,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             />
           </CollapsibleSection>
           <CollapsibleSection
-            title={t('profile.funQuestions')}
+            title={sectionTitle('profile.funQuestions', 'Fun prompts')}
             isOpen={showFunQuestionsSection}
             onToggle={() => toggleSection('funQuestions')}
             id="section-funQuestions"
@@ -1694,7 +1694,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             </div>
           </CollapsibleSection>
           <CollapsibleSection
-            title={t('profile.adinkra')}
+            title={sectionTitle('profile.adinkra', 'Cultural signs')}
             isOpen={showAdinkraSection}
             onToggle={() => toggleSection('adinkra')}
             id="section-adinkra"
@@ -1716,7 +1716,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             />
           </CollapsibleSection>
           <CollapsibleSection
-            title={t('profile.accountActions')}
+            title={sectionTitle('profile.accountActions', 'Account')}
             isOpen={showAccountActionsSection}
             onToggle={() => toggleSection('accountActions')}
             id="section-accountActions"

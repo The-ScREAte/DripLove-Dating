@@ -32,6 +32,13 @@ serve(async (req: Request) => {
     const { email } = await req.json();
     if (!email || typeof email !== 'string') throw new Error('email is required');
 
+    // A half-finished sign-up left behind (a sign-in record with no profile, never paid, idle 10+ minutes -
+    // e.g. an Apple sign-in that never finished) must not make the email look taken: clear it first so the
+    // person can sign up again. Real accounts (with a profile) are never touched; see
+    // clear_abandoned_signup(). Safe for Forgot Password too - such a record has nothing to reset.
+    const { error: clearError } = await supabase.rpc('clear_abandoned_signup', { p_email: email });
+    if (clearError) console.error('clear_abandoned_signup failed:', clearError.message);
+
     const { data, error } = await supabase.rpc('get_email_auth_providers', {
       p_email: email,
     });

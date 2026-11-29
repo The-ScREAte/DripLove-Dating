@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
 import { calculateAge } from '@/utils/dateUtils';
@@ -34,6 +33,7 @@ import {
 } from 'lucide-react';
 import { getGenderFilter } from '@/utils/genderPreference';
 import { fetchAllRows } from '@/hooks/useBatchFetch';
+import { friendlyAdminError } from '@/utils/adminErrors';
 
 interface UserPoolStats {
   totalUsers: number;
@@ -64,14 +64,35 @@ interface ProfileHealthIssue {
   email: string;
   issues: string[];
   lastLoginAt?: string | null;
+  accountStatus?: string | null;
+}
+
+interface HealthGroup {
+  total: number;
+  rows: ProfileHealthIssue[];
 }
 
 interface HealthStats {
-  usersWithNoImages: ProfileHealthIssue[];
-  usersWithBrokenImages: ProfileHealthIssue[];
-  usersNeverSeen: ProfileHealthIssue[];
-  usersWithIncompleteProfiles: ProfileHealthIssue[];
+  usersWithNoImages: HealthGroup;
+  usersNeverSeen: HealthGroup;
+  usersWithIncompleteProfiles: HealthGroup;
 }
+
+interface SearchRow {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+  email: string | null;
+  last_login_at: string | null;
+  account_status: string;
+  photo_count: number | null;
+  profile_completion: number | null;
+  likes_received: number | null;
+  passes_received: number | null;
+  total_count: number;
+}
+
+const HEALTH_ROWS = 50;
 
 interface Props {
   currentUserId: string;
@@ -84,15 +105,17 @@ interface Props {
     longitude?: number;
   };
   onViewProfile?: (userId: string) => void;
+  /** Hold / Block through the Users tab's confirmed, audited flow (admin_update_account_status). Resolves true when changed. */
+  onSetAccountStatus?: (userId: string, name: string, status: 'on_hold' | 'blocked', currentStatus?: string | null) => Promise<boolean>;
 }
 
-const UserPoolDebugger: React.FC<Props> = ({ currentUserId, userPreferences, onViewProfile }) => {
+const UserPoolDebugger: React.FC<Props> = ({ currentUserId, userPreferences, onViewProfile, onSetAccountStatus }) => {
   const [stats, setStats] = useState<UserPoolStats | null>(null);
   const [systemStats, setSystemStats] = useState<SystemStats | null>(null);
   const [healthStats, setHealthStats] = useState<HealthStats | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'userPool' | 'system' | 'health'>('userPool');
-  const [lastLoginFilter, setLastLoginFilter] = useState<string>('all');
+  const [activityFilter, setActivityFilter] = useState<string>('all');
   const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
   const { toast } = useToast();
 
@@ -109,15 +132,6 @@ const UserPoolDebugger: React.FC<Props> = ({ currentUserId, userPreferences, onV
     if (diffDays < 7) return `${diffDays}d ago`;
     if (diffDays < 30) return `${Math.floor(diffDays / 7)}w ago`;
     return `${Math.floor(diffDays / 30)}mo ago`;
-  };
-
-  const getLastLoginFilterDate = (filter: string): Date | null => {
-    if (filter === 'all') return null;
-    const days = parseInt(filter);
-    if (isNaN(days)) return null;
-    const date = new Date();
-    date.setDate(date.getDate() - days);
-    return date;
   };
 
   const analyzeUserPool = async () => {
@@ -297,115 +311,54 @@ const UserPoolDebugger: React.FC<Props> = ({ currentUserId, userPreferences, onV
     }
   };
 
-  const analyzeProfileHealth = async () => {
+  // Three small server-side searches (admin_search_users_page: totals + the first 50 of each) instead of
+  // downloading every profile, photo, like and pass (~60 requests) to count them in the browser.
+  const analyzeProfileHealth = async (activity: string = activityFilter) => {
     setIsLoading(true);
     try {
-      const profiles = await fetchAllRows<{
-        id: string;
-        first_name: string;
-        last_name: string;
-        email: string;
-        gender: string;
-        preference: string;
-        date_of_birth: string;
-        country: string;
-        city: string;
-        bio: string;
-        is_admin: boolean;
-        account_status: string;
-        last_login_at: string | null;
-      }>('profiles', 'id, first_name, last_name, email, gender, preference, date_of_birth, country, city, bio, is_admin, account_status, last_login_at', [
-        { column: 'account_status', op: 'eq', value: 'active' },
-        { column: 'is_admin', op: 'eq', value: false }
+      const search = (extra: Record<string, string>) => supabase.rpc('admin_search_users_page', {
+        p_search: null, p_status: 'active', p_gender: 'all', p_preference: 'all', p_country: 'all',
+        p_relationship_intent: 'all', p_premium: 'all', p_activity: activity, p_archive: 'all',
+        p_limit: HEALTH_ROWS, p_offset: 0, ...extra,
+      } as never);
+      const toGroup = (res: { data: unknown; error: unknown }, issue: (r: SearchRow) => string): HealthGroup => {
+        if (res.error) throw res.error;
+        const rows = (res.data || []) as SearchRow[];
+        return {
+          total: Number(rows[0]?.total_count) || 0,
+          rows: rows.map(r => ({
+            userId: r.id,
+            firstName: r.first_name || '',
+            lastName: r.last_name || '',
+            email: r.email || '',
+            issues: [issue(r)],
+            lastLoginAt: r.last_login_at,
+            accountStatus: r.account_status,
+          })),
+        };
+      };
+      const [noPhotos, neverSeen, incomplete] = await Promise.all([
+        search({ p_photos: 'without', p_sort: 'last_active' }),
+        search({ p_seen: 'never', p_sort: 'last_active' }),
+        search({ p_completion: 'incomplete', p_sort: 'least_complete' }),
       ]);
-
-      const allImages = await fetchAllRows<{
-        user_id: string;
-        image_url: string;
-        is_approved: boolean;
-      }>('user_images', 'user_id, image_url, is_approved');
-
-      const allLikes = await fetchAllRows<{ liked_id: string }>('likes', 'liked_id');
-      const allPasses = await fetchAllRows<{ passed_id: string }>('passes', 'passed_id');
-
-      const usersWithImages = new Set<string>();
-      (allImages || []).forEach(img => {
-        if (img.user_id) usersWithImages.add(img.user_id);
-      });
-
-      const seenUsers = new Set<string>();
-      (allLikes || []).forEach(like => {
-        if (like.liked_id) seenUsers.add(like.liked_id);
-      });
-      (allPasses || []).forEach(pass => {
-        if (pass.passed_id) seenUsers.add(pass.passed_id);
-      });
-
-      const usersWithNoImages: ProfileHealthIssue[] = [];
-      const usersNeverSeen: ProfileHealthIssue[] = [];
-      const usersWithIncompleteProfiles: ProfileHealthIssue[] = [];
-
-      (profiles || []).forEach(profile => {
-        const hasImages = usersWithImages.has(profile.id);
-        const hasBeenSeen = seenUsers.has(profile.id);
-
-        if (!hasImages) {
-          usersWithNoImages.push({
-            userId: profile.id,
-            firstName: profile.first_name || '',
-            lastName: profile.last_name || '',
-            email: profile.email || '',
-            issues: ['No profile images'],
-            lastLoginAt: profile.last_login_at
-          });
-        }
-
-        if (!hasBeenSeen) {
-          usersNeverSeen.push({
-            userId: profile.id,
-            firstName: profile.first_name || '',
-            lastName: profile.last_name || '',
-            email: profile.email || '',
-            issues: ['Never been seen by other users'],
-            lastLoginAt: profile.last_login_at
-          });
-        }
-
-        if (!profile.gender || !profile.preference || !profile.bio || !profile.city) {
-          const missing: string[] = [];
-          if (!profile.gender) missing.push('gender');
-          if (!profile.preference) missing.push('preference');
-          if (!profile.bio) missing.push('bio');
-          if (!profile.city) missing.push('city');
-          
-          usersWithIncompleteProfiles.push({
-            userId: profile.id,
-            firstName: profile.first_name || '',
-            lastName: profile.last_name || '',
-            email: profile.email || '',
-            issues: [`Missing: ${missing.join(', ')}`],
-            lastLoginAt: profile.last_login_at
-          });
-        }
-      });
-
-      setHealthStats({
-        usersWithNoImages,
-        usersWithBrokenImages: [],
-        usersNeverSeen,
-        usersWithIncompleteProfiles
-      });
+      const next: HealthStats = {
+        usersWithNoImages: toGroup(noPhotos, () => 'No profile photos'),
+        usersNeverSeen: toGroup(neverSeen, () => 'Never liked or passed by anyone'),
+        usersWithIncompleteProfiles: toGroup(incomplete, r => `Profile ${r.profile_completion ?? 0}% complete`),
+      };
+      setHealthStats(next);
 
       toast({
         title: "Health Check Complete",
-        description: `Found ${usersWithNoImages.length} users without images, ${usersNeverSeen.length} unseen profiles.`,
+        description: `${next.usersWithNoImages.total.toLocaleString()} without photos, ${next.usersNeverSeen.total.toLocaleString()} never seen, ${next.usersWithIncompleteProfiles.total.toLocaleString()} incomplete.`,
       });
 
     } catch (error) {
       console.error('Error analyzing profile health:', error);
       toast({
         title: "Error",
-        description: "Failed to analyze profile health",
+        description: friendlyAdminError(error, "Could not run the health check."),
         variant: "destructive"
       });
     } finally {
@@ -413,60 +366,17 @@ const UserPoolDebugger: React.FC<Props> = ({ currentUserId, userPreferences, onV
     }
   };
 
-  // Filter users by last login
-  const filterUsersByLastLogin = (users: ProfileHealthIssue[]): ProfileHealthIssue[] => {
-    const filterDate = getLastLoginFilterDate(lastLoginFilter);
-    if (!filterDate) return users;
-    
-    return users.filter(user => {
-      if (!user.lastLoginAt) return true; // Include users who never logged in
-      const loginDate = new Date(user.lastLoginAt);
-      return loginDate < filterDate;
-    });
-  };
-
-  // Admin actions
-  const handleBlockUser = async (userId: string, userName: string) => {
-    if (!confirm(`Block ${userName}? They won't be able to use the app.`)) return;
-    
-    setActionLoading(prev => ({ ...prev, [`block-${userId}`]: true }));
+  // Hold / Block go through AdminPage's confirmed, audited flow (admin_update_account_status + the
+  // person's push). They used to update profiles directly here, which skipped the admin_actions log.
+  const changeStatus = async (user: ProfileHealthIssue, status: 'on_hold' | 'blocked') => {
+    if (!onSetAccountStatus) return;
+    const key = `${status === 'blocked' ? 'block' : 'hold'}-${user.userId}`;
+    setActionLoading(prev => ({ ...prev, [key]: true }));
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ account_status: 'blocked' })
-        .eq('id', userId);
-
-      if (error) throw error;
-      
-      toast({ title: 'User Blocked', description: `${userName} has been blocked.` });
-      analyzeProfileHealth();
-    } catch (error) {
-      console.error('Error blocking user:', error);
-      toast({ title: 'Error', description: 'Failed to block user', variant: 'destructive' });
+      const changed = await onSetAccountStatus(user.userId, `${user.firstName} ${user.lastName}`, status, user.accountStatus);
+      if (changed) analyzeProfileHealth();
     } finally {
-      setActionLoading(prev => ({ ...prev, [`block-${userId}`]: false }));
-    }
-  };
-
-  const handleHoldUser = async (userId: string, userName: string) => {
-    if (!confirm(`Put ${userName} on hold? Their account will be temporarily suspended.`)) return;
-    
-    setActionLoading(prev => ({ ...prev, [`hold-${userId}`]: true }));
-    try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ account_status: 'on_hold' })
-        .eq('id', userId);
-
-      if (error) throw error;
-      
-      toast({ title: 'User On Hold', description: `${userName} has been put on hold.` });
-      analyzeProfileHealth();
-    } catch (error) {
-      console.error('Error putting user on hold:', error);
-      toast({ title: 'Error', description: 'Failed to put user on hold', variant: 'destructive' });
-    } finally {
-      setActionLoading(prev => ({ ...prev, [`hold-${userId}`]: false }));
+      setActionLoading(prev => ({ ...prev, [key]: false }));
     }
   };
 
@@ -484,7 +394,7 @@ const UserPoolDebugger: React.FC<Props> = ({ currentUserId, userPreferences, onV
       analyzeProfileHealth();
     } catch (error) {
       console.error('Error deleting user:', error);
-      toast({ title: 'Error', description: 'Failed to delete user', variant: 'destructive' });
+      toast({ title: 'Error', description: friendlyAdminError(error, 'Could not delete this user.'), variant: 'destructive' });
     } finally {
       setActionLoading(prev => ({ ...prev, [`delete-${userId}`]: false }));
     }
@@ -506,15 +416,15 @@ const UserPoolDebugger: React.FC<Props> = ({ currentUserId, userPreferences, onV
         </div>
         <div className="flex items-center gap-0.5 shrink-0">
           {onViewProfile && (
-            <Button size="sm" variant="ghost" className="h-5 w-5 p-0" onClick={() => onViewProfile(user.userId)} title="View Profile">
+            <Button size="sm" variant="ghost" className="min-h-0 h-7 w-7 p-0" onClick={() => onViewProfile(user.userId)} title="View Profile">
               <Eye className="w-3 h-3" />
             </Button>
           )}
           <Button 
             size="sm" 
             variant="ghost" 
-            className="h-5 w-5 p-0 text-orange-600 hover:text-orange-700 hover:bg-orange-50" 
-            onClick={() => handleHoldUser(user.userId, userName)}
+            className="min-h-0 h-7 w-7 p-0 text-orange-600 hover:text-orange-700 hover:bg-orange-50" 
+            onClick={() => changeStatus(user, 'on_hold')}
             disabled={isHolding}
             title="Put on Hold"
           >
@@ -523,8 +433,8 @@ const UserPoolDebugger: React.FC<Props> = ({ currentUserId, userPreferences, onV
           <Button 
             size="sm" 
             variant="ghost" 
-            className="h-5 w-5 p-0 text-red-600 hover:text-red-700 hover:bg-red-50" 
-            onClick={() => handleBlockUser(user.userId, userName)}
+            className="min-h-0 h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50" 
+            onClick={() => changeStatus(user, 'blocked')}
             disabled={isBlocking}
             title="Block User"
           >
@@ -533,7 +443,7 @@ const UserPoolDebugger: React.FC<Props> = ({ currentUserId, userPreferences, onV
           <Button 
             size="sm" 
             variant="ghost" 
-            className="h-5 w-5 p-0 text-red-700 hover:text-red-800 hover:bg-red-100" 
+            className="min-h-0 h-7 w-7 p-0 text-red-700 hover:text-red-800 hover:bg-red-100" 
             onClick={() => handleDeleteUser(user.userId, userName)}
             disabled={isDeleting}
             title="Delete User"
@@ -555,12 +465,12 @@ const UserPoolDebugger: React.FC<Props> = ({ currentUserId, userPreferences, onV
       </CardHeader>
       <CardContent className="space-y-3">
         {/* Tab buttons */}
-        <div className="flex gap-2">
+        <div className="flex gap-1.5">
           <Button 
             variant={activeTab === 'userPool' ? 'default' : 'outline'}
             size="sm"
             onClick={() => setActiveTab('userPool')}
-            className="flex-1 text-xs"
+            className="flex-1 min-w-0 px-2 text-xs"
           >
             <Users className="w-3 h-3 mr-1" />
             User Pool
@@ -569,7 +479,7 @@ const UserPoolDebugger: React.FC<Props> = ({ currentUserId, userPreferences, onV
             variant={activeTab === 'system' ? 'default' : 'outline'}
             size="sm"
             onClick={() => setActiveTab('system')}
-            className="flex-1 text-xs"
+            className="flex-1 min-w-0 px-2 text-xs"
           >
             <Server className="w-3 h-3 mr-1" />
             System
@@ -578,7 +488,7 @@ const UserPoolDebugger: React.FC<Props> = ({ currentUserId, userPreferences, onV
             variant={activeTab === 'health' ? 'default' : 'outline'}
             size="sm"
             onClick={() => setActiveTab('health')}
-            className="flex-1 text-xs"
+            className="flex-1 min-w-0 px-2 text-xs"
           >
             <AlertCircle className="w-3 h-3 mr-1" />
             Health
@@ -794,7 +704,7 @@ const UserPoolDebugger: React.FC<Props> = ({ currentUserId, userPreferences, onV
           <>
             <div className="flex gap-2 items-end">
               <Button 
-                onClick={analyzeProfileHealth} 
+                onClick={() => analyzeProfileHealth()} 
                 disabled={isLoading}
                 className="flex-1"
                 size="sm"
@@ -813,89 +723,54 @@ const UserPoolDebugger: React.FC<Props> = ({ currentUserId, userPreferences, onV
               </Button>
             </div>
 
-            {/* Last Login Filter */}
+            {/* Activity filter - applied on the server */}
             <div className="space-y-1">
-              <Label className="text-[10px]">Filter by Last Login</Label>
-              <Select value={lastLoginFilter} onValueChange={setLastLoginFilter}>
+              <Label className="text-[10px]">Filter by last activity</Label>
+              <Select
+                value={activityFilter}
+                onValueChange={(v) => {
+                  setActivityFilter(v);
+                  if (healthStats) analyzeProfileHealth(v);
+                }}
+              >
                 <SelectTrigger className="h-7 text-xs">
-                  <SelectValue placeholder="All users" />
+                  <SelectValue placeholder="Any activity" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Users</SelectItem>
-                  <SelectItem value="7">Last login 7+ days ago</SelectItem>
-                  <SelectItem value="14">Last login 14+ days ago</SelectItem>
-                  <SelectItem value="30">Last login 30+ days ago</SelectItem>
-                  <SelectItem value="45">Last login 45+ days ago</SelectItem>
-                  <SelectItem value="60">Last login 60+ days ago</SelectItem>
-                  <SelectItem value="80">Last login 80+ days ago</SelectItem>
+                  <SelectItem value="all">Any activity</SelectItem>
+                  <SelectItem value="1_week">Active in the last 7 days</SelectItem>
+                  <SelectItem value="1_month">Active in the last 30 days</SelectItem>
+                  <SelectItem value="inactive_month">Inactive 30+ days</SelectItem>
                 </SelectContent>
               </Select>
+              <p className="text-[10px] text-gray-500">Active accounts only. Lists show the first {HEALTH_ROWS}; counts are totals.</p>
             </div>
 
             {healthStats && (
               <div className="space-y-3">
-                {/* No Images */}
-                <div className="border rounded p-2">
-                  <div className="flex items-center gap-2 mb-2">
-                    <ImageOff className="w-4 h-4 text-red-500" />
-                    <span className="font-medium text-sm">
-                      No Images ({filterUsersByLastLogin(healthStats.usersWithNoImages).length})
-                    </span>
-                  </div>
-                  {filterUsersByLastLogin(healthStats.usersWithNoImages).length > 0 ? (
-                    <ScrollArea className="h-40">
-                      <div className="space-y-1">
-                        {filterUsersByLastLogin(healthStats.usersWithNoImages).slice(0, 50).map(user => 
-                          renderUserRow(user, 'bg-red-50')
-                        )}
+                {([
+                  { key: 'photos', group: healthStats.usersWithNoImages, title: 'No Photos', empty: 'Everyone has photos', icon: <ImageOff className="w-4 h-4 text-red-500" />, bg: 'bg-red-50' },
+                  { key: 'seen', group: healthStats.usersNeverSeen, title: 'Never Seen', empty: 'Everyone has been seen', icon: <EyeOff className="w-4 h-4 text-orange-500" />, bg: 'bg-orange-50' },
+                  { key: 'incomplete', group: healthStats.usersWithIncompleteProfiles, title: 'Incomplete Profile', empty: 'All profiles complete', icon: <AlertCircle className="w-4 h-4 text-yellow-500" />, bg: 'bg-yellow-50' },
+                ] as const).map(section => (
+                  <div key={section.key} className="border rounded p-2">
+                    <div className="flex items-center gap-2 mb-2">
+                      {section.icon}
+                      <span className="font-medium text-sm">
+                        {section.title} ({section.group.total.toLocaleString()})
+                      </span>
+                    </div>
+                    {section.group.rows.length > 0 ? (
+                      // Plain overflow box, not ScrollArea: its inner "display: table" wrapper lets rows grow wider
+                      // than the card, so names stopped truncating and the action icons slid off at 360px.
+                      <div className="max-h-40 overflow-y-auto overflow-x-hidden space-y-1 pr-1">
+                        {section.group.rows.map(user => renderUserRow(user, section.bg))}
                       </div>
-                    </ScrollArea>
-                  ) : (
-                    <p className="text-xs text-gray-500">All users have images</p>
-                  )}
-                </div>
-
-                {/* Never Seen */}
-                <div className="border rounded p-2">
-                  <div className="flex items-center gap-2 mb-2">
-                    <EyeOff className="w-4 h-4 text-orange-500" />
-                    <span className="font-medium text-sm">
-                      Never Seen ({filterUsersByLastLogin(healthStats.usersNeverSeen).length})
-                    </span>
+                    ) : (
+                      <p className="text-xs text-gray-500">{section.empty}</p>
+                    )}
                   </div>
-                  {filterUsersByLastLogin(healthStats.usersNeverSeen).length > 0 ? (
-                    <ScrollArea className="h-40">
-                      <div className="space-y-1">
-                        {filterUsersByLastLogin(healthStats.usersNeverSeen).slice(0, 50).map(user => 
-                          renderUserRow(user, 'bg-orange-50')
-                        )}
-                      </div>
-                    </ScrollArea>
-                  ) : (
-                    <p className="text-xs text-gray-500">All users have been seen</p>
-                  )}
-                </div>
-
-                {/* Incomplete Profiles */}
-                <div className="border rounded p-2">
-                  <div className="flex items-center gap-2 mb-2">
-                    <AlertCircle className="w-4 h-4 text-yellow-500" />
-                    <span className="font-medium text-sm">
-                      Incomplete ({filterUsersByLastLogin(healthStats.usersWithIncompleteProfiles).length})
-                    </span>
-                  </div>
-                  {filterUsersByLastLogin(healthStats.usersWithIncompleteProfiles).length > 0 ? (
-                    <ScrollArea className="h-40">
-                      <div className="space-y-1">
-                        {filterUsersByLastLogin(healthStats.usersWithIncompleteProfiles).slice(0, 50).map(user => 
-                          renderUserRow(user, 'bg-yellow-50')
-                        )}
-                      </div>
-                    </ScrollArea>
-                  ) : (
-                    <p className="text-xs text-gray-500">All profiles complete</p>
-                  )}
-                </div>
+                ))}
               </div>
             )}
           </>

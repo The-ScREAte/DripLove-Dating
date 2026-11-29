@@ -6,6 +6,7 @@ import { readCachedPremiumStatus, writeCachedPremiumStatus } from '@/utils/premi
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
 
 import { uniqueTopic } from '@/utils/realtime';
+import { fetchSubscriptionStatus } from '@/utils/launchPrefetch';
 interface SubscriptionInfo {
   plan_name: string;
   status: string;
@@ -29,7 +30,9 @@ export const useSubscription = (userId: string | undefined) => {
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
-  const fetchSubscription = async () => {
+  // fresh=false on mount shares the plan answer the rest of the launch just asked for (utils/launchPrefetch.ts); a
+  // realtime change to the subscription row and refetchSubscription() always ask the server again.
+  const fetchSubscription = async (fresh = false) => {
     if (!userId) {
       setLoading(false);
       return;
@@ -48,9 +51,7 @@ export const useSubscription = (userId: string | undefined) => {
       // so there's no need to gate on session presence here at all.
 
       // Use real-time subscription status checker
-      const { data, error } = await supabase.rpc('get_current_subscription_status', {
-        p_user_id: userId
-      });
+      const { data, error } = await fetchSubscriptionStatus(userId, { fresh });
 
       if (error) {
         // Fallback to old method silently
@@ -72,13 +73,17 @@ export const useSubscription = (userId: string | undefined) => {
         return;
       }
 
-      const statusData = Array.isArray(data) ? data[0] : data;
+      const statusData = (Array.isArray(data) ? data[0] : data) as { plan_name?: string; status?: string; expires_at?: string | null } | null;
+      if (!statusData) {
+        applyFallbackSubscription(userId);
+        return;
+      }
 
       // Convert real-time status to subscription info format
       const subscriptionInfo: SubscriptionInfo = {
         plan_name: statusData.plan_name || 'free',
         status: statusData.status || 'active',
-        expires_at: statusData.expires_at,
+        expires_at: statusData.expires_at ?? null,
         features: statusData.plan_name === 'premium' ? {
           daily_swipes: -1, // Unlimited
           reverse_dislikes: -1, // Unlimited
@@ -193,9 +198,9 @@ export const useSubscription = (userId: string | undefined) => {
             table: 'user_subscriptions',
             filter: `user_id=eq.${userId}`
           },
-          (payload) => {
+          () => {
             // Refetch subscription when it changes
-            fetchSubscription();
+            void fetchSubscription(true);
           }
         )
         .subscribe();
@@ -213,6 +218,6 @@ export const useSubscription = (userId: string | undefined) => {
     canUseFeature,
     checkUsageLimit,
     getLikedMeVisibleCount,
-    refetchSubscription: fetchSubscription
+    refetchSubscription: () => fetchSubscription(true)
   };
 };

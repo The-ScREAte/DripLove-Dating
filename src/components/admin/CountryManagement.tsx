@@ -352,7 +352,7 @@ const CountryManagement = () => {
                           onCheckedChange={(checked) => 
                             togglePendingChange(country.code, checked as boolean)
                           }
-                          className="flex-shrink-0"
+                          className="min-h-0 flex-shrink-0"
                         />
                         <label
                           htmlFor={country.code}

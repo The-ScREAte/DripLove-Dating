@@ -45,6 +45,9 @@ import { calculateProfileCompletion } from '@/utils/profileCompletion';
 import { isRecentlyOnline, SWIPE_ONLINE_WINDOW_MS } from '@/utils/onlineStatus';
 import ThumbnailImage from '@/components/common/ThumbnailImage';
 import { calculateAge } from '@/utils/dateUtils';
+import { hueFromString } from '@/utils/circleCounts';
+import { BlurredName } from '@/components/common/BlurredName';
+import './circle/circle.css';
 
 
 // Swipe card position/tilt for a given horizontal drag offset (px).
@@ -59,7 +62,9 @@ const LIKED_ME_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 const LIKED_ME_STORAGE_KEY_PREFIX = 'likedMe_v1_';
 // Likers are fetched a page at a time via get_likers_page - this is both
 // the initial page size and the size of each subsequent "Load More" page.
-const LIKERS_PAGE_SIZE = 500;
+// Must equal the server's own cap (get_likers_page / get_likers_teaser return at most 100 rows): a
+// bigger number here made "a full page" impossible, so "Show more" never appeared past 100 likers.
+const LIKERS_PAGE_SIZE = 100;
 const MIN_REFRESH_VISIBLE_MS = 2000;
 // Caption text is capped at 50 characters, matching the limit enforced when
 // saving it in ImageManagement.tsx, so this should rarely ever truncate -
@@ -99,6 +104,26 @@ const writeCacheToStorage = (userId: string, value: LikedMeCacheValue) => {
 };
 
 const likedMeCache = new Map<string, LikedMeCacheValue>();
+
+// Without Premium the Liked page is a teaser: get_likers_teaser returns how many people liked you, a rough
+// age range and their country - never who (no ids, names, cities or photo URLs reach the device). The photo
+// is a 12x16 preview made on the server (liked-teaser-previews), shown blurred: nothing there to un-blur.
+interface TeaserLike {
+  likedAt: string;
+  ageBucket: string | null;
+  age: number | null;
+  country: string | null;
+}
+const teaserCache = new Map<string, TeaserLike[]>();
+/** userId -> likedAt -> tiny preview data URL (or '' when that person has no usable photo). */
+const teaserPreviewCache = new Map<string, Record<string, string>>();
+
+/** '25s' (the server's 5-year bucket) -> '25–29'; never below 18. */
+const formatAgeBucket = (bucket: string | null | undefined): string | null => {
+  const n = parseInt(String(bucket ?? ''), 10);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return `${Math.max(n, 18)}–${n + 4}`;
+};
 
 // UUID helper for deduplicating UUIDs
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -145,7 +170,11 @@ interface LikedMePageProps {
 
 const NO_IMAGES: readonly string[] = [];
 
-const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNavigateToChat }: LikedMePageProps) => {
+const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true, onNavigateToChat }: LikedMePageProps) => {
+  // undefined = MainApp hasn't resolved the plan yet: wait (skeleton) instead of briefly treating a
+  // Premium member as free (a teaser flash) or a free member as Premium.
+  const premiumKnown = isPremiumProp !== undefined;
+  const isPremium = isPremiumProp === true;
   const { t } = useTranslation();
   const { toast } = useToast();
   // Drives the "Try for free today" vs standard upgrade copy below - real
@@ -156,6 +185,13 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
   // STATE HOOKS (must stay in same order forever)
   // ------------------
   const [likers, setLikers] = useState<LikerProfile[]>([]);
+  // Free members only: how many people liked them, when, rough age (see TeaserLike).
+  const [teaser, setTeaser] = useState<TeaserLike[]>(() => (currentUser?.id ? teaserCache.get(currentUser.id) ?? [] : []));
+  // Free members only: likedAt -> blurred preview (see teaserPreviewCache).
+  const [teaserPreviews, setTeaserPreviews] = useState<Record<string, string>>(
+    () => (currentUser?.id ? teaserPreviewCache.get(currentUser.id) ?? {} : {}),
+  );
+  const teaserPreviewAskedRef = useRef<string>('');
   const [loading, setLoading] = useState(true);
   // True infinite-scroll beyond the base LIKERS_PAGE_SIZE cap - only matters
   // for an account with more likers than that, which is rare today, but a
@@ -314,6 +350,59 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
     []
   );
 
+  // Free members: the teaser (count / when / age range, never who). Ids are null for them on the server.
+  const fetchTeaser = useCallback(async (userId: string): Promise<TeaserLike[]> => {
+    const { data, error } = await supabaseRpc('get_likers_teaser', { p_limit: LIKERS_PAGE_SIZE, p_offset: 0 });
+    if (error) throw error;
+    const rows = (Array.isArray(data) ? data : []) as { liked_at?: string | null; age_bucket?: string | null; age?: number | null; country?: string | null }[];
+    const next = rows.map((r) => ({
+      likedAt: String(r?.liked_at ?? ''),
+      ageBucket: r?.age_bucket ?? null,
+      age: typeof r?.age === 'number' && r.age >= 18 ? r.age : null,
+      country: typeof r?.country === 'string' && r.country.trim() ? r.country.trim() : null,
+    }));
+    teaserCache.set(userId, next);
+    return next;
+  }, [supabaseRpc]);
+
+  // Free members: the blurred photo for each teaser card, fetched after the cards are on screen (they show
+  // the soft gradient until then). Asked once per set of likes; a failure just keeps the gradient.
+  useEffect(() => {
+    const userId = currentUser?.id;
+    if (!userId || isPremium !== false || teaser.length === 0) return;
+    const known = teaserPreviewCache.get(userId) ?? {};
+    const missing = teaser.filter((like) => like.likedAt && !(like.likedAt in known));
+    if (missing.length === 0) {
+      setTeaserPreviews((prev) => (prev === known ? prev : known));
+      return;
+    }
+    // The teaser list is re-set a few times while the page settles (cache, then fresh): one request covers
+    // them all, and its answer is kept even if the list was re-set meanwhile (no cancel on re-run).
+    const askKey = `${userId}|${teaser.length}|${teaser[0]?.likedAt}`;
+    if (teaserPreviewAskedRef.current === askKey) return;
+    teaserPreviewAskedRef.current = askKey;
+    (async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke('liked-teaser-previews', {
+          body: { offset: 0, limit: LIKERS_PAGE_SIZE },
+        });
+        if (error || !data) return;
+        const list = (data as { previews?: { likedAt?: string; preview?: string | null }[] }).previews ?? [];
+        const merged: Record<string, string> = { ...(teaserPreviewCache.get(userId) ?? {}) };
+        for (const row of list) {
+          if (!row?.likedAt) continue;
+          const preview = typeof row.preview === 'string' && row.preview.startsWith('data:image/') ? row.preview : '';
+          merged[String(row.likedAt)] = preview;
+        }
+        teaserPreviewCache.set(userId, merged);
+        setTeaserPreviews(merged);
+      } catch {
+        // Keep the gradient cards; a later visit asks again.
+        teaserPreviewAskedRef.current = '';
+      }
+    })();
+  }, [currentUser?.id, isPremium, teaser]);
+
   // Shared data fetching logic - one page at a time. `offset` defaults to 0
   // for the normal/cached/background-refresh path; loadMoreLikers (below)
   // is the only caller that passes a non-zero offset, for real
@@ -426,7 +515,7 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
 
   // Background fetching function
   const fetchLikersInBackground = useCallback(async () => {
-    if (!currentUser?.id || backgroundFetchingRef.current) return;
+    if (!currentUser?.id || backgroundFetchingRef.current || !premiumKnown) return;
     // This only ever re-fetches the first page - once the user has loaded
     // pages beyond it via "Load More", letting this proceed would silently
     // discard everything past page 1 the moment it runs.
@@ -435,6 +524,10 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
     likedMeLastBackgroundFetchAt.set(currentUser.id, Date.now());
 
     try {
+      if (!isPremium) {
+        setTeaser(await fetchTeaser(currentUser.id));
+        return;
+      }
       const result = await fetchLikersData(currentUser.id);
       if (result) {
         const { likers: newLikers, userImages: newUserImages, hasMore } = result;
@@ -473,7 +566,7 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
     } finally {
       backgroundFetchingRef.current = false;
     }
-  }, [currentUser?.id, fetchLikersData]);
+  }, [currentUser?.id, fetchLikersData, fetchTeaser, isPremium, premiumKnown]);
 
   // ⭐ ANDROID OPTIMIZATION: Lighter preload - skip createImageBitmap on Android (causes lag)
   const preloadFirstProfilesWithBlobs = useCallback(async (
@@ -546,6 +639,15 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
         setLoading(true);
       }
 
+      if (!isPremium) {
+        // Free: the teaser only - no liker ids, profiles or photos are ever downloaded.
+        setLikers([]);
+        setUserImages({});
+        setHasMoreLikers(false);
+        setTeaser(await fetchTeaser(currentUser.id));
+        return;
+      }
+
       const result = await fetchLikersData(currentUser.id);
       if (result) {
         const { likers: newLikers, userImages: newUserImages, hasMore } = result;
@@ -593,7 +695,7 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
         setLoading(false);
       }
     }
-  }, [currentUser?.id, toast, t, fetchLikersData, preloadFirstProfilesWithBlobs]);
+  }, [currentUser?.id, toast, t, fetchLikersData, fetchTeaser, isPremium, preloadFirstProfilesWithBlobs]);
 
   // Fetches the next page beyond what's already loaded and appends it -
   // real pagination, not just a bigger cap. Only relevant once an account
@@ -702,6 +804,26 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
       return;
     }
 
+    if (!premiumKnown) return;
+
+    if (!isPremium) {
+      // Free: never show (or keep) a cached list of real likers - e.g. one MainApp preloaded, or one
+      // left from when this account still had Premium. The teaser count shows from memory at once.
+      setLikers([]);
+      setUserImages({});
+      setHasMoreLikers(false);
+      const cachedTeaser = teaserCache.get(currentUser.id);
+      if (cachedTeaser) {
+        setTeaser(cachedTeaser);
+        setLoading(false);
+        const lastFetch = likedMeLastBackgroundFetchAt.get(currentUser.id) || 0;
+        if (Date.now() - lastFetch > LIKED_ME_BACKGROUND_REFRESH_THROTTLE) fetchLikersInBackground();
+      } else {
+        fetchLikers();
+      }
+      return;
+    }
+
     // 1) Try in-memory cache
     let cached = likedMeCache.get(currentUser.id) as LikedMeCacheValue | undefined;
 
@@ -734,7 +856,7 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
     }
 
     checkLockoutStatus();
-  }, [currentUser?.id, checkLockoutStatus, fetchLikers, fetchLikersInBackground]);
+  }, [currentUser?.id, isPremium, premiumKnown, checkLockoutStatus, fetchLikers, fetchLikersInBackground]);
 
   // ⭐ ANDROID OPTIMIZATION: Increased polling interval (60s instead of 30s)
   useEffect(() => {
@@ -1538,6 +1660,8 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
     );
   }, [selectedProfile, slides, previewHighlights, signHighlights, selectedProfileFavorites, musicHighlight, slideBackgroundColors, currentSlide, showMoreInfo, report.open, detailsProfile, hasProfileDetails, calculateAge, t, ageByLikerId, getSafeImageSrc, swipeHintDir, isSwipeDragging, swipeExitDirection, handleSwipePointerDown, handleSwipePointerMove, handleSwipePointerUp, handleSwipePointerCancel, captionedPhotos, secondPhotoAnchor, showAbout, showVerifiedBadge]);
 
+  const listCount = isPremium ? likers.length : teaser.length;
+
   // ⭐ All early returns MUST be after all hooks
   if (loading) {
     return (
@@ -1589,7 +1713,9 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-baseline gap-2">
             <h1 className="truncate text-lg font-semibold text-white">{t('matches.peopleWhoLikedYou')}</h1>
-            <span className="shrink-0 text-sm text-white/45" aria-label={t('matches.peopleCount', { count: likers.length })}>{likers.length}</span>
+            <span className="shrink-0 text-sm text-white/45" aria-label={t('matches.peopleCount', { count: listCount })}>
+              {listCount}{!isPremium && teaser.length >= LIKERS_PAGE_SIZE ? '+' : ''}
+            </span>
           </div>
           {!isPremium && (
             <Button variant="premium" size="sm" className="shrink-0"
@@ -1604,7 +1730,70 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
       </div>
 
       <div className="flex-1 overflow-y-auto overscroll-y-contain p-4 pb-24 bg-black" ref={scrollContainerRef}>
-        {likers.length === 0 ? (
+        {!isPremium && teaser.length > 0 ? (
+          <>
+            {/* Free: people really liked you - who they are is the Premium part. Generic silhouettes
+                (Circle's locked style): no id, photo, name or city of a liker ever reaches this device. */}
+            <p className="px-2 pb-3 text-center text-sm text-white/60">
+              {t('matches.teaserHint', {
+                count: teaser.length,
+                defaultValue: '{{count}} people like you. Go Premium to see who and like them back.',
+              })}
+            </p>
+            <div className="grid grid-cols-2 gap-3 px-2 md:grid-cols-3 md:gap-8 md:px-8 lg:grid-cols-4 lg:gap-14 lg:px-12 max-w-[1400px] mx-auto">
+              {teaser.map((like, index) => {
+                const seed = `${like.likedAt}#${index}`;
+                const h = hueFromString(seed);
+                const age = formatAgeBucket(like.ageBucket);
+                const preview = teaserPreviews[like.likedAt] || '';
+                return (
+                  <Card
+                    key={seed}
+                    className="liked-teaser-card dl-soft-card cursor-pointer flex flex-col h-full overflow-hidden rounded-2xl"
+                    onClick={() => openPremiumUpgrade()}
+                    role="button"
+                    aria-label={likedMeTrialEligible ? 'Start a free Premium trial to see who liked you' : t('matches.upgradeToPremium')}
+                  >
+                    <div className="relative aspect-[3/4] w-full overflow-hidden">
+                      <div
+                        className="ci-locked-photo absolute inset-0"
+                        style={{ ['--h' as string]: h, ['--h2' as string]: (h + 40) % 360 }}
+                        aria-hidden="true"
+                      >
+                        {!preview && <span className="ci-av" style={{ ['--h' as string]: h, ['--h2' as string]: (h + 40) % 360 }} />}
+                      </div>
+                      {preview && (
+                        // 12x16 server preview, scaled up and blurred: a real person, nothing recognisable.
+                        <img
+                          src={preview}
+                          alt=""
+                          aria-hidden="true"
+                          draggable={false}
+                          className="liked-teaser-blur absolute inset-0 h-full w-full object-cover"
+                        />
+                      )}
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                        <div className="dl-soft-badge rounded-full p-2.5">
+                          <Lock className="w-5 h-5 text-pink-100" />
+                        </div>
+                      </div>
+                    </div>
+                    <CardContent className="px-3 py-2.5 flex-1">
+                      {/* Name: a blurred stand-in (never the real one). Age and country: readable. */}
+                      <h3 className="flex min-w-0 items-center font-semibold text-white text-sm">
+                        <BlurredName seed={seed} className="min-w-0" />
+                        {(like.age ?? age) && <span className="shrink-0">, {like.age ?? age}</span>}
+                      </h3>
+                      {like.country && (
+                        <p className="text-xs text-white/50 truncate">{like.country}</p>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          </>
+        ) : (isPremium ? likers.length === 0 : true) ? (
           <div className="flex items-center justify-center h-full">
             <div className="text-center">
               <Users className="w-10 h-10 text-white/25 mx-auto mb-3" />
@@ -1683,7 +1872,7 @@ const LikedMePage = ({ currentUser, isPremium = false, isActiveTab = true, onNav
           </div>
         )}
 
-        {hasMoreLikers && likers.length > 0 && (
+        {isPremium && hasMoreLikers && likers.length > 0 && (
           <div className="flex justify-center pt-4">
             <Button variant="line" size="sm" className="text-white"
               onClick={loadMoreLikers}

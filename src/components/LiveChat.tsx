@@ -55,7 +55,7 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
     if (msg.includes('agent') || msg.includes('speak to') || msg.includes('talk to') || 
         msg.includes('real person') || msg.includes('human') || msg.includes('representative') || 
         msg.includes('live person') || msg.includes('actual person') || msg.includes('customer service')) {
-      return "🎧 CONNECT WITH OUR TEAM\n\nI'd be happy to connect you with a real person!\n\n📧 Email: driploveinfo@gmail.com\n⏰ Response: Within 24 hours\n\n📝 Please include:\n• Your registered email address\n• Screenshot (if applicable)\n• Detailed description of your concern\n\nOur dedicated support team personally reviews every message and guarantees a resolution.\n\nIn the meantime, is there anything else I can help you with?";
+      return "🎧 CONNECT WITH OUR TEAM\n\nI'd be happy to connect you with a real person!\n\n📧 Email: info@driplove.love\n⏰ Response: Within 24 hours\n\n📝 Please include:\n• Your registered email address\n• Screenshot (if applicable)\n• Detailed description of your concern\n\nOur dedicated support team personally reviews every message and guarantees a resolution.\n\nIn the meantime, is there anything else I can help you with?";
     }
 
     // Video/Voice calls
@@ -80,12 +80,12 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
 
     // Payment error
     if (msg.includes('payment error') || msg.includes('payment fail') || msg.includes('payment issue') || msg.includes('payment problem') || msg.includes('billing error') || msg.includes('card declined') || msg.includes('transaction fail') || msg.includes('payment not going') || msg.includes('payment isn\'t going') || msg.includes('can\'t pay') || msg.includes('cant pay') || msg.includes('payment help') || msg.includes('how to pay') || msg.includes('payment method') || msg.includes('add payment')) {
-      return "💳 PAYMENT SUPPORT\n\nSorry you're having payment trouble - let's sort it out.\n\n🍎 iOS: billed through Apple Pay. Add or update a card under Settings → Wallet & Apple Pay.\n\n🤖 Android: billed through Google Play. Add or update a card under the Play Store → Payments & subscriptions.\n\n⚠️ NOT GOING THROUGH?\n• Double-check your card details\n• Make sure you have sufficient funds\n• Confirm the Play Store/App Store itself isn't showing its own error\n\n📧 Still stuck? driploveinfo@gmail.com with your registered email, a screenshot, and when it happened. We reply within 24 hours.";
+      return "💳 PAYMENT SUPPORT\n\nSorry you're having payment trouble - let's sort it out.\n\n🍎 iOS: billed through Apple Pay. Add or update a card under Settings → Wallet & Apple Pay.\n\n🤖 Android: billed through Google Play. Add or update a card under the Play Store → Payments & subscriptions.\n\n⚠️ NOT GOING THROUGH?\n• Double-check your card details\n• Make sure you have sufficient funds\n• Confirm the Play Store/App Store itself isn't showing its own error\n\n📧 Still stuck? info@driplove.love with your registered email, a screenshot, and when it happened. We reply within 24 hours.";
     }
 
     // Premium cost / pricing
     if (msg.includes('price') || msg.includes('cost') || msg.includes('how much') || msg.includes('pricing')) {
-      return "💰 PREMIUM PRICING\n\nSee the current price for your account (and whether you qualify for a free trial) at:\n👉 Profile → Upgrade to Premium\n\nBilled monthly through Apple Pay (iOS) or Google Play (Android), cancel anytime - you keep premium until the period you paid for ends.\n\n📧 Payment issues: driploveinfo@gmail.com";
+      return "💰 PREMIUM PRICING\n\nSee the current price for your account (and whether you qualify for a free trial) at:\n👉 Profile → Upgrade to Premium\n\nBilled monthly through Apple Pay (iOS) or Google Play (Android), cancel anytime - you keep premium until the period you paid for ends.\n\n📧 Payment issues: info@driplove.love";
     }
 
     // Premium features / what premium includes
@@ -95,7 +95,7 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
 
     // Cancel subscription
     if (msg.includes('cancel') || msg.includes('unsubscribe') || msg.includes('stop subscription') || msg.includes('end subscription')) {
-      return "❌ CANCEL SUBSCRIPTION\n\nWe're sad to see you go, but here's how:\n\n📱 STEPS:\n1. Go to Profile\n2. Open Account Actions\n3. Tap 'Manage account'\n4. Tap 'Cancel Subscription'\n5. Confirm cancellation\n\n📝 IMPORTANT:\n• Premium features remain active until your billing period ends\n• You won't be charged again\n• You can resubscribe anytime\n\n💭 Changed your mind? We'd love to know how we can improve! Email us at driploveinfo@gmail.com";
+      return "❌ CANCEL SUBSCRIPTION\n\nWe're sad to see you go, but here's how:\n\n📱 STEPS:\n1. Go to Profile\n2. Open Account Actions\n3. Tap 'Manage account'\n4. Tap 'Cancel Subscription'\n5. Confirm cancellation\n\n📝 IMPORTANT:\n• Premium features remain active until your billing period ends\n• You won't be charged again\n• You can resubscribe anytime\n\n💭 Changed your mind? We'd love to know how we can improve! Email us at info@driplove.love";
     }
 
     // Explore more countries
@@ -110,7 +110,7 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
 
     // Daily swipes
     if (msg.includes('swipe') || msg.includes('daily limit') || msg.includes('how many') || msg.includes('swipes left') || msg.includes('out of swipes')) {
-      return "👆 DAILY SWIPES\n\n🆓 FREE: about 15-20 swipes per day, resetting daily.\n\n💎 PREMIUM: unlimited swipes, no waiting.\n\n👉 Upgrade: Profile → Upgrade to Premium";
+      return "👆 DAILY SWIPES\n\n🆓 FREE: 50 likes a day, resetting daily.\n\n💎 PREMIUM: unlimited swipes, no waiting.\n\n👉 Upgrade: Profile → Upgrade to Premium";
     }
 
     // Reporting users / safety
@@ -125,7 +125,7 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
 
     // Advertising
     if (msg.includes('advertis') || msg.includes('promote') || msg.includes('business') || msg.includes('marketing') || msg.includes('sponsor')) {
-      return "📢 ADVERTISING ON DRIPLOVE\n\nReach thousands of engaged users!\n\n🎯 BENEFITS:\n• Location-based targeting\n• Demographic targeting\n• High engagement rates\n• Brand-safe environment\n• Customized campaigns\n\n📊 OUR AUDIENCE:\n• Young professionals\n• Active daily users\n• High purchasing intent\n\n📧 INTERESTED?\nEmail: driploveinfo@gmail.com\n\nWe'll create a custom advertising package tailored to your goals!";
+      return "📢 ADVERTISING ON DRIPLOVE\n\nReach thousands of engaged users!\n\n🎯 BENEFITS:\n• Location-based targeting\n• Demographic targeting\n• High engagement rates\n• Brand-safe environment\n• Customized campaigns\n\n📊 OUR AUDIENCE:\n• Young professionals\n• Active daily users\n• High purchasing intent\n\n📧 INTERESTED?\nEmail: info@driplove.love\n\nWe'll create a custom advertising package tailored to your goals!";
     }
 
     // Change password
@@ -140,7 +140,7 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
 
     // Features
     if (msg.includes('feature') || msg.includes('can i') || msg.includes('what can') || msg.includes('how does') || msg.includes('app work')) {
-      return "📱 DRIPLOVE FEATURES\n\n🆓 FREE:\n• Build your profile\n• ~15-20 swipes/day\n• Match, chat, video/voice calls\n• Face verification\n\n💎 PREMIUM adds:\n• Unlimited swipes\n• See everyone who liked you\n• Reverse passes (undo)\n• Up to 3 extra countries\n• Fewer ads, priority support\n\n👉 Upgrade: Profile → Upgrade to Premium";
+      return "📱 DRIPLOVE FEATURES\n\n🆓 FREE:\n• Build your profile\n• 50 likes a day\n• Match, chat, video/voice calls\n• Face verification\n\n💎 PREMIUM adds:\n• Unlimited swipes\n• See everyone who liked you\n• Reverse passes (undo)\n• Up to 3 extra countries\n• Fewer ads, priority support\n\n👉 Upgrade: Profile → Upgrade to Premium";
     }
 
     // Match/Dating help
@@ -150,12 +150,12 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
 
     // Safety/Privacy
     if (msg.includes('safe') || msg.includes('privacy') || msg.includes('security') || msg.includes('data') || msg.includes('information')) {
-      return "🔒 SAFETY & PRIVACY\n\n✅ YOUR SECURITY:\n• Face verification required\n• End-to-end encrypted chats\n• Report & block features\n• 24/7 moderation team\n\n🛡️ YOUR PRIVACY:\n• Your data is encrypted\n• We never share personal info\n• Control what's visible on profile\n• Delete account anytime\n\n📱 SAFETY TIPS:\n• Never share personal/financial info\n• Video call before meeting\n• Meet in public places first\n• Tell a friend about dates\n\n📧 Questions? driploveinfo@gmail.com";
+      return "🔒 SAFETY & PRIVACY\n\n✅ YOUR SECURITY:\n• Face verification required\n• End-to-end encrypted chats\n• Report & block features\n• 24/7 moderation team\n\n🛡️ YOUR PRIVACY:\n• Your data is encrypted\n• We never share personal info\n• Control what's visible on profile\n• Delete account anytime\n\n📱 SAFETY TIPS:\n• Never share personal/financial info\n• Video call before meeting\n• Meet in public places first\n• Tell a friend about dates\n\n📧 Questions? info@driplove.love";
     }
 
     // Account issues / login
     if (msg.includes('account') || msg.includes('login') || msg.includes('sign in') || msg.includes('cant log') || msg.includes("can't log")) {
-      return "🔑 ACCOUNT HELP\n\n🔄 LOGIN ISSUES:\n• Check your internet connection\n• Update to the latest app version\n• Clear app cache\n• Try logging in with the same method you signed up\n\n📧 FORGOT PASSWORD:\n• Tap 'Forgot Password' on login\n• Check email for reset link\n\n🍎 GOOGLE/APPLE ISSUES:\n• Make sure you're using the same account\n• Check your Google/Apple account status\n\n📧 Still stuck? Email: driploveinfo@gmail.com with your registered email address.";
+      return "🔑 ACCOUNT HELP\n\n🔄 LOGIN ISSUES:\n• Check your internet connection\n• Update to the latest app version\n• Clear app cache\n• Try logging in with the same method you signed up\n\n📧 FORGOT PASSWORD:\n• Tap 'Forgot Password' on login\n• Check email for reset link\n\n🍎 GOOGLE/APPLE ISSUES:\n• Make sure you're using the same account\n• Check your Google/Apple account status\n\n📧 Still stuck? Email: info@driplove.love with your registered email address.";
     }
 
     // Notifications
@@ -170,7 +170,7 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
 
     // Contact support
     if (msg.includes('support') || msg.includes('email') || msg.includes('contact') || msg.includes('help')) {
-      return "📧 CONTACT SUPPORT\n\n🎧 Email: driploveinfo@gmail.com\n⏰ Response: Within 24 hours\n\n📝 FOR FASTER HELP, INCLUDE:\n• Your registered email\n• Screenshots (if applicable)\n• Detailed description\n• Your device type (iPhone/Android)\n\n✅ WE GUARANTEE:\n• Personal response (not automated!)\n• Issue resolution\n• Follow-up if needed\n\n💬 I'm also here to help! What's on your mind?";
+      return "📧 CONTACT SUPPORT\n\n🎧 Email: info@driplove.love\n⏰ Response: Within 24 hours\n\n📝 FOR FASTER HELP, INCLUDE:\n• Your registered email\n• Screenshots (if applicable)\n• Detailed description\n• Your device type (iPhone/Android)\n\n✅ WE GUARANTEE:\n• Personal response (not automated!)\n• Issue resolution\n• Follow-up if needed\n\n💬 I'm also here to help! What's on your mind?";
     }
 
     // Greetings
@@ -190,12 +190,12 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
 
     // App not working
     if (msg.includes('not working') || msg.includes('bug') || msg.includes('crash') || msg.includes('error') || msg.includes('broken') || msg.includes('stuck')) {
-      return "🔧 TROUBLESHOOTING\n\n📱 QUICK FIXES:\n1. Close and reopen the app completely\n2. Check your internet connection\n3. Update to the latest version\n4. Clear app cache\n5. Restart your phone\n\n📲 TO UPDATE:\n• iOS: App Store → Updates\n• Android: Play Store → Updates\n\n🔄 Still having issues?\nTry uninstalling and reinstalling the app.\n\n📧 Persistent problems? Email: driploveinfo@gmail.com with:\n• Your device type\n• App version\n• Description of the issue\n• Screenshot if possible";
+      return "🔧 TROUBLESHOOTING\n\n📱 QUICK FIXES:\n1. Close and reopen the app completely\n2. Check your internet connection\n3. Update to the latest version\n4. Clear app cache\n5. Restart your phone\n\n📲 TO UPDATE:\n• iOS: App Store → Updates\n• Android: Play Store → Updates\n\n🔄 Still having issues?\nTry uninstalling and reinstalling the app.\n\n📧 Persistent problems? Email: info@driplove.love with:\n• Your device type\n• App version\n• Description of the issue\n• Screenshot if possible";
     }
 
     // Super Like or special features
     if (msg.includes('super') || msg.includes('boost') || msg.includes('spotlight')) {
-      return "⭐ SPECIAL FEATURES\n\n💎 PREMIUM PERKS:\n• Priority placement in DripCheck\n• Your profile shown to more people\n• Stand out from the crowd\n• Increased visibility\n\n🚀 TO GET NOTICED:\n• Upgrade to Premium\n• Complete your profile 100%\n• Add quality photos\n• Be active daily\n\n👉 Upgrade: Profile → Upgrade to Premium";
+      return "⭐ SPECIAL FEATURES\n\n💎 PREMIUM PERKS:\n• Unlimited likes\n• See everyone who liked you\n• Undo a pass\n• Match in up to 3 extra countries\n\n🚀 TO GET NOTICED:\n• Complete your profile 100%\n• Add quality photos\n• Be active daily\n\n👉 Upgrade: Profile → Upgrade to Premium";
     }
 
     // Age/Preferences
@@ -204,7 +204,7 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
     }
 
     // Default response - more helpful and engaging
-    return "Thanks for your message! 💬\n\nI'm here to help with:\n\n💎 Premium features & pricing\n✏️ Profile editing & photos\n🌍 Country exploration\n❤️ Who liked you\n🛡️ Reporting & safety\n💳 Payment issues\n📢 Advertising opportunities\n🔐 Account & password\n📹 Video/voice calls\n🔔 Notifications\n\n📝 Just type your question or tap a quick reply!\n\n🎧 Need a human? Email: driploveinfo@gmail.com";
+    return "Thanks for your message! 💬\n\nI'm here to help with:\n\n💎 Premium features & pricing\n✏️ Profile editing & photos\n🌍 Country exploration\n❤️ Who liked you\n🛡️ Reporting & safety\n💳 Payment issues\n📢 Advertising opportunities\n🔐 Account & password\n📹 Video/voice calls\n🔔 Notifications\n\n📝 Just type your question or tap a quick reply!\n\n🎧 Need a human? Email: info@driplove.love";
   };
 
   const handleSendMessage = (messageText?: string) => {
@@ -377,7 +377,7 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
             </Button>
           </div>
           <p className="text-xs text-gray-500 mt-2 text-center">
-            Powered by DripLove • Need a human? Email driploveinfo@gmail.com
+            Powered by DripLove • Need a human? Email info@driplove.love
           </p>
         </div>
       </DialogContent>

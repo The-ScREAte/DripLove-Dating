@@ -54,6 +54,26 @@ const entryStaticClosure = (getModuleInfo: (id: string) => { importedIds: readon
   return closure;
 };
 
+// Modules a signed-in member's launch reaches through static imports from MainApp and the first tab (DripCheck).
+// They all download before the first card can show, so they are kept together in one chunk (see 'launch-shared'
+// below) instead of being folded into whichever page chunk Rollup met first - that used to make every launch also
+// download the admin page, the profile editors and the purchase plugin.
+let launchClosureCache: Set<string> | null = null;
+const launchStaticClosure = (getModuleInfo: (id: string) => { importedIds: readonly string[] } | null): Set<string> => {
+  if (launchClosureCache) return launchClosureCache;
+  const closure = new Set<string>();
+  const stack = [path.resolve(__dirname, 'src/components/MainApp.tsx'), path.resolve(__dirname, 'src/components/DiscoverPage.tsx')];
+  while (stack.length) {
+    const cur = stack.pop() as string;
+    if (closure.has(cur) || cur.startsWith('\0') || cur.includes('node_modules')) continue;
+    closure.add(cur);
+    const info = getModuleInfo(cur);
+    if (info) for (const dep of info.importedIds) stack.push(dep);
+  }
+  launchClosureCache = closure;
+  return closure;
+};
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   // Web must use absolute base so routes like /r/:id can load assets.
@@ -251,6 +271,16 @@ export default defineConfig(({ mode }) => ({
           // profile-card helpers...) to a hand-kept list.
           if (!id.includes('node_modules') && entryStaticClosure(getModuleInfo).has(id)) {
             return 'app-core';
+          }
+
+          // Everything else the launch needs statically (shared utils, popups, boost, Break the ice, the DripCheck card
+          // parts) - one chunk next to MainApp/DripCheck, so no unrelated page code rides along with it.
+          if (id.includes('/src/components/MainApp.')) {
+            return 'main-app';
+          }
+          if (!id.includes('node_modules') && !id.includes('/src/components/DiscoverPage.')
+              && launchStaticClosure(getModuleInfo).has(id)) {
+            return 'launch-shared';
           }
 
           // Tiny lazy route: with experimentalMinChunkSize Rollup merged it into

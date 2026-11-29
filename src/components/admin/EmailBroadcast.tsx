@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { friendlyAdminError, serverMessageOr } from '@/utils/adminErrors';
 import { adminGetProfiles } from '@/utils/adminProfiles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -351,7 +352,9 @@ export default function EmailBroadcast({ cloneSeed }: EmailBroadcastProps = {}) 
       console.error('Error sending emails:', error);
       toast({
         title: 'Error',
-        description: error instanceof Error ? error.message : 'Failed to send emails',
+        description: error instanceof Error && !(error as { code?: string }).code
+          ? serverMessageOr(error.message, 'Could not send the emails.')
+          : friendlyAdminError(error, 'Could not send the emails.'),
         variant: 'destructive',
       });
     } finally {
@@ -413,7 +416,7 @@ export default function EmailBroadcast({ cloneSeed }: EmailBroadcastProps = {}) 
                   <Checkbox
                     checked={selectedCountries.has(country.code)}
                     onCheckedChange={() => toggleCountry(country.code)}
-                    className="h-3.5 w-3.5 data-[state=checked]:bg-purple-600"
+                    className="min-h-0 h-3.5 w-3.5 data-[state=checked]:bg-purple-600"
                   />
                   <div className="min-w-0">
                     <div className="font-medium text-[11px] truncate">{country.name}</div>
@@ -584,7 +587,7 @@ export default function EmailBroadcast({ cloneSeed }: EmailBroadcastProps = {}) 
                       <Checkbox
                         checked={selectedUsers.has(user.id)}
                         onCheckedChange={() => toggleUser(user.id)}
-                        className="h-3.5 w-3.5 data-[state=checked]:bg-purple-600"
+                        className="min-h-0 h-3.5 w-3.5 data-[state=checked]:bg-purple-600"
                       />
                       <div className="flex-1 min-w-0">
                         <span className="font-medium text-[11px] truncate block">

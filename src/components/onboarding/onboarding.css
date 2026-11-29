@@ -352,9 +352,38 @@ html[data-motion='lite'] .ob-step > *, html[data-motion='reduced'] .ob-step > * 
   border: 1px solid var(--ob-border);
 }
 .ob-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.ob-photo-actions { position: absolute; top: 4px; right: 4px; display: flex; gap: 4px; z-index: 2; }
-.ob-photo-actions > button { width: 26px; height: 26px; min-width: 0; min-height: 0; padding: 0; }
-.ob-photo-actions > button svg { width: 13px; height: 13px; }
+/* Remove sits in the top-right corner, crop in the bottom-right: each is a full 44px tap target
+   whose visible circle stays small, so the photo itself is still what you see. */
+.ob-photo-action {
+  position: absolute;
+  right: 0;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 9999px;
+  color: #fff;
+  -webkit-tap-highlight-color: transparent;
+}
+.ob-photo-action[data-pos='top'] { top: 0; }
+.ob-photo-action[data-pos='bottom'] { bottom: 0; }
+.ob-photo-action > span {
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  transition: background-color var(--dl-dur-fast) var(--dl-ease-out), transform var(--dl-dur-fast) var(--dl-ease-out);
+}
+.ob-photo-action svg { width: 15px; height: 15px; }
+.ob-photo-action:active > span { background: rgba(0, 0, 0, 0.75); transform: scale(0.94); }
+.ob-photo-action:focus-visible { outline: none; }
+.ob-photo-action:focus-visible > span { outline: 2px solid var(--ob-accent); outline-offset: 1px; }
 .ob-photo-badge {
   position: absolute;
   left: 5px;
@@ -368,16 +397,19 @@ html[data-motion='lite'] .ob-step > *, html[data-motion='reduced'] .ob-step > * 
 }
 .ob-photo-status {
   position: absolute;
-  left: 5px;
-  top: 5px;
-  width: 20px;
-  height: 20px;
+  left: 7px;
+  top: 7px;
+  width: 22px;
+  height: 22px;
   border-radius: 9999px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #fff;
 }
+.ob-photo-status[data-tone='ok'] { background: #16a34a; }
+/* added, checked when you finish: a calm, neutral mark - nothing is wrong */
+.ob-photo-status[data-tone='calm'] { background: rgba(0, 0, 0, 0.55); color: rgba(255, 255, 255, 0.9); }
 .ob-photo-overlay {
   position: absolute;
   inset: 0;
@@ -418,36 +450,12 @@ html[data-motion='lite'] .ob-step > *, html[data-motion='reduced'] .ob-step > * 
 .ob-suggest-title { margin: 0; font-size: 13.5px; font-weight: 600; line-height: 1.3; color: var(--ob-text); }
 .ob-suggest-sub { margin: 1px 0 0; font-size: 12.5px; line-height: 1.35; color: var(--ob-text-muted); }
 .ob-suggest-actions { flex: none; display: flex; align-items: center; gap: 14px; padding-left: 2px; }
-.ob-suggest-actions > button { min-height: 32px; }
+.ob-suggest-actions > button { min-height: 44px; }
 @keyframes ob-suggest-in {
   from { opacity: 0; transform: translateY(4px); }
 }
 html[data-motion='reduced'] .ob-suggest { animation: none; }
 @media (prefers-reduced-motion: reduce) { .ob-suggest { animation: none; } }
-
-/* ---------- photo tips sheet ---------- */
-.ob-sheet-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.ob-tip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 14px;
-  background: var(--ob-surface);
-  font-size: 14px;
-  line-height: 1.25;
-}
-.ob-tip-icon {
-  flex: none;
-  width: 34px;
-  height: 34px;
-  border-radius: 9999px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.ob-tip-icon[data-kind='do'] { background: var(--ob-success-soft); color: var(--ob-success); }
-.ob-tip-icon[data-kind='avoid'] { background: rgba(248, 113, 113, 0.14); color: var(--ob-danger); }
 
 /* ---------- small screens ---------- */
 @media (max-width: 359px) {
@@ -494,36 +502,217 @@ html[data-motion='reduced'] .ob-suggest { animation: none; }
   15% { opacity: 0.95; }
   100% { opacity: 0; transform: translate3d(var(--x, 0px), var(--rise, -92px), 0) scale(1.15); }
 }
-/* ================= demonstrations ================= */
-.ob-examples { padding: 14px; border-radius: var(--ob-radius); border: 1px solid var(--ob-border); background: var(--ob-surface); }
-.ob-examples-row { display: grid; gap: 10px; margin-top: 8px; }
-.ob-examples-row[data-cols='3'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.ob-examples-row[data-cols='4'] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.ob-example { margin: 0; text-align: center; }
-.ob-example-art {
-  position: relative;
-  aspect-ratio: 1;
-  border-radius: 14px;
+/* ================= photo guide (sheet + the small preview on the photo step) ================= */
+/* The sheet is a column: everything scrolls except the button, which is always in reach. */
+.ob-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: 92vh;
+  max-height: 92dvh;
+  border-top-left-radius: 24px;
+  border-top-right-radius: 24px;
   overflow: hidden;
-  border: 2px solid var(--ob-success);
 }
-.ob-example[data-good='false'] .ob-example-art { border-color: var(--ob-danger); }
-.ob-example-art svg { display: block; width: 100%; height: 100%; }
-.ob-example-badge {
+.ob-guide-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 22px 20px 14px;
+}
+.ob-guide-close {
   position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 20px;
-  height: 20px;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
   border-radius: 9999px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--ob-text-muted);
+}
+.ob-guide-close::before {
+  /* a solid circle behind the X, so it stays readable when the pictures scroll underneath */
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-radius: 9999px;
+  background: rgba(20, 20, 26, 0.88);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.ob-guide-close svg { position: relative; width: 18px; height: 18px; }
+.ob-guide-close:active::before { background: #2a2a33; }
+.ob-guide-close:focus-visible { outline: 2px solid var(--ob-accent); outline-offset: -2px; }
+.ob-guide-title {
+  margin: 0;
+  padding: 0 36px;
+  text-align: center;
+  font-size: 1.25rem;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  color: var(--ob-text);
+}
+.ob-guide-sub {
+  margin: 6px 0 0;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ob-text-muted);
+}
+.ob-guide-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ob-text);
+}
+.ob-guide-head-dot,
+.ob-guide-badge {
+  flex: none;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #06281b;
   background: var(--ob-success);
 }
-.ob-example[data-good='false'] .ob-example-badge { background: var(--ob-danger); }
-.ob-example figcaption { margin-top: 6px; font-size: 11.5px; line-height: 1.2; color: var(--ob-text-muted); }
+.ob-guide-head-dot { width: 20px; height: 20px; }
+.ob-guide-head-dot svg { width: 12px; height: 12px; }
+.ob-guide-head[data-good='false'] .ob-guide-head-dot,
+.ob-guide-card[data-good='false'] .ob-guide-badge { background: var(--ob-danger); color: #3b0a0a; }
+/* a row you swipe sideways: the half-visible card at the edge says "there's more" */
+.ob-guide-row {
+  display: flex;
+  gap: 10px;
+  margin: 0 -20px;
+  padding: 0 20px 2px;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding: 0 20px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.ob-guide-row::-webkit-scrollbar { display: none; }
+.ob-guide-card { flex: 0 0 37%; max-width: 168px; min-width: 0; scroll-snap-align: start; }
+.ob-guide-photo {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  border-radius: 16px;
+  overflow: hidden;
+  /* shown while (or if) the picture is still on its way - the caption carries the meaning */
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
+}
+.ob-guide-photo img,
+.ob-guide-photo svg { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ob-guide-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px rgba(52, 211, 153, 0.55);
+  pointer-events: none;
+}
+.ob-guide-card[data-good='false'] .ob-guide-photo::after { box-shadow: inset 0 0 0 1.5px rgba(248, 113, 113, 0.6); }
+.ob-guide-card[data-good='false'] .ob-guide-photo img { filter: saturate(0.85); }
+.ob-guide-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  width: 22px;
+  height: 22px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+.ob-guide-badge svg { width: 13px; height: 13px; }
+.ob-guide-caption {
+  margin: 7px 2px 0;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.86);
+}
+.ob-guide-never {
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--ob-border);
+  background: var(--ob-surface);
+}
+.ob-guide-never-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ob-text);
+}
+.ob-guide-never-title svg { width: 16px; height: 16px; color: var(--ob-accent); }
+.ob-guide-never ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.ob-guide-never li {
+  padding: 5px 10px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.88);
+}
+.ob-guide-never p { margin: 9px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--ob-text-faint); }
+.ob-guide-note { margin: 12px 0 0; text-align: center; font-size: 11.5px; color: var(--ob-text-faint); }
+.ob-guide-footer {
+  flex: none;
+  padding: 12px 20px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  background: #14141a;
+}
+@media (max-height: 700px) {
+  .ob-guide-scroll { padding-top: 18px; }
+  .ob-guide-card { flex-basis: 31%; }
+  .ob-guide-head { margin-top: 14px; }
+}
+
+/* the small "what makes a good photo?" preview under the Add button (before any photo is added) */
+.ob-peek {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--ob-radius);
+  border: 1px solid var(--ob-border);
+  background: var(--ob-surface);
+  color: var(--ob-text);
+  text-align: left;
+  transition: background-color var(--dl-dur-fast) var(--dl-ease-out);
+}
+.ob-peek:active { background: var(--ob-surface-2); }
+.ob-peek:focus-visible { outline: 2px solid var(--ob-accent); outline-offset: 2px; }
+.ob-peek-faces { flex: none; display: flex; }
+.ob-peek-faces img {
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  object-fit: cover;
+  object-position: 50% 22%;
+  border: 2px solid #17171d;
+  background: rgba(255, 255, 255, 0.1);
+}
+.ob-peek-faces img + img { margin-left: -12px; }
+.ob-peek-text { flex: 1 1 auto; min-width: 0; }
+.ob-peek-title { display: block; font-size: 14.5px; font-weight: 600; line-height: 1.3; }
+.ob-peek-sub { display: block; margin-top: 1px; font-size: 12.5px; line-height: 1.35; color: var(--ob-text-muted); }
+.ob-peek > svg { flex: none; width: 18px; height: 18px; color: var(--ob-text-faint); }
 
 .ob-demo-card {
   display: flex;
@@ -569,10 +758,6 @@ html[data-motion='lite'] .ob-oval-ring { animation-duration: 3.2s; }
   .ob-oval-ring, .ob-scan-line, .ob-burst-heart { animation: none; }
   .ob-burst { display: none; }
 }
-@media (max-width: 359px) {
-  .ob-examples-row[data-cols='4'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
 /* short screens: keep demos compact so the fields stay on the first screen */
 @media (max-height: 720px) {
   .ob-facedemo svg { height: 132px; width: auto; }
@@ -655,9 +840,6 @@ html[data-motion='lite'] .ob-oval-ring { animation-duration: 3.2s; }
 .ob-celebrate { text-align: center; padding-top: 4px; }
 .ob-celebrate .ob-title, .ob-celebrate .ob-hint { text-align: center; }
 .ob-celebrate .ob-logo { margin-bottom: 18px; }
-
-/* ================= photo tips sheet (vh before dvh) ================= */
-.ob-sheet { max-height: 92vh; max-height: 92dvh; }
 
 /* ================= on-screen keyboard: give the field room ================= */
 body.keyboard-open .ob-hero,

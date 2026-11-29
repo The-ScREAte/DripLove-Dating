@@ -81,7 +81,7 @@ interface PremiumUpgradeProps {
 }
 
 const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: PremiumUpgradeProps) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -605,17 +605,24 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
     }
   };
 
-  const features = useMemo(() => [
-    { name: t('premium.features.unlimitedSwipes.name'), free: t('premium.features.unlimitedSwipes.free'), premium: t('premium.features.unlimitedSwipes.premium'), icon: Heart },
-    { name: t('premium.features.reverseDislikes.name'), free: t('premium.features.reverseDislikes.free'), premium: t('premium.features.reverseDislikes.premium'), icon: RotateCcw },
-    { name: t('premium.features.seeWhoLiked.name'), free: t('premium.features.seeWhoLiked.free'), premium: t('premium.features.seeWhoLiked.premium'), icon: Users },
-    { name: t('premium.features.boost.name', 'Boost'), free: t('premium.features.boost.free', '1 x 15 min a day'), premium: t('premium.features.boost.premium', '20 min, any time'), icon: Zap },
-    { name: t('premium.features.unlockCountries.name'), free: t('premium.features.unlockCountries.free'), premium: t('premium.features.unlockCountries.premium'), icon: Globe },
-    { name: t('premium.features.circleUp.name'), free: t('premium.features.circleUp.free'), premium: t('premium.features.circleUp.premium'), icon: Circle },
-    { name: t('premium.features.filteredSearch.name'), free: t('premium.features.filteredSearch.free'), premium: t('premium.features.filteredSearch.premium'), icon: SlidersHorizontal },
-    { name: t('premium.features.adFrequency.name'), free: t('premium.features.adFrequency.free'), premium: t('premium.features.adFrequency.premium'), icon: X },
-    { name: t('premium.features.prioritySupport.name'), free: t('premium.features.prioritySupport.free'), premium: t('premium.features.prioritySupport.premium'), icon: Crown },
-  ], [t]);
+  // English names in sentence case (other languages keep their translations). The free daily swipe
+  // count is the real limit (50: discover_swipe on the server, FREE_DAILY_SWIPE_LIMIT in DripCheck) -
+  // this row used to say "15-20 per day".
+  const english = (i18n.resolvedLanguage || i18n.language || 'en').toLowerCase().startsWith('en');
+  const features = useMemo(() => {
+    const name = (key: string, en: string) => (english ? en : t(key));
+    return [
+      { name: name('premium.features.unlimitedSwipes.name', 'Daily swipes'), free: t('premium.features.unlimitedSwipes.freeCount', { count: 50, defaultValue: '{{count}} a day' }), premium: t('premium.features.unlimitedSwipes.premium'), icon: Heart },
+      { name: t('premium.features.reverseDislikes.name'), free: t('premium.features.reverseDislikes.free'), premium: t('premium.features.reverseDislikes.premium'), icon: RotateCcw },
+      { name: t('premium.features.seeWhoLiked.name'), free: t('premium.features.seeWhoLiked.free'), premium: t('premium.features.seeWhoLiked.premium'), icon: Users },
+      { name: t('premium.features.boost.name', 'Boost'), free: t('premium.features.boost.free', '1 x 15 min a day'), premium: t('premium.features.boost.premium', '20 min, any time'), icon: Zap },
+      { name: name('premium.features.unlockCountries.name', 'Extra countries'), free: t('premium.features.unlockCountries.free'), premium: t('premium.features.unlockCountries.premium'), icon: Globe },
+      { name: t('premium.features.circleUp.name'), free: t('premium.features.circleUp.free'), premium: t('premium.features.circleUp.premium'), icon: Circle },
+      { name: name('premium.features.filteredSearch.name', 'Filtered search'), free: t('premium.features.filteredSearch.free'), premium: t('premium.features.filteredSearch.premium'), icon: SlidersHorizontal },
+      { name: name('premium.features.adFrequency.name', 'Ads'), free: t('premium.features.adFrequency.free'), premium: t('premium.features.adFrequency.premium'), icon: X },
+      { name: name('premium.features.prioritySupport.name', 'Priority support'), free: t('premium.features.prioritySupport.free'), premium: t('premium.features.prioritySupport.premium'), icon: Crown },
+    ];
+  }, [t, english]);
 
   // Defense-in-depth: every screen that opens this component already checks
   // isPremium before doing so, but this component's own isPremium could still
@@ -793,7 +800,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
                     <Crown className="w-3.5 h-3.5 md:w-5 md:h-5 text-yellow-400" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-white text-[11px] md:text-base responsive-text truncate">{t('premium.features.allFutureFeatures.name')}</div>
+                    <div className="font-semibold text-white text-[11px] md:text-base responsive-text truncate">{english ? 'All future features' : t('premium.features.allFutureFeatures.name')}</div>
                     <div className="text-[10px] md:text-sm text-green-400 font-medium responsive-text">{t('premium.features.allFutureFeatures.premium')}</div>
                   </div>
                   <Check className="w-3.5 h-3.5 md:w-5 md:h-5 text-green-400 flex-shrink-0" />

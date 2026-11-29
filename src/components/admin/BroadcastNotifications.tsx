@@ -837,7 +837,7 @@ export default function BroadcastNotifications() {
   return (
     <div className="space-y-3">
       <div>
-        <h2 className="text-base font-semibold">Broadcast Notifications</h2>
+        <h2 className="text-base font-semibold text-white">Broadcast Notifications</h2>
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -918,7 +918,7 @@ export default function BroadcastNotifications() {
                       <Checkbox
                         checked={selectedCountries.has(country.code)}
                         onCheckedChange={() => toggleCountry(country.code)}
-                        className="h-3.5 w-3.5 data-[state=checked]:bg-purple-600"
+                        className="min-h-0 h-3.5 w-3.5 data-[state=checked]:bg-purple-600"
                       />
                       <div className="min-w-0">
                         <div className="font-medium text-[11px] truncate">{country.name}</div>
@@ -1006,7 +1006,7 @@ export default function BroadcastNotifications() {
                             <Checkbox
                               checked={selectedUsers.has(user.id)}
                               onCheckedChange={() => toggleUser(user.id)}
-                              className="h-3.5 w-3.5 data-[state=checked]:bg-purple-600"
+                              className="min-h-0 h-3.5 w-3.5 data-[state=checked]:bg-purple-600"
                             />
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-1.5">
@@ -1071,7 +1071,7 @@ export default function BroadcastNotifications() {
                     id="saveToProfile"
                     checked={saveToProfile}
                     onCheckedChange={(checked) => setSaveToProfile(checked as boolean)}
-                    className="h-3.5 w-3.5"
+                    className="min-h-0 h-3.5 w-3.5"
                   />
                   <label
                     htmlFor="saveToProfile"
@@ -1133,6 +1133,7 @@ export default function BroadcastNotifications() {
                       <Checkbox
                         checked={selectedHistoryIds.size > 0 && selectedHistoryIds.size === historyItems.length}
                         onCheckedChange={toggleSelectAllHistory}
+                        className="min-h-0"
                       />
                       Select all
                     </label>
@@ -1196,7 +1197,7 @@ export default function BroadcastNotifications() {
                                 <Checkbox
                                   checked={selectedHistoryIds.has(historyItemKey(item))}
                                   onCheckedChange={() => toggleHistorySelection(item)}
-                                  className="shrink-0"
+                                  className="min-h-0 shrink-0"
                                 />
                                 <Badge
                                   variant="outline"

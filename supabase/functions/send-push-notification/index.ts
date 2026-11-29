@@ -43,9 +43,20 @@ const HOLD_REASONS = new Set(['no_device', 'notifications_off'])
 // welcome notice already has its own signup email. Admin broadcasts get
 // their email copy from process-broadcast-queue.
 function emailsWhenUnreachable(category: string, kind: string): boolean {
-  if (category === 'event') return kind === 'like' || kind === 'match' || kind === 'message'
+  // A Break the ice hello (kind icebreaker) expires in 24 hours, so it is emailed like a message.
+  if (category === 'event') return kind === 'like' || kind === 'match' || kind === 'message' || kind === 'icebreaker'
   if (category === 'transactional') return kind !== 'welcome'
   return false
+}
+
+// FCM data values must be strings. Missing values are left out rather than sent as the text "null" - a
+// Break the ice push once carried chatId "null", which opens a conversation that doesn't exist.
+function toStringData(input: Record<string, unknown> | null | undefined): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(input ?? {})
+      .filter(([, v]) => v !== null && v !== undefined)
+      .map(([k, v]) => [k, String(v)]),
+  )
 }
 
 function inferCategory(type: string): Category {
@@ -214,8 +225,20 @@ serve(async (req) => {
     const supabase = createClient(supabaseUrl, serviceKey)
 
     const payload: NotificationPayload = await req.json()
-    const { userId, type = 'system', data = {} } = payload
+    const { userId, type = 'system' } = payload
+    let data: Record<string, any> = payload.data ?? {}
     let { title, body } = payload
+
+    // A scheduled/rotation push can say where its tap goes (scheduled_broadcasts.tap_action -
+    // Profile for "Add a recent photo", Chat for "Say hello"...). process-broadcast-queue sends
+    // every campaign as open_discover; the campaign's own choice wins here. No choice, or the
+    // lookup isn't available yet: DripCheck, as before.
+    const campaignId = (data as Record<string, unknown>)?.campaignId
+    if (typeof campaignId === 'string' && campaignId && (data.action === 'open_discover' || !data.action)) {
+      const { data: tapAction, error: tapError } = await supabase
+        .rpc('broadcast_tap_action', { p_campaign_id: campaignId })
+      if (!tapError && typeof tapAction === 'string' && tapAction) data = { ...data, action: tapAction }
+    }
     const category: Category = payload.category ?? inferCategory(type)
     const kind = (payload.kind || type || 'system').toLowerCase()
     const rawSender = (data as Record<string, unknown>)?.senderId
@@ -357,7 +380,7 @@ serve(async (req) => {
     if (!allowed) {
       console.log(`⏸️ Not pushing (${reason}, tier ${tier}) - ${category}/${kind}`)
       await logDecision({ decision: 'suppressed', reason })
-      const stringData = Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [k, String(v)]))
+      const stringData = toStringData(data)
       // A real person's action is still recorded in-app; marketing isn't.
       // (Catch-up pushes repeat items already in the inbox.)
       let stored = false
@@ -418,9 +441,7 @@ serve(async (req) => {
     // showStreakBanner: true gets the whole send rejected with a 400,
     // which is why streak-reminder pushes silently failed while every
     // other type (plain strings only) went through fine.
-    const notificationData = Object.fromEntries(
-      Object.entries(rawNotificationData ?? {}).map(([key, value]) => [key, String(value)])
-    )
+    const notificationData = toStringData(rawNotificationData)
 
     // Get user's push tokens
     const { data: tokens, error: tokensError } = await supabase
@@ -627,9 +648,7 @@ serve(async (req) => {
     // The push didn't reach any device (e.g. app deleted since): let the
     // missed-notifications job try again, by email if the device is gone.
     if (!pushSuccess) {
-      await holdForLater(`push_${failReason}`, Object.fromEntries(
-        Object.entries(data ?? {}).map(([k, v]) => [k, String(v)])
-      ))
+      await holdForLater(`push_${failReason}`, toStringData(data))
     }
 
     const finalSuccess = pushSuccess || realTimeStored

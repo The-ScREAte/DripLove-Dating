@@ -61,6 +61,11 @@
   touch-action: manipulation;
 }
 .ci-hint-cta { color: #f9a8d4; font-weight: 700; }
+/* narrow phones: the two parts of the hint wrap as whole phrases instead of squeezing into two
+   word-wrapped columns */
+.ci-hint { flex-wrap: wrap; row-gap: 2px; text-align: left; }
+.ci-hint > span { white-space: nowrap; }
+@media (max-width: 380px) { .ci-hint { border-radius: 14px; } }
 .ci-hint:active { opacity: 0.7; }
 
 /* ---------- category tiles ---------- */
@@ -88,6 +93,8 @@
   cursor: pointer;
 }
 .ci-tile:active { transform: scale(0.97); }
+/* placeholder while a free viewer's circle totals load - same footprint as a one-line tile */
+.ci-tile-skel { min-height: 112px; border-radius: 20px; }
 .ci-tile:focus-visible { outline: 2px solid hsl(var(--h1) 80% 70%); outline-offset: 2px; }
 .ci-tile:disabled { opacity: 0.6; cursor: not-allowed; }
 .ci-tile-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
@@ -211,6 +218,33 @@
 }
 .ci-locked-photo .ci-av { --ci-av: 64px; margin: 0; filter: blur(2.5px); box-shadow: none; }
 
+/* Liked Me (free): the liker's photo as a 12x16 server preview, scaled up and softened. The source has
+   no detail to recover, so a light, static blur is enough (cheap on low-end Android). The slight scale
+   hides the blur's soft edge. Fades in over the gradient when it arrives. */
+.liked-teaser-blur {
+  filter: blur(7px) saturate(1.1);
+  transform: scale(1.18);
+  animation: liked-teaser-in 360ms ease-out both;
+}
+@keyframes liked-teaser-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Circle (free): a locked card's real photo (the normal thumbnail), blurred well past recognition. */
+.ci-locked-real {
+  filter: blur(10px) saturate(1.25);
+  transform: scale(1.15);
+}
+
+/* A locked card's name (a stand-in, see BlurredName): reads as "a name", can't be read. */
+.dl-blur-name {
+  display: inline-block;
+  filter: blur(5px);
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+html[data-motion="reduced"] .liked-teaser-blur { animation: none; }
+@media (prefers-reduced-motion: reduce) { .liked-teaser-blur { animation: none; } }
+
 /* ---------- locked-tile upsell sheet ---------- */
 .ci-sheet {
   position: relative;
@@ -250,6 +284,7 @@
 @media (max-width: 359px) {
   .ci-grid { gap: 10px; }
   .ci-tile { padding: 12px; min-height: 108px; border-radius: 18px; }
+  .ci-tile-skel { min-height: 108px; border-radius: 18px; }
   .ci-tile .ci-avatars { --ci-av: 12px !important; }
   .ci-tile-meta { gap: 4px; }
   .ci-pill-sm { font-size: 10px; padding: 1px 5px; }

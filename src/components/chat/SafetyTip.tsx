@@ -54,7 +54,7 @@ const SafetyTip: React.FC<{ matchId: string }> = ({ matchId }) => {
         type="button"
         onClick={dismiss}
         aria-label={t('chat.dismiss')}
-        className="-mr-1.5 -mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-white/55 transition-colors hover:bg-white/10"
+        className="-my-2 -mr-3 grid h-11 w-11 shrink-0 place-items-center rounded-full text-white/55 transition-colors hover:bg-white/10"
       >
         <X className="h-4 w-4" />
       </button>
