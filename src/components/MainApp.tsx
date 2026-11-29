@@ -21,6 +21,7 @@ import { App } from '@capacitor/app';
 import { supabase } from '@/integrations/supabase/client';
 import { PUBLIC_PROFILE_COLUMNS } from '@/utils/profileColumns';
 import { fetchMyProfile } from '@/utils/myProfile';
+import { fetchOwnImages, fetchSubscriptionStatus, takeLaunchPrefetch } from '@/utils/launchPrefetch';
 import type { Database } from '@/integrations/supabase/types';
 import { useToast } from '@/hooks/use-toast';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
@@ -446,8 +447,14 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
       // network/session needs a moment to reconnect and this request could
       // just sit pending the whole time.
       const PROFILE_FETCH_TIMEOUT_MS = 10000;
+      // The member's photos and plan only need the account id, so they are asked for together with the profile
+      // instead of one after the other (three round trips became one) - and on a cold start all three are already
+      // on their way from src/main.tsx (see utils/launchPrefetch.ts), so the first DripCheck fetch can begin sooner.
+      const head = takeLaunchPrefetch(userId);
+      const imagesPromise = head?.images ?? fetchOwnImages(userId);
+      const subscriptionPromise = head?.subscription ?? fetchSubscriptionStatus(userId);
       const { data, error } = await Promise.race([
-        fetchMyProfile(userId),
+        head?.profile ?? fetchMyProfile(userId),
         new Promise<never>((_, reject) =>
           window.setTimeout(() => reject(new Error('Profile fetch timed out')), PROFILE_FETCH_TIMEOUT_MS)
         ),
@@ -481,15 +488,9 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
 
       // Fetch user images for profile completion calculation
       try {
-        const { data: images, error: imagesError } = await supabase
-          .from('user_images')
-          .select('image_url, is_approved, moderation_status')
-          .eq('user_id', data.id)
-          // image_order = -1 marks a rejected/superseded row kept only for
-          // the admin audit trail - same exclusion ProfilePage/ImageManagement
-          // use, so completion here matches what the user actually sees.
-          .neq('image_order', -1)
-          .order('image_order', { ascending: true });
+        // (image_order = -1 marks a rejected/superseded row kept only for the admin audit trail - left out by
+        // fetchOwnImages, same as ProfilePage/ImageManagement, so completion here matches what the user sees.)
+        const { data: images, error: imagesError } = await imagesPromise;
 
         if (!imagesError && images) {
           setUserImages(images);
@@ -512,9 +513,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
       // Check premium status (must respect cancelled-but-not-expired grace period)
       if (data?.id) {
         try {
-          const { data: subData, error: subError } = await supabase.rpc('get_current_subscription_status', {
-            p_user_id: data.id,
-          });
+          const { data: subData, error: subError } = await subscriptionPromise;
 
           if (subError) {
             console.error('[MainApp] Subscription RPC failed, falling back:', subError);

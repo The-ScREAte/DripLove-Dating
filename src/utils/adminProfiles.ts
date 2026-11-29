@@ -34,6 +34,17 @@ export interface AdminProfilesOptions {
   fallbackColumns?: string;
 }
 
+// While the database has no admin_get_profiles yet, every call used to fire that request first and get a 404
+// before falling back - 20+ failed requests for one walk through the admin tabs (6 just to open the Dashboard).
+// Remember the "not there" answer for a while and go straight to the fallback; it is asked again after the
+// re-check window, so the RPC is picked up on its own once it is deployed.
+const RPC_MISSING_RECHECK_MS = 10 * 60 * 1000;
+let rpcMissingUntil = 0;
+/** Forget the remembered "RPC is missing" answer (tests). */
+export function resetAdminProfilesRpcProbe(): void {
+  rpcMissingUntil = 0;
+}
+
 /**
  * Admin-only read of other users' full profile rows (email, face_descriptor, ...).
  * Uses RPC admin_get_profiles; falls back to a direct profiles query when the
@@ -49,15 +60,18 @@ export async function adminGetProfiles<T = Record<string, any>>(
 
   if (opts.ids && opts.ids.length === 0) return { data: [], error: null };
 
-  const rpc = await supabase.rpc('admin_get_profiles' as any, {
-    p_ids: opts.ids ?? null,
-    p_limit: limit,
-    p_offset: offset,
-    p_filters: filters,
-    p_newest_first: newestFirst,
-  } as any);
-  if (!rpc.error) return { data: (rpc.data as T[] | null) ?? [], error: null };
-  if (!isMissingRpcError(rpc.error)) return { data: null, error: rpc.error };
+  if (Date.now() >= rpcMissingUntil) {
+    const rpc = await supabase.rpc('admin_get_profiles' as any, {
+      p_ids: opts.ids ?? null,
+      p_limit: limit,
+      p_offset: offset,
+      p_filters: filters,
+      p_newest_first: newestFirst,
+    } as any);
+    if (!rpc.error) return { data: (rpc.data as T[] | null) ?? [], error: null };
+    if (!isMissingRpcError(rpc.error)) return { data: null, error: rpc.error };
+    rpcMissingUntil = Date.now() + RPC_MISSING_RECHECK_MS;
+  }
 
   // Fallback: direct query (works until the column lockdown is applied).
   let q: any = supabase.from('profiles').select(opts.fallbackColumns ?? '*');

@@ -831,12 +831,70 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
   // from the store, same hook the free trial banner uses, never hardcoded.
   const { eligibleForTrial: emptyStateTrialEligible } = useFreeTrialOffer(currentUser?.id);
 
-  const { preloadImages, cancelImages, getOptimizedUrl, clearCache } = useImagePreloader({
+  const { preloadImages: queueImagePreload, cancelImages, getOptimizedUrl, clearCache } = useImagePreloader({
     maxConcurrent: 6, // Slightly higher concurrency for faster swipe experience
     // Cards are full-bleed on modern 2x/3x phones - 500px @ q60 was visibly soft.
     quality: 82,
     width: 1080
   });
+
+  // Launch: the photo of the card on screen downloads ALONE first. The moment the deck arrived, up to six photos
+  // (this card's others, the next cards') used to start with it and share the connection, so on a slow network the
+  // one photo the person is waiting for took several times longer (measured ~5s instead of ~1s on a 1.6 Mbps link).
+  // Until that first photo has arrived (or 2.5s have passed, or the person swipes), other preloads are held in
+  // order and then released together. After that this is a plain pass-through for the rest of the session.
+  type PreloadPriority = 'high' | 'medium' | 'low';
+  const firstPhotoGateRef = useRef<{ open: boolean; firstUrl: string | null; held: Array<[string[], PreloadPriority]> }>({
+    open: false,
+    firstUrl: null,
+    held: [],
+  });
+  const preloadImages = useCallback((urls: string[], priority: PreloadPriority = 'medium') => {
+    const gate = firstPhotoGateRef.current;
+    if (gate.open) {
+      queueImagePreload(urls, priority);
+      return;
+    }
+    gate.held.push([urls, priority]);
+  }, [queueImagePreload]);
+  const openFirstPhotoGate = useCallback(() => {
+    const gate = firstPhotoGateRef.current;
+    if (gate.open) return;
+    gate.open = true;
+    const held = gate.held;
+    gate.held = [];
+    held.forEach(([urls, priority]) => queueImagePreload(urls, priority));
+    // Signal for the app shell (nothing listens yet: MainApp could wait for it before warming the other tabs).
+    try { window.dispatchEvent(new Event('dl:first-photo')); } catch { /* older WebView without the Event constructor */ }
+  }, [queueImagePreload]);
+  const gateTopCard = potentialMatches[0];
+  const gateTopPhoto = gateTopCard && !isAd(gateTopCard) ? userImages[gateTopCard.id]?.[0] : undefined;
+  useEffect(() => {
+    const gate = firstPhotoGateRef.current;
+    if (gate.open || !hasCompletedInitialFetch) return undefined;
+    // Swiped already (a different card is on top): nothing to wait for any more.
+    if (gate.firstUrl && gate.firstUrl !== gateTopPhoto) {
+      openFirstPhotoGate();
+      return undefined;
+    }
+    if (!gateTopPhoto) {
+      // Empty deck, an ad, or a card whose photos are still being looked up: don't hold the queue for long.
+      const timer = window.setTimeout(openFirstPhotoGate, 1200);
+      return () => window.clearTimeout(timer);
+    }
+    gate.firstUrl = gateTopPhoto;
+    queueImagePreload([gateTopPhoto], 'high');
+    const probe = new Image();
+    probe.onload = openFirstPhotoGate;
+    probe.onerror = openFirstPhotoGate;
+    probe.src = getOptimizedUrl(gateTopPhoto); // same URL the card renders: one download, shared by the browser
+    const cap = window.setTimeout(openFirstPhotoGate, 2500);
+    return () => {
+      window.clearTimeout(cap);
+      probe.onload = null;
+      probe.onerror = null;
+    };
+  }, [hasCompletedInitialFetch, gateTopPhoto, openFirstPhotoGate, queueImagePreload, getOptimizedUrl]);
 
 
   // Track in-flight image load requests to avoid duplicate DB calls
@@ -1058,7 +1116,12 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
   // Fetch current reverse usage for today
   // Fetch user profile and calculate completion on mount
+  const parentProvidesCompletion = parentProfileCompletion !== undefined && parentProfileCompletion !== null;
   useEffect(() => {
+    // The app shell (MainApp) already works out profile completion and passes it in; effectiveProfileCompletion
+    // below always prefers that value, so asking for the profile and photos again here (twice when the plan
+    // resolved) was two to four wasted requests on every launch. Only fetch when there is no parent value.
+    if (parentProvidesCompletion) return undefined;
     // ⭐ ANDROID OPTIMIZATION: Defer profile completion to prioritize profile display
     const delay = isAndroidPlatform() ? 300 : 100;
     const timer = setTimeout(async () => {
@@ -1110,8 +1173,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     }, delay);
 
     return () => clearTimeout(timer);
-    // NOTE: Removed premiumActive from dependencies - profile completion doesn't depend on premium status
-  }, [currentUser?.id, premiumActive]);
+    // Profile completion doesn't depend on premium status, so it is not a dependency.
+  }, [currentUser?.id, parentProvidesCompletion]);
 
   // Check swipe limit when premium status is resolved (may load after initial swipe count)
   useEffect(() => {
@@ -1371,6 +1434,24 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     };
 
 
+    // The distance the nearby lookup will use, capped per plan - same rule for the early guess below and the real value.
+    const capMaxDistance = (raw: unknown): number => {
+      const n = Number(raw ?? DEFAULT_MAX_DISTANCE_KM);
+      const uncapped = Number.isFinite(n) && n > 0 ? n : DEFAULT_MAX_DISTANCE_KM;
+      // CRITICAL: Free users capped at 500km max, premium users can use their full setting
+      return premiumActive
+        ? Math.min(uncapped, PREMIUM_USER_MAX_DISTANCE_KM)
+        : Math.min(uncapped, FREE_USER_MAX_DISTANCE_KM);
+    };
+    // Everything below used to be asked for one after the other (exclusions, then Circle's reserved people, then
+    // the Break the ice waiting list, then the nearby lookup) - four round trips before the deck itself could be
+    // requested. None of them depends on another, so they now travel together. The nearby lookup needs the
+    // viewer's distance setting: it starts with the value already loaded with the profile, and is simply asked
+    // again further down in the rare case the fresh row says something different.
+    const earlyMaxDistance = capMaxDistance(currentUser?.max_distance ?? currentUser?.distance_preference);
+    const earlyLocationMatches = locationService.getLocationBasedMatches(userId, earlyMaxDistance);
+    earlyLocationMatches.catch(() => undefined);
+
     const [
       { data: currentUserData },
       likedUsers,
@@ -1378,7 +1459,9 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       { data: blockedUsers },
       { data: recentPasses },
       { data: usersWhoLikedMe },
-      { data: activeCooldowns }
+      { data: activeCooldowns },
+      { data: circleReservedRows },
+      icebreakerWaitingRaw,
     ] = await queryTimeout(Promise.all([
       supabase
         .from('profiles')
@@ -1414,7 +1497,15 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         .from('match_cooldowns')
         .select('user1_id, user2_id')
         .or(`user1_id.eq.${userId},user2_id.eq.${userId}`)
-        .gt('expires_at', new Date().toISOString())
+        .gt('expires_at', new Date().toISOString()),
+      // People currently reserved for Circle's "Recommended for you" /
+      // "Similar interests" rows (circle_row_batches) - see circleReservedIds below.
+      supabase
+        .from('circle_row_batches')
+        .select('profile_ids')
+        .eq('user_id', userId),
+      // People I just broke the ice with (see icebreakerWaitingIds below).
+      loadPendingTargets().catch(() => getPendingTargetIds()),
     ]));
 
     const likedUserIds = uniqUuids((likedUsers || []).map(like => like.liked_id));
@@ -1462,10 +1553,6 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     // Discover deck they could be swiped from two places and the Circle row
     // would contradict itself, so Discover leaves them to Circle until that
     // batch is fully decided (at which point the row is cleared).
-    const { data: circleReservedRows } = await supabase
-      .from('circle_row_batches')
-      .select('profile_ids')
-      .eq('user_id', userId);
     const circleReservedIds = uniqUuids(
       (circleReservedRows || []).flatMap((r) => ((r.profile_ids as string[] | null) || []))
     );
@@ -1475,13 +1562,9 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     // of its limit re-returning those same cards and added few or none.
     // People I just broke the ice with stay out of my queue while their hello waits (24h) - and for good if they said
     // no. When the 24 hours pass without an answer they are simply no longer listed, so they come back.
-    const icebreakerWaitingIds = uniqUuids(await loadPendingTargets().catch(() => getPendingTargetIds()));
+    const icebreakerWaitingIds = uniqUuids(icebreakerWaitingRaw);
     const excludedIds = uniqUuids([...likedUserIds, ...matchedUserIds, ...blockedUserIds, ...passedUserIds, ...cooldownUserIds, ...locallySwipedIds, ...circleReservedIds, ...icebreakerWaitingIds, ...(opts?.excludeIds || []), userId]);
     
-    const userMaxDistanceRaw = currentUserData?.max_distance ?? currentUserData?.distance_preference ?? DEFAULT_MAX_DISTANCE_KM;
-    const userMaxDistance = Number(userMaxDistanceRaw);
-    // CRITICAL: Free users capped at 500km max, premium users can use their full setting
-    const safeUserMaxDistanceUncapped = Number.isFinite(userMaxDistance) && userMaxDistance > 0 ? userMaxDistance : DEFAULT_MAX_DISTANCE_KM;
 
     // CRITICAL: Use BOTH country_code AND country name as fallback for free user country filtering
     // If they disagree, trust the country name (what the user sees/sets) and fail-closed on missing.
@@ -1491,9 +1574,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
     // Enforce the shared max distance cap - free users get the lower cap,
     // premium users get the much higher (but still concrete) one.
-    const safeUserMaxDistance = premiumForFeed
-      ? Math.min(safeUserMaxDistanceUncapped, PREMIUM_USER_MAX_DISTANCE_KM)
-      : Math.min(safeUserMaxDistanceUncapped, FREE_USER_MAX_DISTANCE_KM);
+    const safeUserMaxDistance = capMaxDistance(currentUserData?.max_distance ?? currentUserData?.distance_preference);
 
     const unlockedCountriesRaw = currentUserData?.unlocked_countries ?? currentUser.unlocked_countries;
     const unlockedCountries: string[] = premiumForFeed
@@ -1501,7 +1582,9 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       : [];
 
 
-    const locationMatches = await locationService.getLocationBasedMatches(userId, safeUserMaxDistance);
+    const locationMatches = safeUserMaxDistance === earlyMaxDistance
+      ? await earlyLocationMatches
+      : await locationService.getLocationBasedMatches(userId, safeUserMaxDistance);
 
     const distanceMap: { [key: string]: number } = {};
     // CRITICAL: For free users, ALWAYS filter by country (fail closed if no country)
@@ -1535,6 +1618,47 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
     let localProfiles: ProfileRow[] = [];
     let intlProfiles: ProfileRow[] = [];
+
+    // The archived mix-in (see "ARCHIVED MIX-IN" below) asks for the same countries / genders / exclusions as the
+    // active pool, so its request leaves together with the active one instead of after it (one round trip less
+    // before the first card). It uses the small "healthy pool" limit; if the active pool turns out to be empty the
+    // larger last-resort fetch is made afterwards exactly as before and this result is not used.
+    const archivedAllowedCountryCodes = Array.from(
+      new Set([
+        ...(baseCountryCode ? [baseCountryCode] : []),
+        ...(premiumForFeed ? unlockedCountries : []),
+      ])
+    ).map((c) => normalizeCountryCode(String(c || ''))).filter(Boolean);
+    const archivedCountryCodes = premiumForFeed && archivedAllowedCountryCodes.length > 0
+      ? archivedAllowedCountryCodes
+      : (baseCountryCode ? [baseCountryCode] : []);
+    const archivedViewerLat = currentUserData?.latitude;
+    const archivedViewerLon = currentUserData?.longitude;
+    // (Premium WITH unlocked countries can't use a server-side box - see the note in the mix-in block.)
+    const archivedRadiusInDegrees = (baseCountryCode && archivedViewerLat && archivedViewerLon && !hasUnlockedCountries)
+      ? boundingBoxDegrees(safeUserMaxDistance, Number(archivedViewerLat), Number(archivedViewerLon))
+      : null;
+    const ARCHIVED_HEALTHY_POOL_LIMIT = isAndroidPlatform() ? 15 : 30;
+    const fetchArchivedMixin = (limit: number): Promise<{ data: unknown[] | null; error: unknown }> =>
+      // A short, dedicated timeout: a slow/flaky connection just skips the mix-in for this cycle.
+      queryTimeout(
+        supabase.rpc('get_random_discover_profiles', {
+          p_country_codes: archivedCountryCodes,
+          p_allowed_genders: allowedGenders,
+          p_archived: true,
+          p_excluded_ids: excludedIds,
+          p_limit: limit,
+          p_lat: archivedRadiusInDegrees != null ? archivedViewerLat : null,
+          p_lon: archivedRadiusInDegrees != null ? archivedViewerLon : null,
+          p_radius_degrees: archivedRadiusInDegrees,
+        }),
+        4000
+      ).then(
+        (result) => ({ data: (result.data as unknown[] | null) ?? null, error: result.error as unknown }),
+        // Timed out or otherwise failed - fine, the mix-in is a bonus on top of an already-valid active deck.
+        () => ({ data: null, error: null })
+      );
+    const earlyArchivedMixin = archivedCountryCodes.length > 0 ? fetchArchivedMixin(ARCHIVED_HEALTHY_POOL_LIMIT) : null;
 
     // Phase 1: active users only
     
@@ -1757,21 +1881,12 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     {
       const activePoolSizeBeforeArchived = filteredProfiles.length;
 
-      const allowedCountryCodes = Array.from(
-        new Set([
-          ...(baseCountryCode ? [baseCountryCode] : []),
-          ...(premiumForFeed ? unlockedCountries : []),
-        ])
-      ).map((c) => normalizeCountryCode(String(c || ''))).filter(Boolean);
-
-      const archivedCountryCodes = premiumForFeed && allowedCountryCodes.length > 0
-        ? allowedCountryCodes
-        : (baseCountryCode ? [baseCountryCode] : []);
+      const allowedCountryCodes = archivedAllowedCountryCodes;
 
       // Age filtering is done client-side using date_of_birth (profiles.age column doesn't exist)
-      const userLat = currentUserData?.latitude;
-      const userLon = currentUserData?.longitude;
-      // Premium-only bug: this box used to be centered on the viewer's own
+      const userLat = archivedViewerLat;
+      const userLon = archivedViewerLon;
+      // Premium-only bug: the radius box used to be centered on the viewer's own
       // lat/lon while the query also pulled unlocked countries, silently
       // excluding every archived candidate from those countries - their
       // coordinates are obviously outside a radius drawn around the viewer's
@@ -1783,49 +1898,27 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       // Premium WITH unlocked countries still can't use a server-side box
       // (it would wrongly exclude the unlocked countries' candidates); those
       // are distance-filtered client-side for home-country rows only, below.
-      const archivedRadiusInDegrees = (baseCountryCode && userLat && userLon && !hasUnlockedCountries)
-        ? boundingBoxDegrees(safeUserMaxDistance, Number(userLat), Number(userLon))
-        : null;
+      // (archivedRadiusInDegrees, computed above with the request, applies exactly that rule.)
 
-      // A small, bounded fetch is enough for a ≤10% mix-in; only the
+      // A small, bounded fetch is enough for a <=10% mix-in; only the
       // last-resort (empty active pool) case needs a larger pull. Smaller
       // still on Android - this mix-in is a nice-to-have on top of an
       // already-healthy active deck, not worth extra payload on weaker
       // connections/hardware for that case specifically.
-      const archivedFetchLimit = activePoolSizeBeforeArchived === 0 ? 300 : (isAndroidPlatform() ? 15 : 30);
+      const archivedFetchLimit = activePoolSizeBeforeArchived === 0 ? 300 : ARCHIVED_HEALTHY_POOL_LIMIT;
 
-      // This mix-in is a genuine extra network round-trip on top of the
-      // already-completed active-pool fetch above - it must never be able to
-      // stall the whole deck waiting on it. A short, dedicated timeout
-      // (much tighter than the 15s used for the critical-path queries
-      // earlier in this function) means a slow/flaky connection just skips
-      // the archived mix-in for this cycle instead of delaying every card.
-      // ⭐ FAIRNESS: server-side ORDER BY feed_random_weight (a stable,
-      // indexed column reshuffled once nightly via pg_cron, not a fresh
-      // random() per call) - see get_random_discover_profiles.
+      // The mix-in must never be able to stall the whole deck waiting on it: its request has a short, dedicated
+      // timeout (much tighter than the 15s used for the critical-path queries earlier in this function) and it was
+      // started together with the active-pool fetch above, so by now it has usually already answered.
+      // FAIRNESS: server-side order (see get_random_discover_profiles) - kept as returned.
       let archivedProfiles: unknown[] | null = null;
       let archivedError: unknown = null;
       if (archivedCountryCodes.length > 0) {
-        try {
-          const result = await queryTimeout(
-            supabase.rpc('get_random_discover_profiles', {
-              p_country_codes: archivedCountryCodes,
-              p_allowed_genders: allowedGenders,
-              p_archived: true,
-              p_excluded_ids: excludedIds,
-              p_limit: archivedFetchLimit,
-              p_lat: archivedRadiusInDegrees != null ? userLat : null,
-              p_lon: archivedRadiusInDegrees != null ? userLon : null,
-              p_radius_degrees: archivedRadiusInDegrees,
-            }),
-            4000
-          );
-          archivedProfiles = result.data;
-          archivedError = result.error;
-        } catch {
-          // Timed out or otherwise failed - fine, this whole block is a bonus
-          // on top of an already-valid active deck.
-        }
+        const result = archivedFetchLimit === ARCHIVED_HEALTHY_POOL_LIMIT && earlyArchivedMixin
+          ? await earlyArchivedMixin
+          : await fetchArchivedMixin(archivedFetchLimit);
+        archivedProfiles = result.data;
+        archivedError = result.error;
       }
 
       if (!archivedError && archivedProfiles && archivedProfiles.length > 0) {
@@ -3274,7 +3367,9 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     // ⭐ CRITICAL FIX: Reconcile local swipe cache against DB source-of-truth on page load.
     // This prevents stale/corrupt local swipe entries from permanently hiding valid profiles.
     // Keep only server-backed history + very recent optimistic local swipes.
-    const syncDbLikesToLocalStorage = async () => {
+    // Resolves true when the reconciliation RELEASED someone: an id the local swipe history was still hiding that
+    // the server does not know about (a stale entry). Only then can a fresh deck differ from the one just loaded.
+    const syncDbLikesToLocalStorage = async (): Promise<boolean> => {
       try {
         // Fetch likes/matches/passes that Discover exclusion logic depends on.
         const now = Date.now();
@@ -3342,12 +3437,23 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
           }
         }
 
+        // Was anyone hidden only by the local history (liked, or passed in the last 30 days) and is not any more?
+        let released = false;
+        for (const [id, data] of locallySwipedProfileIds.current.entries()) {
+          if (!id || !data || reconciled.has(id)) continue;
+          if (data.action === 'like' || (now - data.timestamp) < PASS_EXPIRY_MS) {
+            released = true;
+            break;
+          }
+        }
+
         locallySwipedProfileIds.current = reconciled;
         persistSwipedIds();
-        
+        return released;
       } catch (error) {
         // Silently fail - app will still work with localStorage data
         console.warn('[DiscoverPage] Failed to sync DB likes/matches:', error);
+        return false;
       }
     };
 
@@ -3427,15 +3533,18 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       pruneExpiredPassedSwipes();
       scheduleStorageCleanup();
 
-      // Apply reconciliation result when it completes and refresh in background.
+      // Apply reconciliation result when it completes. The deck is only fetched again when the reconciliation
+      // released someone the first load was still hiding; otherwise the load that just ran (or is running) already
+      // used the server's own likes / matches / passes and a second identical fetch would return the same people -
+      // it used to run on every launch, doubling the deck requests.
       void syncPromise
-        .then(() => {
+        .then((released) => {
           if (isCancelled) return;
           if (initializedUserRef.current !== cacheKey) return;
           if (!hasCompletedInitialFetchRef.current) return;
           pruneExpiredPassedSwipes();
           hydrateLocalSwipedIds();
-          void fetchPotentialMatches({ background: true, cacheKey });
+          if (released) void fetchPotentialMatches({ background: true, cacheKey });
         })
         .catch(() => {
           // ignore sync completion failures

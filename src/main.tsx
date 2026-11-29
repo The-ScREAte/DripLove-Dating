@@ -13,6 +13,7 @@ import HoppingLogo from "./components/HoppingLogo";
 import { getPlatformSync } from "./utils/platformUtils";
 import { ensureNotificationTapListener } from "./services/pushNotifications";
 import { initBoostLiveActivityBridge } from "./native/boostLiveActivityBridge";
+import { startLaunchPrefetch } from "./utils/launchPrefetch";
 
 // QA aid for "Break the ice": ?icebreakerPreview=1 turns on a mocked, network-free preview of the send
 // popup (quota of 3 chances, fake successful send) and remembers it; ?icebreakerPreview=0 turns it off.
@@ -254,6 +255,14 @@ const AppWrapper = () => {
 
           // CRITICAL: Only clear session on explicit errors, not on missing session
           if (session) {
+            // Head start for a signed-in launch on the home route: fetch the app's code and the member's own
+            // profile / photos / plan now, while Index.tsx does its routing check - they used to start only after
+            // it answered, one after the other (see utils/launchPrefetch.ts). Other routes (games, payment
+            // pages, links...) don't mount the tabbed app, so they skip it.
+            if (window.location.pathname === '/') {
+              startLaunchPrefetch(session.user?.id);
+              void import('./components/MainApp').catch(() => undefined);
+            }
             setHasSession(true);
             setUser(session.user);
           } else if (!sessionError) {

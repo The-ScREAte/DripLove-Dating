@@ -13,7 +13,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 
 import { fetchMyProfile, upsertOwnProfile } from '@/utils/myProfile';
-import { adminGetProfiles } from '@/utils/adminProfiles';
+import { adminGetProfiles, resetAdminProfilesRpcProbe } from '@/utils/adminProfiles';
 import {
   PUBLIC_PROFILE_COLUMN_LIST,
   INTERNAL_PROFILE_COLUMN_LIST,
@@ -81,6 +81,8 @@ describe('fetchMyProfile', () => {
 });
 
 describe('adminGetProfiles', () => {
+  beforeEach(() => resetAdminProfilesRpcProbe());
+
   it('calls admin_get_profiles with ids and filters', async () => {
     rpcMock.mockResolvedValue({ data: [{ id: 'a', email: 'x' }], error: null });
     const res = await adminGetProfiles({ ids: ['a'], filters: { is_admin: false }, newestFirst: true });
@@ -113,6 +115,23 @@ describe('adminGetProfiles', () => {
     expect(calls).toContainEqual(['or', ['is_archived.is.null,is_archived.eq.false']]);
     expect(calls).toContainEqual(['neq', ['account_status', 'deleted']]);
     expect(calls).toContainEqual(['range', [20, 29]]);
+  });
+
+  it('asks for the missing RPC once, then goes straight to the fallback', async () => {
+    rpcMock.mockResolvedValue({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
+    fromMock.mockImplementation(() => chain({ data: [{ id: 'a' }], error: null }, []));
+    await adminGetProfiles({ ids: ['a'] });
+    await adminGetProfiles({ ids: ['b'] });
+    const third = await adminGetProfiles({ ids: ['c'] });
+    expect(rpcMock).toHaveBeenCalledTimes(1);
+    expect(fromMock).toHaveBeenCalledTimes(3);
+    expect(third.data).toEqual([{ id: 'a' }]);
+    // once the re-check window is cleared (or has passed) the RPC is tried again
+    resetAdminProfilesRpcProbe();
+    rpcMock.mockResolvedValue({ data: [{ id: 'z', email: 'z@x' }], error: null });
+    const viaRpc = await adminGetProfiles({ ids: ['z'] });
+    expect(rpcMock).toHaveBeenCalledTimes(2);
+    expect(viaRpc.data).toEqual([{ id: 'z', email: 'z@x' }]);
   });
 
   it('surfaces non-missing RPC errors (e.g. not an admin) without falling back', async () => {
