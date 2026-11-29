@@ -20,6 +20,8 @@ export interface ImageUpload {
   // Pre-filled from the person's email profile picture (Google / Gravatar)
   // rather than picked - only changes the little note shown under the grid.
   suggestedFrom?: 'google' | 'gravatar';
+  // The photo exactly as picked, kept after a crop so a second edit can start from the whole photo again.
+  sourcePreview?: string;
 }
 
 export type StepId =

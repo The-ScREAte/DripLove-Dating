@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { IconBackdrop } from '@/components/common/IconBackdrop';
 import { useTranslation } from 'react-i18next';
 import { BadgeCheck, ChevronDown, Heart, MessageCircle, Search, X } from 'lucide-react';
 import { ChatMatch } from '@/types';
@@ -296,7 +297,10 @@ const ChatList: React.FC<ChatListProps> = ({
         {!matchesLoaded && nothingAtAll ? (
           <ListSkeleton rows={7} />
         ) : nothingAtAll ? (
-          <div className="flex flex-col items-center px-8 pt-16 text-center dl-rise">
+          <div className="relative flex min-h-full flex-col items-center px-8 pt-16 text-center dl-rise">
+            {/* faint icons drifting in the background, like the DripCheck info cards */}
+            <IconBackdrop watermark={MessageCircle} />
+            <div className="relative z-[1] flex flex-col items-center">
             <HeartsIllustration />
             <h3 className="mb-2 text-xl font-bold text-white">{t('chat.noMatchesTitle')}</h3>
             <p className="mb-1 max-w-xs text-white/70">{t('chat.swipeRightInDripCheck')}</p>
@@ -307,6 +311,7 @@ const ChatList: React.FC<ChatListProps> = ({
                 {t('chat.findYourMatch')}
               </Button>
             )}
+            </div>
           </div>
         ) : onlyNewMatches ? (
           <div className="flex flex-col items-center px-8 pt-12 text-center dl-rise">

@@ -79,7 +79,8 @@ import DiscoverTopBar, { type DiscoverCategory } from './discover/DiscoverTopBar
 // It is loaded when the phone is idle after the first cards (or on the first tap of the filter button) instead.
 const loadFiltersModal = () => import('./discover/DiscoverFiltersModal');
 const DiscoverFiltersModal = React.lazy(loadFiltersModal);
-import { hasSignCompatibility } from '@/utils/signCompatibility';
+import { compatibleSigns, oneSign, primarySign } from '@/utils/signCompatibility';
+import type { Database } from '@/integrations/supabase/types';
 import { useFreeTrialOffer } from '@/hooks/useFreeTrialOffer';
 import { recordRatingNegative } from '@/rating/ratingMoments';
 import { requestPopup, openPremiumUpgrade, closePopup, popupTimesShown, useIsPopupActive, usePopupBusy } from '@/popups';
@@ -295,10 +296,9 @@ const toPotentialMatch = (
 
   const favorites = parseFavorites(profile.favorites);
 
+  // One sign per member: an older multi-sign profile shows (and matches on) its first.
   const adinkraRaw = profile.adinkra_symbols;
-  const adinkra_symbols = Array.isArray(adinkraRaw)
-    ? adinkraRaw.filter((i): i is string => typeof i === 'string')
-    : undefined;
+  const adinkra_symbols = Array.isArray(adinkraRaw) ? oneSign(adinkraRaw as (string | null)[]) : undefined;
 
   const asStringArray = (raw: unknown): string[] | undefined =>
     Array.isArray(raw) ? raw.filter((i): i is string => typeof i === 'string') : undefined;
@@ -395,6 +395,18 @@ type WindowWithIntervals = Window & {
   chatMatchesCache?: Map<string, unknown>;
 };
 
+// My Energy works from the viewer's own answers (goal + personality sliders); with neither it asks for them.
+const hasOwnEnergy = (u: unknown): boolean => {
+  const p = (u ?? {}) as { introvert_extrovert?: number | null; spontaneous_planner?: number | null; messy_organized?: number | null };
+  const v = [p.introvert_extrovert, p.spontaneous_planner, p.messy_organized];
+  if (v.some((x) => typeof x !== 'number')) return false;
+  return !v.every((x) => x === 50);
+};
+const hasOwnGoal = (u: unknown): boolean => {
+  const g = String(((u ?? {}) as { relationship_intent?: string | null }).relationship_intent ?? '').trim().toLowerCase();
+  return ['serious', 'casual', 'open_to_anything', 'long-term', 'not-sure'].includes(g);
+};
+
 const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNavigateToProfileSection, onNavigateToAdvertise, onNavigateToVerify, isPremium, profileCompletion: parentProfileCompletion, isActiveTab = true }: DiscoverPageProps) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -404,7 +416,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
   // Date" is a placeholder for now (a "coming soon" overlay instead of doing
   // nothing on tap). "Sign Match" is the same deck, same fetch/cache/image
   // pipeline, narrowed to people who share at least one of the viewer's own
-  // signs (see filterBySignCompatibility below) - read via a ref (not the
+  // signs (see narrowForCategory) - read via a ref (not the
   // state var directly) from inside fetchPotentialMatches/loadMoreMatches so
   // those don't need discoverCategory added to their own already-long
   // useCallback dependency arrays just to avoid a stale closure.
@@ -413,6 +425,88 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
   useEffect(() => {
     discoverCategoryRef.current = discoverCategory;
   }, [discoverCategory]);
+
+  // Match tabs (Sign Match, My Energy). Each has a pool from the server - the people who fit the viewer,
+  // with a closeness score - and while that tab is open every deck query is narrowed to its pool
+  // (discoverRpc) and the deck shows the closest first (narrowForCategory). The normal deck rules (countries,
+  // gender, age, distance, blocks, already swiped) still apply on top.
+  //   signMatch: get_sign_match_pool   - how close their cultural sign is to mine (signMatchScore, 0-100)
+  //   energy:    get_energy_match_pool - same relationship goal + closest personality (out of 100)
+  // Both rank EVERYONE the deck could show (archived included), closest first - nobody is filtered out, so
+  // as long as For You has people, so do these. Without a pool (unavailable) Sign Match falls back to the
+  // normal deck; My Energy shows nobody rather than the wrong order.
+  type CategoryPool = { key: string; ids: string[]; score: Map<string, number>; at: number };
+  const categoryPoolsRef = useRef<Partial<Record<DiscoverCategory, CategoryPool | null>>>({});
+  const poolCategory = (c: DiscoverCategory): boolean => c === 'signMatch' || c === 'energy';
+  const currentUserRef = useRef(currentUser);
+  currentUserRef.current = currentUser;
+  const ensureCategoryPool = useCallback(async (category: DiscoverCategory, genders: string[]): Promise<void> => {
+    if (!poolCategory(category)) return;
+    const me = currentUserRef.current as (typeof currentUser & { introvert_extrovert?: number | null; spontaneous_planner?: number | null; messy_organized?: number | null; relationship_intent?: string | null }) | null | undefined;
+    const g = [...genders].sort().join(',');
+    let fn = '';
+    let args: Record<string, unknown> = {};
+    let key = '';
+    if (category === 'signMatch') {
+      const mine = primarySign(me?.adinkra_symbols);
+      if (!mine) { categoryPoolsRef.current.signMatch = null; return; }
+      const list = compatibleSigns(mine);
+      fn = 'get_sign_match_pool';
+      args = { p_signs: list.map((x) => x.sign), p_scores: list.map((x) => x.score), p_allowed_genders: genders, p_limit: 2000 };
+      key = `${mine}|${g}`;
+    } else {
+      fn = 'get_energy_match_pool';
+      args = { p_allowed_genders: genders, p_limit: 2000 };
+      key = `${me?.relationship_intent}|${me?.introvert_extrovert}/${me?.spontaneous_planner}/${me?.messy_organized}|${g}`;
+    }
+    const cur = categoryPoolsRef.current[category];
+    if (cur && cur.key === key && Date.now() - cur.at < 10 * 60 * 1000) return;
+    try {
+      const { data, error } = await (supabase.rpc as unknown as (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>)(fn, args);
+      if (error || !Array.isArray(data)) {
+        categoryPoolsRef.current[category] = category === 'signMatch' ? null : { key, ids: [], score: new Map(), at: Date.now() };
+        return;
+      }
+      const rows = data as { id: string; score: number }[];
+      categoryPoolsRef.current[category] = { key, ids: rows.map((r) => r.id), score: new Map(rows.map((r) => [r.id, Number(r.score) || 1])), at: Date.now() };
+    } catch {
+      categoryPoolsRef.current[category] = category === 'signMatch' ? null : { key, ids: [], score: new Map(), at: 0 };
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const activePool = (): CategoryPool | null => {
+    const c = discoverCategoryRef.current;
+    return poolCategory(c) ? categoryPoolsRef.current[c] ?? null : null;
+  };
+  // Every deck query goes through here: unchanged on For You; on a match tab, limited to that tab's pool.
+  const discoverRpc = useCallback((params: Database['public']['Functions']['get_random_discover_profiles']['Args']) => {
+    const pool = activePool();
+    if (!pool) return supabase.rpc('get_random_discover_profiles', params);
+    // The next best-ranked people not shown yet (closest first), a few hundred per query - each refill moves
+    // further down the ranking until everyone has been seen.
+    const excluded = new Set(params.p_excluded_ids ?? []);
+    const within = Array.isArray(params.p_allowed_ids) ? new Set(params.p_allowed_ids) : null;
+    const allowed: string[] = [];
+    for (const id of pool.ids) {
+      if (excluded.has(id) || (within && !within.has(id))) continue;
+      allowed.push(id);
+      if (allowed.length >= 300) break;
+    }
+    return supabase.rpc('get_random_discover_profiles', { ...params, p_allowed_ids: allowed });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // A match tab shows ONLY people who fit it - including the ones added on top of the deck (liked-you
+  // inserts, Boost, rescue, recovery), which don't come through the deck queries above.
+  const mySignsRef = useRef<string[]>([]);
+  mySignsRef.current = oneSign(currentUser?.adinkra_symbols);
+  const fitsCategory = useCallback((item: MatchOrAd | null | undefined): boolean => {
+    const c = discoverCategoryRef.current;
+    if (!item || !poolCategory(c) || isAd(item)) return true;
+    const pool = categoryPoolsRef.current[c];
+    if (!pool) return c === 'signMatch'; // Sign Match without its pool falls back to the normal deck
+    return pool.score.has((item as PotentialMatch).id);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [showFiltersModal, setShowFiltersModal] = useState(false);
   // Mount the (lazy) filters sheet once it has been asked for or once the phone is idle after the first cards.
   const [filtersModalMounted, setFiltersModalMounted] = useState(false);
@@ -473,6 +567,12 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
   const potentialMatchesRef = useRef<MatchOrAd[]>([]);
   useEffect(() => {
     potentialMatchesRef.current = potentialMatches;
+    // Developer check only (driplove_debug_swipe=1 on this device): the next cards of each tab, by id.
+    if (isSwipeDebugEnabled()) {
+      const w = window as unknown as { __driplove_decks?: Record<string, string[]> };
+      w.__driplove_decks = { ...(w.__driplove_decks ?? {}), [discoverCategoryRef.current]: potentialMatches.filter((m) => !isAd(m)).slice(0, 12).map((m) => m.id) };
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [potentialMatches]);
   // Mirrors currentIndex - read by the category-switch effect below to
   // snapshot exactly where the viewer was in the deck being left, without
@@ -1398,7 +1498,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         // so this isn't the same fixed slice of profiles every time - see the
         // migration for why a plain .limit() without ORDER BY was letting whole
         // segments of real users go permanently unseen.
-        const { data: activeData, error: activeError } = await supabase.rpc('get_random_discover_profiles', {
+        const { data: activeData, error: activeError } = await discoverRpc({
           p_country_codes: [countryCode],
           p_allowed_genders: allowedGenders,
           p_archived: false,
@@ -1415,7 +1515,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
         const archivedTopUpLimit = perCountryLimit - activeRows.length;
         const archivedExcludedIds = uniqUuids([...excludedIds, ...activeRows.map((p) => p.id)]);
-        const { data: archivedData, error: archivedError } = await supabase.rpc('get_random_discover_profiles', {
+        const { data: archivedData, error: archivedError } = await discoverRpc({
           p_country_codes: [countryCode],
           p_allowed_genders: allowedGenders,
           p_archived: true,
@@ -1679,7 +1779,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     const fetchArchivedMixin = (limit: number): Promise<{ data: unknown[] | null; error: unknown }> =>
       // A short, dedicated timeout: a slow/flaky connection just skips the mix-in for this cycle.
       queryTimeout(
-        supabase.rpc('get_random_discover_profiles', {
+        discoverRpc({
           p_country_codes: archivedCountryCodes,
           p_allowed_genders: allowedGenders,
           p_archived: true,
@@ -1718,7 +1818,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
             // fresh random() per call) - see get_random_discover_profiles.
             // RPC params travel in the POST body, not the URL, so the excluded-ids
             // list no longer needs the ~90-UUID URL-length workaround either.
-            const { data: profiles, error } = await supabase.rpc('get_random_discover_profiles', {
+            const { data: profiles, error } = await discoverRpc({
               p_country_codes: [baseCountryCode],
               p_allowed_genders: allowedGenders,
               p_archived: false,
@@ -1841,7 +1941,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         // get_random_discover_profiles. RPC
         // params travel in the POST body, so the full excluded-ids list is
         // always usable (no more ~90-UUID URL-length workaround).
-        const { data: profiles, error } = await supabase.rpc('get_random_discover_profiles', {
+        const { data: profiles, error } = await discoverRpc({
           p_country_codes: [baseCountryCode],
           p_allowed_genders: allowedGenders,
           p_archived: false,
@@ -1862,7 +1962,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         // ⭐ FAIRNESS: server-side ORDER BY feed_random_weight (a stable,
         // indexed column reshuffled once nightly via pg_cron, not a fresh
         // random() per call) - see get_random_discover_profiles.
-        const { data: profiles, error } = await supabase.rpc('get_random_discover_profiles', {
+        const { data: profiles, error } = await discoverRpc({
           p_country_codes: [baseCountryCode],
           p_allowed_genders: allowedGenders,
           p_archived: false,
@@ -2124,7 +2224,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       // indexed column reshuffled once nightly via pg_cron, not a fresh
       // random() per call) - see get_random_discover_profiles.
       const { data: archivedRetryRows, error: archivedRetryError } = archivedRetryCountryCodes.length > 0
-        ? await supabase.rpc('get_random_discover_profiles', {
+        ? await discoverRpc({
             p_country_codes: archivedRetryCountryCodes,
             p_allowed_genders: allowedGenders,
             p_archived: true,
@@ -2584,22 +2684,54 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     []
   );
 
-  // Sign Match reuses fetchPotentialMatchesData exactly as-is - same query,
-  // same gender/age/distance/country preferences, same everything - and
-  // just narrows the RESULT to people compatible with at least one of the
-  // viewer's own signs, per the curated cross-cultural compatibility graph
-  // (src/constants/signCompatibility.ts) - not just an identical sign, e.g.
-  // a Gye Nyame is compatible with an Ankh even though they're different
-  // signs. Ads always pass through untouched. If the viewer hasn't set any
-  // signs of their own there's nothing to match against, so this is a no-op
-  // rather than filtering everyone out.
-  const filterBySignCompatibility = useCallback((list: MatchOrAd[], mySigns: string[]): MatchOrAd[] => {
-    if (mySigns.length === 0) return list;
-    return list.filter((item) => {
-      if (isAd(item)) return true;
-      const theirSigns = (item as PotentialMatch).adinkra_symbols;
-      return !!theirSigns && hasSignCompatibility(mySigns, theirSigns);
-    });
+  // Match tabs reuse fetchPotentialMatchesData exactly as-is (same query, same preferences); discoverRpc
+  // narrows each query to the tab's ranked pool and narrowForCategory orders the result, closest first.
+  // Closest match first; ties keep the deck's own order, which already favours people nearby. Ads stay put.
+  const rankByPool = useCallback((list: MatchOrAd[]): MatchOrAd[] => {
+    const pool = activePool();
+    if (!pool) return list;
+    const people = list.filter((item) => !isAd(item)) as PotentialMatch[];
+    const ranked = people
+      .map((p, i) => ({ p, i, s: pool.score.get(p.id) ?? 0 }))
+      .sort((a, b) => b.s - a.s || a.i - b.i)
+      .map((x) => x.p);
+    let next = 0;
+    return list.map((item) => (isAd(item) ? item : ranked[next++]));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The first three people of each tab are different: when a tab's deck is built, anyone already among the
+  // first three showing on another tab (For You, Sign Match, My Energy) moves just behind this tab's first
+  // three. Order is otherwise kept; ads stay where they are.
+  // `keep`: how many cards at the front are already on screen / previewed and must not move.
+  const avoidOtherTabsTop = useCallback(<T extends MatchOrAd>(list: T[], keep = 0): T[] => {
+    const current = discoverCategoryRef.current;
+    const taken = new Set<string>();
+    for (const [cat, snap] of Object.entries(categoryDeckSnapshotsRef.current)) {
+      if (cat === current || !snap) continue;
+      snap.matches.slice(snap.index).filter((m) => !isAd(m)).slice(0, 3).forEach((m) => taken.add(m.id));
+    }
+    if (taken.size === 0) return list;
+    const people = list.filter((m) => !isAd(m));
+    const top: T[] = people.slice(0, Math.min(keep, 3));
+    for (const p of people.slice(top.length)) {
+      if (top.length >= 3) break;
+      if (!taken.has(p.id)) top.push(p);
+    }
+    const topIds = new Set(top.map((p) => p.id));
+    const reordered = [...top, ...people.filter((p) => !topIds.has(p.id))];
+    let next = 0;
+    return list.map((m) => (isAd(m) ? m : reordered[next++]));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // What a match tab shows from a fetched batch: Sign Match = compatible signs; My Energy = its pool.
+  // Closest first either way. For You: unchanged.
+  const narrowForCategory = useCallback(<T extends MatchOrAd>(list: T[]): T[] => {
+    const c = discoverCategoryRef.current;
+    if (c === 'signMatch' || c === 'energy') return rankByPool(list.filter((item) => fitsCategory(item))) as T[];
+    return list;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fetchPotentialMatches = useCallback(async (opts?: { background?: boolean; cacheKey?: string }) => {
@@ -2623,7 +2755,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       setNoMoreProfiles(false); // Reset when fetching new profiles
       setEmptyStateMode('exhausted');
 
-      let result = await Promise.race([
+      await ensureCategoryPool(discoverCategoryRef.current, allowedGenders);
+      const result = await Promise.race([
         fetchPotentialMatchesData(currentUser.id, allowedGenders),
         new Promise<never>((_, reject) => {
           setTimeout(() => reject(new Error('Discover fetch timed out')), 25000);
@@ -2631,7 +2764,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       ]);
 
       // Sign Match narrows a random base-query batch down to only
-      // compatible people (see filterBySignCompatibility) - with a fairly
+      // compatible people (see narrowForCategory) - with a fairly
       // selective compatibility graph, a single batch can easily happen to
       // contain zero compatible people even when plenty exist overall
       // (get_random_discover_profiles samples fresh each call, so retrying
@@ -2641,26 +2774,6 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       // cache below. Only retry when the RAW batch wasn't empty - a truly
       // empty raw batch means the base query itself is exhausted, which no
       // amount of retrying will fix.
-      if (discoverCategoryRef.current === 'signMatch' && result) {
-        const mySigns = currentUser?.adinkra_symbols || [];
-        let attempts = 0;
-        while (
-          attempts < 3 &&
-          result.matches.length > 0 &&
-          filterBySignCompatibility(result.matches, mySigns).length === 0
-        ) {
-          attempts += 1;
-          const retry = await Promise.race([
-            fetchPotentialMatchesData(currentUser.id, allowedGenders),
-            new Promise<never>((_, reject) => {
-              setTimeout(() => reject(new Error('Discover fetch timed out')), 25000);
-            }),
-          ]).catch(() => null);
-          if (!retry) break;
-          result = retry;
-        }
-      }
-
       if (result) {
         if (fetchSeq !== fetchSequenceRef.current) {
           // Discard stale fetch results
@@ -2668,16 +2781,19 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         }
         const { matches, images, distances, index, asyncActivityDeck } = result;
 
-        const signFilteredMatches = discoverCategoryRef.current === 'signMatch'
-          ? filterBySignCompatibility(matches, currentUser?.adinkra_symbols || [])
-          : matches;
+        const narrowed = narrowForCategory(matches);
+        const signFilteredMatches = isBackgroundFetch ? narrowed : avoidOtherTabsTop(narrowed);
 
         const matchesWithAds = injectAds(signFilteredMatches);
 
         // IMPORTANT: Maintain the invariant that the current card is always at index 0.
         // If we restore a resume index, trim the deck so we don't keep earlier cards around
         // (otherwise moveToNext() resetting currentIndex to 0 makes old profiles "come back").
-        const safeIndex = Number.isFinite(index) ? Math.max(0, Math.min(index, matchesWithAds.length)) : 0;
+        // "Resume where you left off" is For You only: the match tabs always open on their closest matches
+        // (the saved card is For You's, and `index` was worked out on the unranked list anyway).
+        const safeIndex = poolCategory(discoverCategoryRef.current)
+          ? 0
+          : Number.isFinite(index) ? Math.max(0, Math.min(index, matchesWithAds.length)) : 0;
         const initialDeck = safeIndex > 0 ? matchesWithAds.slice(safeIndex) : matchesWithAds;
 
         // Captured from inside the setState updater below so the deck cache
@@ -2807,7 +2923,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       setHasCompletedInitialFetch(true);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser, allowedGenders, toast, fetchPotentialMatchesData, injectAds, batchFetchLanguages, filterBySignCompatibility]);
+  }, [currentUser, allowedGenders, toast, fetchPotentialMatchesData, injectAds, batchFetchLanguages, narrowForCategory, ensureCategoryPool]);
 
   // ⭐ SMART BACKGROUND LOADING: Preload more profiles when user is idle
   // ⭐ ANDROID FIX: Limited idle loading on Android (20 profiles max) to balance UX and performance
@@ -3185,7 +3301,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
             // fresh random() per call) - see get_random_discover_profiles.
             // RPC params travel in the POST body, so the full exclusion set is
             // always usable here too (no more ~90-id URL-length cap).
-            const { data: rows } = await supabase.rpc('get_random_discover_profiles', {
+            const { data: rows } = await discoverRpc({
               p_country_codes: recoveryCountryCodes,
               p_allowed_genders: allowedGendersForRecovery,
               p_archived: archived,
@@ -3231,7 +3347,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
             recoveredRows = await runRecoveryQuery(true);
           }
 
-          const recoveredProfiles = recoveredRows.map((p) => toPotentialMatch(p, { images: [] }));
+          const recoveredProfiles = recoveredRows.map((p) => toPotentialMatch(p, { images: [] })).filter((p) => fitsCategory(p));
 
           if (!isCancelled && recoveredProfiles.length > 0) {
             setPotentialMatches(injectAds(recoveredProfiles));
@@ -3764,6 +3880,56 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     noMoreProfiles: boolean;
     emptyStateMode: 'exhausted' | 'transient-error';
   }>>>({});
+  // Saved match-tab decks (Sign Match, My Energy), so a refresh brings back the same cards. Kept 12 hours, and
+  // only while nothing that decides who belongs in the tab has changed (signature below).
+  const MATCH_DECK_TTL_MS = 12 * 60 * 60 * 1000;
+  const matchDeckKey = (category: DiscoverCategory) => `driplove_match_deck_${category}_${currentUser?.id ?? 'anon'}`;
+  const matchDeckSig = (category: DiscoverCategory): string => {
+    const u = (currentUser ?? {}) as Record<string, unknown>;
+    const who = category === 'signMatch'
+      ? String(primarySign(currentUser?.adinkra_symbols) ?? '')
+      : `${u.relationship_intent}/${u.introvert_extrovert}/${u.spontaneous_planner}/${u.messy_organized}`;
+    return [category, who, [...allowedGenders].sort().join(','), u.max_distance, u.distance_preference, u.country_code,
+      premiumActive ? 'p' : 'f', ((u.unlocked_countries as string[] | null) ?? []).join(','), todayStr()].join('|');
+  };
+  const readMatchDeck = (category: DiscoverCategory): MatchOrAd[] | null => {
+    try {
+      const raw = localStorage.getItem(matchDeckKey(category));
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { ts: number; sig: string; deck: MatchOrAd[] };
+      if (!parsed?.ts || Date.now() - parsed.ts > MATCH_DECK_TTL_MS || parsed.sig !== matchDeckSig(category) || !Array.isArray(parsed.deck)) return null;
+      const now = Date.now();
+      const deck = parsed.deck.filter((item) => {
+        if (isAd(item)) return true;
+        const swiped = locallySwipedProfileIds.current.get(item.id);
+        if (!swiped) return true;
+        return swiped.action !== 'like' && now - swiped.timestamp >= PASS_EXPIRY_MS;
+      });
+      return deck.some((m) => !isAd(m)) ? deck : null;
+    } catch {
+      return null;
+    }
+  };
+  // Save the open match tab's deck shortly after it changes (a swipe, a refill).
+  useEffect(() => {
+    if (!poolCategory(discoverCategory) || !hasCompletedInitialFetch || !currentUser?.id) return;
+    const deck = potentialMatches.slice(0, 40);
+    const category = discoverCategory;
+    const id = window.setTimeout(() => {
+      try {
+        if (deck.some((m) => !isAd(m))) {
+          localStorage.setItem(matchDeckKey(category), JSON.stringify({ ts: Date.now(), sig: matchDeckSig(category), deck }));
+        } else {
+          localStorage.removeItem(matchDeckKey(category));
+        }
+      } catch {
+        /* storage full or blocked: the tab just loads fresh next time */
+      }
+    }, 400);
+    return () => window.clearTimeout(id);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [potentialMatches, discoverCategory, hasCompletedInitialFetch]);
+
   const previousCategoryRef = useRef<DiscoverCategory>(discoverCategory);
   const isFirstCategoryRenderRef = useRef(true);
   useEffect(() => {
@@ -3801,10 +3967,36 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       // how many times the tab was revisited. Runs silently in the
       // background (no loading flash) and only replaces the deck if it
       // actually finds real matches.
-      if (discoverCategory === 'signMatch' && snapshot.matches.length === 0) {
+      if (poolCategory(discoverCategory) && snapshot.matches.length === 0) {
         void fetchPotentialMatches({ background: true });
       }
       return;
+    }
+
+    // A match tab opened for the first time since the app started: bring back the cards it showed before the
+    // refresh (same people, same order, minus anyone swiped since), like For You does. New people only join
+    // as the deck runs low (refill), so the tab doesn't reshuffle every time it opens.
+    if (poolCategory(discoverCategory)) {
+      const saved = readMatchDeck(discoverCategory);
+      if (saved && saved.length > 0) {
+        setPotentialMatches(saved);
+        setCurrentIndex(0);
+        setImageIndex(0);
+        setNoMoreProfiles(false);
+        setEmptyStateMode('exhausted');
+        setHasCompletedInitialFetch(true);
+        setIsLoading(false);
+        const people = saved.filter((m): m is PotentialMatch => !isAd(m));
+        for (const p of people.slice(0, 2)) {
+          if (userImagesRef.current[p.id]?.length) continue;
+          void loadAllImagesForProfile(p.id).then((imgs) => {
+            if (imgs && imgs.length > 0) setUserImages((prev) => ({ ...prev, [p.id]: imgs }));
+          });
+        }
+        preloadProfileImages(people, 2);
+        void ensureCategoryPool(discoverCategory, allowedGenders); // ready for the next refill
+        return;
+      }
     }
 
     // First time visiting this category this session - genuinely nothing to
@@ -3969,7 +4161,12 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       }
       return excluded;
     };
-    const profileFor = (id: string): MatchOrAd | undefined => boostProfileCacheRef.current.get(id)?.match ?? undefined;
+    const profileFor = (id: string): MatchOrAd | undefined => {
+      // Boost places people in For You. The match tabs keep their own closest-first order (a boosted person
+      // up front in every tab would also break "the first three are different on each tab").
+      if (poolCategory(discoverCategoryRef.current)) return undefined;
+      return boostProfileCacheRef.current.get(id)?.match ?? undefined;
+    };
     const layoutOpts = (rotate: boolean) => ({ excludedIds: excludedNow(), isAd, now: Date.now(), rotate });
     const layoutState = () => boostLayoutRef.current[discoverCategoryRef.current] ?? emptyBoostDeckState<MatchOrAd>();
 
@@ -3997,7 +4194,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         retry = setTimeout(() => apply(rotate, attempt + 1), 400);
         return;
       }
-      const entries = boostEntriesRef.current;
+      // Match tabs: no Boost placement (see profileFor) - they keep their closest-first order.
+      const entries = poolCategory(discoverCategoryRef.current) ? [] : boostEntriesRef.current;
       const opts = layoutOpts(rotate);
       const token = {};
       const category = discoverCategoryRef.current;
@@ -4125,6 +4323,9 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         }
         // Only people I can actually show: already in my deck, or loaded and fitting my filters.
         boostEntriesRef.current = live.filter((e) => inDeck.has(e.id) || !!cache.get(e.id)?.match);
+        if (poolCategory(discoverCategoryRef.current)) {
+          boostEntriesRef.current = boostEntriesRef.current.filter((e) => { const m = cache.get(e.id)?.match; return !m || fitsCategory(m); });
+        }
 
         // Photos first for whoever will be up front, so the card is ready (and decoded) by the time it comes up.
         const preview = layoutBoostedDeck(potentialMatchesRef.current, currentIndexRef.current, boostEntriesRef.current, profileFor, layoutState(), layoutOpts(true));
@@ -4212,6 +4413,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       const deckIds = potentialMatches
         .filter((p): p is PotentialMatch => !isAd(p))
         .map((p) => p.id);
+      await ensureCategoryPool(discoverCategoryRef.current, allowedGenders);
       const result = await fetchPotentialMatchesData(currentUser.id, allowedGenders, { isRefill: true, excludeIds: deckIds });
       if (!result) {
         refillEmptyStreakRef.current += 1;
@@ -4224,12 +4426,10 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
       const { images, distances } = result;
       // Same sign-compatibility narrowing fetchPotentialMatches applies to
-      // the initial/foreground fetch (see filterBySignCompatibility) -
+      // the initial/foreground fetch (see narrowForCategory) -
       // without this, a background refill while swiping through Sign Match
       // would silently mix incompatible profiles back into the deck.
-      const matches = discoverCategoryRef.current === 'signMatch'
-        ? filterBySignCompatibility(result.matches, currentUser?.adinkra_symbols || [])
-        : result.matches;
+      const matches = narrowForCategory(result.matches);
 
       // BUG FIX: this is called proactively while the user still has real
       // cards on screen (both the "≤25/14 remaining" effect below and the
@@ -4276,14 +4476,12 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         // Every retry searches wide (the whole distance radius, not just the
         // nearest-500 window) and still leaves out the deck.
         const isSignMatch = discoverCategoryRef.current === 'signMatch';
-        const maxRetries = isSignMatch ? 3 : 1;
+        const maxRetries = isSignMatch && !activePool() ? 2 : 1;
         let retryAttempt = 0;
         while (retryAttempt < maxRetries && refillChunk.length === 0) {
           retryAttempt += 1;
           const retryResult = await fetchPotentialMatchesData(currentUser.id, allowedGenders, { isRefill: true, excludeIds: deckIds, wide: true }).catch(() => null);
-          const retryMatches = retryResult && isSignMatch
-            ? filterBySignCompatibility(retryResult.matches, currentUser?.adinkra_symbols || [])
-            : retryResult?.matches;
+          const retryMatches = retryResult ? narrowForCategory(retryResult.matches) : undefined;
           if (!retryMatches || retryMatches.length === 0) continue;
 
           const retryNewProfiles = retryMatches.filter((m) => !existingProfileIds.has(m.id));
@@ -4326,9 +4524,14 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       }
 
       const refillWithAds = injectAds(refillChunk);
-      setPotentialMatches((prev) =>
-        mergeDecksWithoutProfileDupes(prev, refillWithAds, locallySwipedProfileIds.current)
-      );
+      setPotentialMatches((prev) => {
+        const merged = mergeDecksWithoutProfileDupes(prev, refillWithAds, locallySwipedProfileIds.current);
+        // Match tabs stay closest-first across refills: the card on screen and the next four (what the person
+        // is about to see - and what a refresh brings back) stay put; everything after them is re-sorted
+        // together with the newcomers.
+        if (!activePool() || merged.length <= 6) return merged;
+        return [...merged.slice(0, 5), ...rankByPool(merged.slice(5))];
+      });
 
       // Keep the same preload/language behavior for refills
       preloadProfileImages(refillChunk, 0);
@@ -4355,7 +4558,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     batchFetchLanguages,
     premiumTrulyEmptyAfterRetry,
     fetchPotentialMatchesData,
-    filterBySignCompatibility,
+    narrowForCategory,
   ]);
 
   const lastAutoRefillAttemptAtRef = useRef<number>(0);
@@ -4550,7 +4753,10 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
       if (rescueCandidates.length === 0) return;
 
-      const taggedRescueCandidates = rescueCandidates.map((p) => ({ ...p, likedYouMechanism: 'B' as const }));
+      const taggedRescueCandidates = rescueCandidates
+        .filter((p) => fitsCategory(p as MatchOrAd))
+        .map((p) => ({ ...p, likedYouMechanism: 'B' as const }));
+      if (taggedRescueCandidates.length === 0) return;
 
       // Inject rescue profiles near the front of the queue (positions 2-5)
       setPotentialMatches(prev => {
@@ -5512,7 +5718,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         // ⭐ Persist where the user is in the feed so refresh can resume from exact position
         try {
           const nextProfile = newMatches.find((m) => !isAd(m)) as PotentialMatch | undefined;
-          if (nextProfile?.id && currentUser?.id) {
+          // For You's place only - swiping on a match tab must not move it.
+          if (nextProfile?.id && currentUser?.id && discoverCategoryRef.current === 'mine') {
             localStorage.setItem(`driplove_last_profile_${currentUser.id}`, nextProfile.id);
             localStorage.setItem(`driplove_last_profile_time_${currentUser.id}`, String(Date.now()));
           }
@@ -5550,7 +5757,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       // Store the next *profile* id (not an ad id) since restore logic keys off profile IDs.
       try {
         const nextProfile = newMatches.find((m) => !isAd(m)) as PotentialMatch | undefined;
-        if (nextProfile?.id && currentUser?.id) {
+        // For You's place only - swiping on a match tab must not move it.
+        if (nextProfile?.id && currentUser?.id && discoverCategoryRef.current === 'mine') {
           localStorage.setItem(`driplove_last_profile_${currentUser.id}`, nextProfile.id);
           localStorage.setItem(`driplove_last_profile_time_${currentUser.id}`, String(Date.now()));
         }
@@ -5679,6 +5887,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     // This happens AFTER the current profile is removed, inserting at +2 to +4
     onLikeBackSwipe(potentialMatches, (injectedProfile, position) => {
       setPotentialMatches(prev => {
+        if (!fitsCategory(injectedProfile)) return prev;
         // Don't inject if profile is already in queue
         const existingIds = new Set(prev.filter(p => !isAd(p)).map(p => p.id));
         if (existingIds.has(injectedProfile.id)) return prev;
@@ -6101,6 +6310,9 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       <DiscoverEmptyState
         mode={emptyStateMode === 'transient-error' ? 'error' : 'exhausted'}
         isSignMatch={discoverCategory === 'signMatch'}
+        matchTab={discoverCategory === 'energy' ? 'energy' : null}
+        needsProfile={discoverCategory === 'energy' && !hasOwnEnergy(currentUser) && !hasOwnGoal(currentUser)}
+        onSetUpProfile={onNavigateToProfileSection ? () => onNavigateToProfileSection('personality') : undefined}
         isPremium={premiumActive}
         trialEligible={!!emptyStateTrialEligible}
         onRefresh={() => {
@@ -6241,7 +6453,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
           nothing. Plain overlay (not portaled): only needs to sit above the
           card within discover-container, not above the global header. */}
       {/* Only Double Date is still a placeholder - Sign Match is a real,
-          working filter on the same deck (see filterBySignCompatibility),
+          working filter on the same deck (see narrowForCategory),
           so it must NOT be covered by this "coming soon" overlay. This used
           to read `discoverCategory !== 'mine'`, which caught signMatch too
           and silently hid the real filtered deck behind this screen
@@ -6501,7 +6713,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
                     isDetailsAreaOnly={true} // Render only details/info area
                     getOptimizedUrl={getOptimizedUrl}
                     preCalculatedDistance={userDistances[currentMatch.id]}
-                    currentUserAdinkraSymbols={currentUser.adinkra_symbols}
+                    currentUserAdinkraSymbols={oneSign(currentUser.adinkra_symbols)}
                   />
                 )}
               </div>

@@ -14,10 +14,10 @@
 // hasSignCompatibility() (src/utils/signCompatibility.ts) checks both
 // directions, so an asymmetric entry still works as a real match either way.
 //
-// A sign with no entry here (currently just "Feather of Ma'at" and
-// "Fisherman's Net" - neither appeared in the source list) simply has no
-// curated cross-sign matches yet; it still matches identically on the same
-// sign, just not on any OTHER sign, via hasSignCompatibility()'s fallback.
+// Every sign in AFRICAN_SYMBOL_GROUPS has an entry ("Feather of Ma'at" and "Fisherman's Net", missing from
+// the source list, were added 2026-11-29). Sign Match ranks EVERY sign against every other one with
+// signMatchScore() (src/utils/signCompatibility.ts): this list first, then zodiac rules, the wider graph and
+// the sign's culture - so there is always someone, closest first.
 export const SIGN_COMPATIBILITY: Record<string, string[]> = {
   'Gye Nyame': ['Ankh', 'Eye of Horus', 'Khamsa Hand', 'Nyame Dua', 'Dikenga'],
   'Sankofa': ['Djed', 'Spiral of Creation', 'Dragon'],
@@ -241,4 +241,7 @@ export const SIGN_COMPATIBILITY: Record<string, string[]> = {
   'Rooster': ['Zimbabwe Bird', 'Sun Disk (Aten)', 'Teranga Star', 'Leo'],
   'Dog': ['Protection', 'Eban', 'Maasai Shield', 'Eye of Protection', 'Taurus'],
   'Pig': ['Bese Saka', 'Abundance', 'Harvest Symbol', 'Cowrie Shell', 'Taurus'],
+  // Added 2026-11-29 so every sign has its own matches (themes: truth and balance; water, sharing and community).
+  "Feather of Ma'at": ['Justice', 'Ankh', 'Was Scepter', 'Eye of Horus', 'Libra'],
+  "Fisherman's Net": ['Coastal Dhow', 'Senegal River', 'Unity', 'Teranga Star', 'Pisces'],
 };

@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle, ChevronDown, ChevronRight, Heart, Link as LinkIcon, Music2, Clock, Eye, EyeOff, Gift, Lock, Mail, Pencil, ShieldCheck, Upload, User, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle, ChevronDown, Heart, Link as LinkIcon, Music2, Clock, Eye, EyeOff, Gift, Lock, Mail, Pencil, Plus, ShieldCheck, User, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Capacitor } from '@capacitor/core';
 import { Button } from '@/components/ui/button';
@@ -24,7 +24,7 @@ import { formatHeightLabel } from '@/utils/profileFormat';
 import { useBackClose } from '@/utils/backStack';
 import { sanitizeBio } from '@/utils/inputSanitization';
 import PhotoTipsSheet from './PhotoTipsSheet';
-import { PEEK_EXAMPLES, exampleSrc, markPhotoGuideSeen, shouldOfferGuideFirst } from './photoGuide';
+import { markPhotoGuideSeen, shouldOfferGuideFirst } from './photoGuide';
 import { BubbleCluster, SelectedPill } from './Bubbles';
 import {
   GENRE_OPTIONS,
@@ -573,25 +573,20 @@ export const PhotosView = ({ mode, formData, errors, setFormData, photos, maxPho
   useBackClose(!!croppingImage, () => setCroppingImage(null), { escape: false });
 
   const openPicker = () => inputRef.current?.click();
-  const openGuide = () => {
+  const openGuide = () => setTipsOpen(true);
+  // First "Add photo" tap: the tips come first; "Okay" closes them and opens the picker. They count as
+  // seen only once "Okay" is tapped (closed any other way, they show again on the next tap). After that,
+  // "Add photo" goes straight to the picker; "Photo tips" reopens them any time.
+  const onTipsOkay = () => {
     markPhotoGuideSeen();
-    setTipsOpen(true);
+    openPicker();
   };
-  // The guide opens by itself once: the first time "Add photos" is tapped with nothing picked yet.
-  // After that (or once they've opened it themselves) the button goes straight to the picker.
   const pickedCount = images.filter((img) => !img.suggestedFrom).length;
   const onAddClick = () => (shouldOfferGuideFirst(pickedCount) ? openGuide() : openPicker());
 
   const atMax = images.length >= maxPhotos;
-  // Slot 1 pre-filled from the email's profile picture (Google / Gravatar):
-  // one quiet note with Change / Remove, gone once they've decided.
-  const suggested = images[0]?.suggestedFrom && images[0].status !== 'rejected' ? images[0] : null;
-  const replaceRef = useRef<HTMLInputElement>(null);
-  const onReplacePicked = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (suggested && file) void photos.replaceImage(suggested.preview, file);
-  };
+  // Slot 1 may be pre-filled from the email's profile picture (Google / Gravatar). It's an ordinary
+  // photo tile - remove it with its X like any other.
 
   return (
     <div className="space-y-3">
@@ -606,111 +601,65 @@ export const PhotosView = ({ mode, formData, errors, setFormData, photos, maxPho
         tabIndex={-1}
         aria-hidden="true"
       />
-      <input
-        ref={replaceRef}
-        type="file"
-        accept={getPhotoAcceptAttribute(Capacitor.isNativePlatform())}
-        onChange={onReplacePicked}
-        className="hidden"
-        tabIndex={-1}
-        aria-hidden="true"
-      />
-
-      {!atMax && (
-        <div>
-          <button type="button" className="ob-drop" onClick={onAddClick}>
-            <span className="ob-drop-icon">
-              <Upload className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <span className="text-[15px] font-semibold">{t('onboarding.photos.add')}</span>
-          </button>
-          {images.length === 0 ? (
-            // Nothing added yet: real example faces invite a look at the guide (it also opens once on its own).
-            <button type="button" className="ob-peek" onClick={openGuide}>
-              <span className="ob-peek-faces" aria-hidden="true">
-                {PEEK_EXAMPLES.map((example) => (
-                  <img key={example.id} src={exampleSrc(example) ?? undefined} alt="" width={40} height={40} decoding="async" draggable={false} />
-                ))}
+      {/* One grid, like the profile page: photos first, then an "Add photo" tile right beside them, then
+          quiet empty slots so the row always reads as "room for more". */}
+      <div className="ob-photo-grid">
+        {images.map((image, index) => (
+          <div key={image.preview} className="ob-photo">
+            <img src={image.preview} alt={t('onboarding.photos.alt', { n: index + 1 })} width={400} height={500} decoding="async" />
+            <button
+              type="button"
+              className="ob-photo-action"
+              data-pos="top"
+              onClick={() => photos.removeImage(image.preview)}
+              aria-label={t('onboarding.photos.remove')}
+            >
+              <span>
+                <X aria-hidden="true" />
               </span>
-              <span className="ob-peek-text">
-                <span className="ob-peek-title">{t('onboarding.guide.peekTitle', 'What makes a good photo?')}</span>
-                <span className="ob-peek-sub">{t('onboarding.guide.peekSub', 'See a few examples')}</span>
-              </span>
-              <ChevronRight aria-hidden="true" />
             </button>
-          ) : (
-            <div className="flex justify-center">
-              <Button variant="link" onClick={openGuide} className="h-11 px-5">
-                {t('onboarding.photos.tipsLink')}
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
+            <button
+              type="button"
+              className="ob-photo-action"
+              data-pos="bottom"
+              onClick={() => setCroppingImage({ preview: image.preview })}
+              aria-label={t('onboarding.photos.crop')}
+            >
+              <span>
+                <Pencil aria-hidden="true" />
+              </span>
+            </button>
+            <PhotoStatus image={image} mode={mode} />
+            {index === 0 && image.status !== 'rejected' && image.status !== 'moderating' && (
+              <span className="ob-photo-badge">{t('onboarding.photos.main')}</span>
+            )}
+          </div>
+        ))}
+        {!atMax && (
+          <button type="button" className="ob-photo-add" onClick={onAddClick}>
+            <span className="ob-photo-add-icon" aria-hidden="true">
+              <Plus />
+            </span>
+            <span>{t('onboarding.photos.addOne', 'Add photo')}</span>
+          </button>
+        )}
+        {Array.from({ length: Math.max(0, 3 - images.length - (atMax ? 0 : 1)) }).map((_, i) => (
+          <button
+            key={`empty-${i}`}
+            type="button"
+            className="ob-photo-empty"
+            onClick={onAddClick}
+            aria-label={t('onboarding.photos.addOne', 'Add photo')}
+          />
+        ))}
+      </div>
 
-      {images.length > 0 && (
-        <div className="ob-photo-grid">
-          {images.map((image, index) => (
-            <div key={image.preview} className="ob-photo">
-              <img src={image.preview} alt={t('onboarding.photos.alt', { n: index + 1 })} width={400} height={500} decoding="async" />
-              <button
-                type="button"
-                className="ob-photo-action"
-                data-pos="top"
-                onClick={() => photos.removeImage(image.preview)}
-                aria-label={t('onboarding.photos.remove')}
-              >
-                <span>
-                  <X aria-hidden="true" />
-                </span>
-              </button>
-              <button
-                type="button"
-                className="ob-photo-action"
-                data-pos="bottom"
-                onClick={() => setCroppingImage({ preview: image.preview })}
-                aria-label={t('onboarding.photos.crop')}
-              >
-                <span>
-                  <Pencil aria-hidden="true" />
-                </span>
-              </button>
-              <PhotoStatus image={image} mode={mode} />
-              {index === 0 && image.status !== 'rejected' && image.status !== 'moderating' && (
-                <span className="ob-photo-badge">{t('onboarding.photos.main')}</span>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-      {suggested && (
-        <div className="ob-suggest" role="note">
-          <span className="ob-suggest-icon" aria-hidden="true">
-            <Mail className="h-4 w-4" />
-          </span>
-          <div className="ob-suggest-text">
-            <p className="ob-suggest-title">{t(`onboarding.photos.suggested.${suggested.suggestedFrom}`)}</p>
-            <p className="ob-suggest-sub">{t('onboarding.photos.suggested.sub')}</p>
-          </div>
-          <div className="ob-suggest-actions">
-            <Button
-              variant="link"
-              onClick={() => replaceRef.current?.click()}
-              disabled={suggested.status === 'moderating'}
-              className="text-[13.5px] font-semibold"
-            >
-              {t('onboarding.photos.suggested.change')}
-            </Button>
-            <Button
-              variant="link"
-              onClick={() => photos.removeImage(suggested.preview)}
-              className="text-[13.5px] font-medium text-white/60"
-            >
-              {t('onboarding.photos.suggested.remove')}
-            </Button>
-          </div>
-        </div>
-      )}
+
+      <div className="flex justify-center">
+        <Button type="button" variant="link" onClick={openGuide} className="h-11 px-5">
+          {t('onboarding.photos.tipsLink')}
+        </Button>
+      </div>
       {errors.images && <p role="alert" className="ob-error">{errors.images}</p>}
 
       {promoEnabled && (
@@ -740,12 +689,13 @@ export const PhotosView = ({ mode, formData, errors, setFormData, photos, maxPho
         </div>
       )}
 
-      <PhotoTipsSheet open={tipsOpen} onOpenChange={setTipsOpen} onContinue={openPicker} maxPhotos={maxPhotos} />
+      <PhotoTipsSheet open={tipsOpen} onOpenChange={setTipsOpen} onContinue={onTipsOkay} maxPhotos={maxPhotos} />
 
       {croppingImage && (
         <Suspense fallback={null}>
           <PhotoCropModal
             imageUrl={croppingImage.preview}
+            cropFromUrl={images.find((img) => img.preview === croppingImage.preview)?.sourcePreview}
             userId={userId || ''}
             onClose={() => setCroppingImage(null)}
             onApply={photos.handleCroppedImage}
@@ -837,7 +787,7 @@ export const DetailsView = ({ formData, setFormData }: StepViewProps) => {
           max={MAX_LANGUAGES_PICKED}
           onToggle={(v) => setFormData((prev) => ({ ...prev, languages: toggleIn(prev.languages, v, MAX_LANGUAGES_PICKED) }))}
         />
-        <Button variant="link" className="ob-more" onClick={() => setMore((m) => !m)}>
+        <Button type="button" variant="link" className="ob-more" onClick={() => setMore((m) => !m)}>
           {more ? t('onboarding.showFewer') : t('onboarding.showMore')}
         </Button>
       </div>
@@ -916,7 +866,7 @@ export const InterestsView = ({ formData, setFormData }: StepViewProps) => {
         max={MAX_INTERESTS_PICKED}
         onToggle={(v) => setFormData((prev) => ({ ...prev, interests: toggleIn(prev.interests, v, MAX_INTERESTS_PICKED) }))}
       />
-      <Button variant="link" className="ob-more" onClick={() => setMore((m) => !m)}>
+      <Button type="button" variant="link" className="ob-more" onClick={() => setMore((m) => !m)}>
         {more ? t('onboarding.showFewer') : t('onboarding.showMore')}
       </Button>
     </div>

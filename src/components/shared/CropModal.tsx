@@ -1,8 +1,6 @@
-import React, { useCallback, useState } from 'react';
-import Cropper, { Area } from 'react-easy-crop';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Slider } from '@/components/ui/slider';
-import { Button } from '@/components/ui/button';
+import React, { useState } from 'react';
+import type { Area } from 'react-easy-crop';
+import CropEditor from '@/components/shared/CropEditor';
 import { getCroppedImageBlob } from '@/utils/cropImage';
 
 interface CropModalProps {
@@ -16,34 +14,25 @@ interface CropModalProps {
 }
 
 /**
- * Generic, standalone crop UI - no coupling to any table/bucket, so it's
- * reusable anywhere a "pick a rect out of this image" step is needed (profile
- * photos have their own flow in PhotoCropModal.tsx with upload/DB-update logic
- * built in; this is the plain building block for everything else, e.g. ad
- * images in the admin panel).
+ * Generic crop step (ad images in the admin panel and the Advertisement section) - the same editor as
+ * profile photos (CropEditor: fill / fit whole picture, drag, pinch, slider), with no table/bucket coupling:
+ * it just hands back the cropped JPEG.
  */
 const CropModal: React.FC<CropModalProps> = ({
   imageUrl,
   aspect,
-  title = 'Crop photo',
-  helperText = 'Drag to reposition, pinch or use the slider to zoom.',
+  title = 'Adjust image',
+  helperText = 'Drag to move. Pinch or slide to zoom.',
   onCancel,
   onCropped,
 }) => {
-  const [crop, setCrop] = useState({ x: 0, y: 0 });
-  const [zoom, setZoom] = useState(1);
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const onCropComplete = useCallback((_area: Area, pixels: Area) => {
-    setCroppedAreaPixels(pixels);
-  }, []);
-
-  const handleConfirm = async () => {
-    if (!croppedAreaPixels || isProcessing) return;
+  const handleConfirm = async (pixels: Area) => {
+    if (isProcessing) return;
     setIsProcessing(true);
     try {
-      const blob = await getCroppedImageBlob(imageUrl, croppedAreaPixels);
+      const blob = await getCroppedImageBlob(imageUrl, pixels);
       await onCropped(blob);
     } finally {
       setIsProcessing(false);
@@ -51,49 +40,17 @@ const CropModal: React.FC<CropModalProps> = ({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !isProcessing && onCancel()}>
-      <DialogContent className="sm:max-w-md bg-black border border-pink-500/30 text-white p-4">
-        <DialogHeader>
-          <DialogTitle className="text-white">{title}</DialogTitle>
-        </DialogHeader>
-
-        <p className="text-xs text-white -mt-2 mb-1">{helperText}</p>
-
-        <div className="relative w-full rounded-lg overflow-hidden bg-neutral-900" style={{ height: 360 }}>
-          <Cropper
-            image={imageUrl}
-            crop={crop}
-            zoom={zoom}
-            aspect={aspect}
-            onCropChange={setCrop}
-            onZoomChange={setZoom}
-            onCropComplete={onCropComplete}
-            showGrid
-            cropShape="rect"
-          />
-        </div>
-
-        <div className="flex items-center gap-3 mt-3">
-          <span className="text-xs text-white shrink-0">Zoom</span>
-          <Slider value={[zoom]} onValueChange={(v) => setZoom(v[0])} min={1} max={3} step={0.01} className="w-full" />
-        </div>
-
-        <div className="flex flex-row items-center justify-end gap-2 mt-4">
-          <Button variant="line" size="sm" className="text-black"
-            onClick={onCancel}
-            disabled={isProcessing}
-          >
-            Cancel
-          </Button>
-          <Button variant="primary" size="sm"
-            onClick={handleConfirm}
-            disabled={isProcessing || !croppedAreaPixels}
-          >
-            {isProcessing ? 'Processing...' : 'OK'}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <CropEditor
+      imageUrl={imageUrl}
+      aspect={aspect}
+      title={title}
+      description={helperText}
+      busy={isProcessing}
+      confirmLabel="Done"
+      busyLabel="Processing..."
+      onCancel={onCancel}
+      onConfirm={handleConfirm}
+    />
   );
 };
 

@@ -1,4 +1,5 @@
 import SlideDots from '../discover/SlideDots';
+import { oneSign } from '@/utils/signCompatibility';
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Heart, ArrowLeft as ArrowLeftIcon, ChevronLeft, X as XIcon } from 'lucide-react';
@@ -178,7 +179,7 @@ const ProfilePreviewModal: React.FC<ProfilePreviewModalProps> = ({ profile, imag
   // MatchCard's signHighlights (this used to also duplicate as a floating
   // badge above the photo, now removed).
   const signHighlights = useMemo(() => {
-    const theirs = profile.adinkra_symbols;
+    const theirs = oneSign(profile.adinkra_symbols);
     if (!theirs || theirs.length === 0) return [];
     const rand = mulberry32(seedFromString(`${profile.id || profile.first_name || ''}_signhighlight`));
     const ordered = seededShuffle(theirs, rand);
@@ -575,6 +576,8 @@ const ProfilePreviewModal: React.FC<ProfilePreviewModalProps> = ({ profile, imag
         {!readOnly && showCropModal && currentSlideData?.type === 'image' && currentSlideData.content && (
           <PhotoCropModal
             imageUrl={currentSlideData.content}
+            // re-editing an unsaved crop starts again from the stored photo, so the whole photo is reachable
+            cropFromUrl={pendingCrop && currentSlideData.content === pendingCrop.previewUrl ? pendingCrop.originalUrl : undefined}
             userId={profile.id}
             onClose={() => setShowCropModal(false)}
             onApply={(result) => {

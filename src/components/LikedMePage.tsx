@@ -1,11 +1,13 @@
 import SlideDots from './discover/SlideDots';
+import { IconBackdrop } from '@/components/common/IconBackdrop';
+import { oneSign } from '@/utils/signCompatibility';
 import { placeShort } from '@/utils/countryShort';
 import React, { useState, useEffect, useCallback, useMemo, useRef, startTransition } from 'react';
 import { CardGridSkeleton } from '@/components/ui/LoadingStates';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Users, Heart, X, ArrowLeft, Crown, Lock } from 'lucide-react';
+import { Heart, X, ArrowLeft, Crown, Lock } from 'lucide-react';
 
 // ANDROID FIX: Use platform utils instead of synchronous Capacitor import
 import { getPlatformSync } from '@/utils/platformUtils';
@@ -113,6 +115,7 @@ interface TeaserLike {
   ageBucket: string | null;
   age: number | null;
   country: string | null;
+  city: string | null;
 }
 const teaserCache = new Map<string, TeaserLike[]>();
 /** userId -> likedAt -> tiny preview data URL (or '' when that person has no usable photo). */
@@ -166,11 +169,13 @@ interface LikedMePageProps {
   // Switches the bottom nav to the Chat tab - used by the match banner's
   // "Start Chatting" button when liking someone back turns into a mutual match.
   onNavigateToChat?: (userId: string) => void;
+  // Switches the bottom nav (the empty state's "Start swiping" / "Polish my profile").
+  onNavigateToTab?: (tab: string) => void;
 }
 
 const NO_IMAGES: readonly string[] = [];
 
-const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true, onNavigateToChat }: LikedMePageProps) => {
+const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true, onNavigateToChat, onNavigateToTab }: LikedMePageProps) => {
   // undefined = MainApp hasn't resolved the plan yet: wait (skeleton) instead of briefly treating a
   // Premium member as free (a teaser flash) or a free member as Premium.
   const premiumKnown = isPremiumProp !== undefined;
@@ -354,12 +359,13 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
   const fetchTeaser = useCallback(async (userId: string): Promise<TeaserLike[]> => {
     const { data, error } = await supabaseRpc('get_likers_teaser', { p_limit: LIKERS_PAGE_SIZE, p_offset: 0 });
     if (error) throw error;
-    const rows = (Array.isArray(data) ? data : []) as { liked_at?: string | null; age_bucket?: string | null; age?: number | null; country?: string | null }[];
+    const rows = (Array.isArray(data) ? data : []) as { liked_at?: string | null; age_bucket?: string | null; age?: number | null; country?: string | null; city?: string | null }[];
     const next = rows.map((r) => ({
       likedAt: String(r?.liked_at ?? ''),
       ageBucket: r?.age_bucket ?? null,
       age: typeof r?.age === 'number' && r.age >= 18 ? r.age : null,
       country: typeof r?.country === 'string' && r.country.trim() ? r.country.trim() : null,
+      city: typeof r?.city === 'string' && r.city.trim() ? r.city.trim() : null,
     }));
     teaserCache.set(userId, next);
     return next;
@@ -979,9 +985,9 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
   // cycles which two lead as the viewer taps through photos, mirroring
   // Discover's MatchCard.
   const signHighlights = useMemo(() => {
-    const theirs = selectedProfile?.adinkra_symbols;
-    if (!theirs || theirs.length === 0) return [];
-    const mine = (currentUser as unknown as { adinkra_symbols?: string[] | null })?.adinkra_symbols || [];
+    const theirs = oneSign(selectedProfile?.adinkra_symbols);
+    if (theirs.length === 0) return [];
+    const mine = oneSign((currentUser as unknown as { adinkra_symbols?: string[] | null })?.adinkra_symbols);
     const shared = theirs.filter(symbol => mine.includes(symbol));
     const rest = theirs.filter(symbol => !mine.includes(symbol));
     const rand = mulberry32(seedFromString(`${selectedProfile?.id || ''}_signhighlight`));
@@ -1718,11 +1724,13 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
             </span>
           </div>
           {!isPremium && (
-            <Button variant="premium" size="sm" className="shrink-0"
+            // A slim pill (32px), with an invisible 44px tap area around it.
+            <Button variant="premium" size="sm"
+              className="relative h-8 min-h-0 shrink-0 gap-1 rounded-full px-3 text-[13px] font-semibold after:absolute after:-inset-1.5 after:content-['']"
               onClick={() => openPremiumUpgrade()}
               aria-label={likedMeTrialEligible ? 'Start a free Premium trial to see who liked you' : t('matches.upgradeToPremium')}
             >
-              <Crown className="w-3.5 h-3.5 mr-1" />
+              <Crown className="h-3.5 w-3.5" />
               {likedMeTrialEligible ? t('circle.unlockCtaTrial', 'Start free trial') : t('matches.upgrade')}
             </Button>
           )}
@@ -1784,8 +1792,8 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
                         <BlurredName seed={seed} className="min-w-0" />
                         {(like.age ?? age) && <span className="shrink-0">, {like.age ?? age}</span>}
                       </h3>
-                      {like.country && (
-                        <p className="text-xs text-white/50 truncate">{like.country}</p>
+                      {(like.city || like.country) && (
+                        <p className="text-xs text-white/50 truncate">{placeShort(like.city, like.country)}</p>
                       )}
                     </CardContent>
                   </Card>
@@ -1794,10 +1802,27 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
             </div>
           </>
         ) : (isPremium ? likers.length === 0 : true) ? (
-          <div className="flex items-center justify-center h-full">
-            <div className="text-center">
-              <Users className="w-10 h-10 text-white/25 mx-auto mb-3" />
-              <h3 className="text-base font-semibold text-white/80">{t('matches.noNewLikes')}</h3>
+          // Nothing yet: faint icons drifting in the background (like the DripCheck info cards) and one clear
+          // next step.
+          <div className="relative flex h-full items-center justify-center overflow-hidden px-6">
+            <IconBackdrop watermark={Heart} />
+            <div className="lk-empty relative z-[1] flex w-full max-w-xs flex-col items-center text-center">
+              <h3 className="text-lg font-semibold text-white">
+                {t('matches.emptyTitle', 'Your likes will land here')}
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-white/65">
+                {t('matches.emptyBody', 'Every swipe gets you seen. Say hi to a few people today and your first likes won\'t be far behind.')}
+              </p>
+              {onNavigateToTab && (
+                <>
+                  <Button variant="primary" size="md" className="mt-6 w-full" onClick={() => onNavigateToTab('dripcheck')}>
+                    {t('matches.emptyCta', 'Start swiping')}
+                  </Button>
+                  <Button type="button" variant="link" className="mt-1 h-11 text-white/70" onClick={() => onNavigateToTab('profile')}>
+                    {t('matches.emptySecondary', 'Polish my profile')}
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         ) : (

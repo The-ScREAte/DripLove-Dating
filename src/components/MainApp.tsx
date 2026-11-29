@@ -1956,7 +1956,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
                 className="w-full h-full dl-tab-panel" 
                 style={{ display: activeTab === 'liked' ? 'block' : 'none' }}
               > 
-                <TabErrorBoundary tab="liked"><LikedMePage currentUser={profile} isPremium={isPremium} isActiveTab={activeTab === 'liked'} onNavigateToChat={handleNavigateToChat} /></TabErrorBoundary>
+                <TabErrorBoundary tab="liked"><LikedMePage currentUser={profile} isPremium={isPremium} isActiveTab={activeTab === 'liked'} onNavigateToChat={handleNavigateToChat} onNavigateToTab={handleTabChange} /></TabErrorBoundary>
               </div>
             </Suspense>
           )}

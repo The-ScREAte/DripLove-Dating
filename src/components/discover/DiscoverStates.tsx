@@ -40,6 +40,10 @@ interface DiscoverEmptyStateProps {
   /** 'exhausted' = seen everyone; 'error' = the refresh itself failed. */
   mode: 'exhausted' | 'error';
   isSignMatch: boolean;
+  /** Energy / Goals tab: what it's empty for, and whether the viewer must fill their own profile first. */
+  matchTab?: 'energy' | null;
+  needsProfile?: boolean;
+  onSetUpProfile?: () => void;
   isPremium: boolean;
   trialEligible: boolean;
   onRefresh: () => void;
@@ -55,6 +59,9 @@ interface DiscoverEmptyStateProps {
 export const DiscoverEmptyState: React.FC<DiscoverEmptyStateProps> = ({
   mode,
   isSignMatch,
+  matchTab = null,
+  needsProfile = false,
+  onSetUpProfile,
   isPremium,
   trialEligible,
   onRefresh,
@@ -64,16 +71,25 @@ export const DiscoverEmptyState: React.FC<DiscoverEmptyStateProps> = ({
 }) => {
   const { t } = useTranslation();
   const isError = mode === 'error';
+  const setup = !isError && !!matchTab && needsProfile && !!onSetUpProfile;
   const title = isError
     ? t('discover.refreshFailedTitle')
-    : isSignMatch
-      ? t('discover.emptySignMatchTitle')
-      : t('discover.noMoreProfiles');
+    : setup
+      ? t(`discover.${matchTab}NeedsProfileTitle`)
+      : matchTab
+        ? t('discover.emptyEnergyTitle')
+        : isSignMatch
+          ? t('discover.emptySignMatchTitle')
+          : t('discover.noMoreProfiles');
   const description = isError
     ? t('discover.refreshFailedDesc')
-    : isSignMatch
-      ? t('discover.emptySignMatchDesc')
-      : t('discover.noProfilesDescription');
+    : setup
+      ? t(`discover.${matchTab}NeedsProfileDesc`)
+      : matchTab
+        ? t('discover.emptyEnergyDesc')
+        : isSignMatch
+          ? t('discover.emptySignMatchDesc')
+          : t('discover.noProfilesDescription');
   const Icon = isError ? WifiOff : Heart;
 
   return (
@@ -85,10 +101,16 @@ export const DiscoverEmptyState: React.FC<DiscoverEmptyStateProps> = ({
         <h2 className="dl-heading text-white">{title}</h2>
         <p className="dl-body text-white/70">{description}</p>
 
-        <Button variant="primary" size="md" className="mt-2 w-full" onClick={onRefresh}>
-          <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          {t('discover.refresh')}
-        </Button>
+        {setup ? (
+          <Button variant="primary" size="md" className="mt-2 w-full" onClick={onSetUpProfile}>
+            {t(`discover.${matchTab}NeedsProfileCta`)}
+          </Button>
+        ) : (
+          <Button variant="primary" size="md" className="mt-2 w-full" onClick={onRefresh}>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            {t('discover.refresh')}
+          </Button>
+        )}
 
         <div className="flex items-center gap-4 pt-1 text-sm">
           <Button variant="quiet" size="sm" className="text-white/70" onClick={onAdjustFilters}>

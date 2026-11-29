@@ -47,7 +47,8 @@ interface SymbolPickerProps {
 
 /** A group's signs: compact tiles, or (with meanings on) full-width rows that say what each one means. */
 const SymbolPicker = ({ group, selected, showMeanings, onToggle }: SymbolPickerProps) => {
-  const full = selected.length >= MAX_CULTURAL_SIGNS;
+  // One sign: nothing is ever greyed out - tapping another sign simply replaces the current one.
+  const full = false;
   return (
     <ul className={showMeanings ? 'grid gap-1.5' : 'grid grid-cols-3 gap-1.5 min-[380px]:grid-cols-4 sm:grid-cols-6'}>
       {group.symbols.map((symbol) => {
@@ -141,8 +142,9 @@ const AdinkraSymbolSelector: React.FC<AdinkraSymbolSelectorProps> = ({ selectedS
   const countIn = (group: SymbolGroup) => group.symbols.filter((s) => selectedSymbols.includes(s.name)).length;
 
   const toggleSymbol = (name: string) => {
+    // One sign: tapping another replaces it; tapping the chosen one clears it.
     if (selectedSymbols.includes(name)) onChange(selectedSymbols.filter((s) => s !== name));
-    else if (selectedSymbols.length < MAX_CULTURAL_SIGNS) onChange([...selectedSymbols, name]);
+    else onChange([name]);
   };
 
   const groupHeader = (group: SymbolGroup) => {
@@ -153,7 +155,7 @@ const AdinkraSymbolSelector: React.FC<AdinkraSymbolSelectorProps> = ({ selectedS
           {group.flag}
         </span>
         <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{group.country}</span>
-        {n > 0 && <span className="shrink-0 text-[13px] font-medium text-pink-300">{t('onboarding.signs.picked', { count: n, defaultValue: '{{count}} picked' })}</span>}
+        {n > 0 && <span className="shrink-0 text-[13px] font-medium text-pink-300">{t('onboarding.signs.chosen', 'Chosen')}</span>}
       </>
     );
   };
@@ -166,17 +168,17 @@ const AdinkraSymbolSelector: React.FC<AdinkraSymbolSelectorProps> = ({ selectedS
         <div className="flex min-h-[44px] items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="text-[15px] font-semibold tracking-tight text-white">
-              {t('onboarding.signs.label', 'Cultural signs')} <span className="text-pink-400">*</span>
+              {t('onboarding.signs.label', 'Cultural sign')} <span className="text-pink-400">*</span>
             </span>
             <InfoButton label={t('onboarding.signs.about', 'What are cultural signs?')} open={showAbout} onClick={() => setShowAbout((o) => !o)} />
           </div>
           <span className="flex shrink-0 items-center gap-1.5 text-sm font-medium text-white/70" aria-live="polite">
             <span className={`h-2 w-2 rounded-full ${selectedSymbols.length > 0 ? 'bg-emerald-400' : 'bg-white/25'}`} aria-hidden="true" />
-            {selectedSymbols.length} / {MAX_CULTURAL_SIGNS}
+            {selectedSymbols.length > 0 ? t('onboarding.signs.chosen', 'Chosen') : t('onboarding.signs.pickOne', 'Pick one')}
           </span>
         </div>
         {showAbout && (
-          <Note>{t('onboarding.signs.aboutText', { max: MAX_CULTURAL_SIGNS, defaultValue: 'Pick up to {{max}} symbols that feel like you: your roots, personality or values. They show on your profile.' })}</Note>
+          <Note>{t('onboarding.signs.aboutText', { max: MAX_CULTURAL_SIGNS, defaultValue: 'Pick the one symbol that feels most like you. It shows on your profile and powers Sign Match.' })}</Note>
         )}
         {error && (
           <p role="alert" className="mt-2 text-[13px] font-medium text-red-400">

@@ -1,4 +1,5 @@
 import SlideDots from './SlideDots';
+import { oneSign } from '@/utils/signCompatibility';
 import React, { useState, useEffect, useRef, useCallback, useMemo, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import ReportButton from '../ReportButton';
@@ -114,7 +115,7 @@ const MatchCard: React.FC<MatchCardProps> = ({
   // ⭐ PHASE 1.2: Freeze match fields (prevents 3-5x re-computation on Android)
   const stableMatch = useMemo(() => ({
     ...match,
-    adinkra_symbols: match.adinkra_symbols || []
+    adinkra_symbols: oneSign(match.adinkra_symbols)
   }), [match]);
 
   // ⭐ PHASE 1.3: Move heavy logic OUTSIDE + use memoized buildSlides

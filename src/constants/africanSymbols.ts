@@ -479,4 +479,5 @@ const SELECTABLE_ADINKRA_SYMBOLS = AFRICAN_SYMBOL_GROUPS.find(g => g.id === 'gha
 
 /** Most cultural signs a profile can pick (sign-up, complete profile and the
  *  profile editor all enforce this). */
-export const MAX_CULTURAL_SIGNS = 3;
+// One sign per member (owner decision 2026-11-29). Older profiles may still hold several; the first counts.
+export const MAX_CULTURAL_SIGNS = 1;

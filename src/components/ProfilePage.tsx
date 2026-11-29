@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { oneSign } from '@/utils/signCompatibility';
 import { Capacitor } from '@capacitor/core';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 // import { PushNotifications } from '@capacitor/push-notifications'; // Uncomment if you use PushNotifications
 import { Button } from '@/components/ui/button';
-import { Crown, MessageCircle, ChevronDown, ChevronRight, Trash2, Gamepad2, Camera, UserRound, Megaphone, SlidersHorizontal, Leaf, Briefcase, Smile, Languages, PawPrint, Share2, Lightbulb, Sparkles, Star, Shapes, Settings2 } from 'lucide-react';
+import { Crown, MessageCircle, ChevronDown, ChevronRight, Trash2, Gamepad2, Camera, Upload, UserRound, Megaphone, SlidersHorizontal, Leaf, Briefcase, Smile, Languages, PawPrint, Share2, Lightbulb, Sparkles, Star, Shapes, Settings2 } from 'lucide-react';
 import { getDetailImageUrl } from '@/utils/imageOptimizer';
 import { readOwnPhotos, writeOwnPhotos, type OwnPhoto } from '@/utils/ownPhotosCache';
 import CachedImage from '@/components/common/CachedImage';
@@ -127,6 +128,12 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
   // long as this tab is the one actually showing.
   useAllowScreenshots(isActiveTab);
   const [isEditing, setIsEditing] = useState(false);
+  // Photos section header: "2/7" (reported by ImageManagement) and its Verify button.
+  const [photoCount, setPhotoCount] = useState<{ count: number; max: number }>({ count: 0, max: 7 });
+  const [photoVerifyRequest, setPhotoVerifyRequest] = useState(0);
+  const onPhotoCount = useCallback((count: number, max: number) => {
+    setPhotoCount((prev) => (prev.count === count && prev.max === max ? prev : { count, max }));
+  }, []);
   const [isSaving, setIsSaving] = useState(false);
   const [hideProfileCompletion, setHideProfileCompletion] = useState(false);
   
@@ -792,7 +799,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
         last_googled: editedProfile.last_googled?.trim() || null,
         interests: Array.isArray(editedProfile.interests) ? editedProfile.interests : [],
         favorites: parseFavorites(editedProfile.favorites),
-        adinkra_symbols: Array.isArray(editedProfile.adinkra_symbols) ? editedProfile.adinkra_symbols : [],
+        // one sign per member (an older multi-sign profile keeps its first)
+        adinkra_symbols: oneSign(editedProfile.adinkra_symbols),
         preferred_language: editedProfile.preferred_language || 'en',
         updated_at: new Date().toISOString(),
       };
@@ -935,6 +943,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
   };
 
   const { completion, missingFields, showVerifiedBadge } = getProfileCompletion();
+  // Photos header (see the Photos section below): count from ImageManagement, verified = a face scan on file.
+  const photosVerified = !!(profile as { face_descriptor?: unknown } | null)?.face_descriptor;
 
   // Fetch user images for photo completion calculation
   useEffect(() => {
@@ -1399,6 +1409,9 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
 
           <ProfileBasicsChips editedProfile={editedProfile} onOpenSection={toggleSection} />
 
+          {/* Photos: always open, no edit/collapse controls (photos save as you go; hold a photo to reorder).
+              Header: the verified badge after the title; on the right, Verify (until verified) and the count -
+              tapping the count adds a photo. */}
           <CollapsibleSection
             title={t('profile.photos')}
             accent={SECTION_ACCENTS.photos}
@@ -1406,18 +1419,43 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             isOpen
             onToggle={() => {}}
             className="mt-3"
-            showEditButton
-            isEditing={isEditing}
-            isSaving={isSaving}
-            onEdit={() => setIsEditing(true)}
-            onSave={handleSave}
-            onCancel={handleCancel}
+            hideChevron
+            titleAdornment={photosVerified ? (
+              <img src="/images/verified.svg" alt="Verified" title="Verified" className="h-[18px] w-[18px] shrink-0" decoding="async" />
+            ) : null}
+            headerRight={
+              <div className="flex items-center gap-2">
+                {!photosVerified && (
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); setPhotoVerifyRequest((n) => n + 1); }}
+                    className="relative flex h-6 min-h-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-white after:absolute after:-inset-2.5 after:content-['']"
+                    style={{ backgroundImage: 'linear-gradient(to right, #9333ea, #db2777)' }}
+                  >
+                    <Camera className="h-3 w-3" aria-hidden="true" />
+                    {t('profile.verify', 'Verify')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={photoCount.count >= photoCount.max}
+                  onClick={(e) => { e.stopPropagation(); (document.getElementById('image_upload') as HTMLInputElement | null)?.click(); }}
+                  aria-label={t('profile.addPhotoCount', { count: photoCount.count, max: photoCount.max, defaultValue: 'Add a photo ({{count}} of {{max}})' })}
+                  className="relative flex h-8 min-h-0 items-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 text-[13px] font-semibold tabular-nums text-white/85 after:absolute after:-inset-1.5 after:content-[''] active:bg-white/10 disabled:opacity-60"
+                >
+                  <Upload className="h-3.5 w-3.5 text-pink-400" aria-hidden="true" />
+                  {photoCount.count}/{photoCount.max}
+                </button>
+              </div>
+            }
           >
             <ImageManagement
               currentUser={currentUser}
               profile={profile}
               onProfileUpdate={onProfileUpdate}
               isEditing={isEditing}
+              onCountChange={onPhotoCount}
+              verifyRequest={photoVerifyRequest}
             />
           </CollapsibleSection>
 

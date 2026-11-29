@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { AFRICAN_SYMBOL_GROUPS, MAX_CULTURAL_SIGNS } from '@/constants/africanSymbols';
+import { oneSign } from '@/utils/signCompatibility';
 import { X, ChevronDown, ChevronUp, Info } from 'lucide-react';
 
 // Flatten all symbols for easy lookup
@@ -22,9 +23,8 @@ const AdinkraSection = ({ editedProfile, profile, isEditing, onAdinkraChange }: 
   const [tooltipSymbol, setTooltipSymbol] = useState<string | null>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   
-  const selectedSymbols = isEditing 
-    ? (editedProfile.adinkra_symbols || []) 
-    : (profile?.adinkra_symbols || []);
+  // One sign per member: an older profile with several shows (and keeps on save) just its first.
+  const selectedSymbols = oneSign(isEditing ? editedProfile.adinkra_symbols : profile?.adinkra_symbols);
 
   // Close tooltip when clicking outside
   useEffect(() => {
@@ -47,12 +47,10 @@ const AdinkraSection = ({ editedProfile, profile, isEditing, onAdinkraChange }: 
     let updatedSymbols;
 
     if (currentSymbols.includes(symbolName)) {
-      updatedSymbols = currentSymbols.filter((s: string) => s !== symbolName);
+      updatedSymbols = [];
     } else {
-      if (currentSymbols.length >= MAX_CULTURAL_SIGNS) {
-        return;
-      }
-      updatedSymbols = [...currentSymbols, symbolName];
+      // One sign: picking another replaces it (and trims an older multi-sign profile to one).
+      updatedSymbols = [symbolName];
     }
 
     onAdinkraChange(updatedSymbols);
@@ -60,20 +58,20 @@ const AdinkraSection = ({ editedProfile, profile, isEditing, onAdinkraChange }: 
 
   const handleRemoveSymbol = (symbolName: string) => {
     if (!isEditing) return;
-    const currentSymbols = editedProfile.adinkra_symbols || [];
-    const updatedSymbols = currentSymbols.filter((s: string) => s !== symbolName);
-    onAdinkraChange(updatedSymbols);
+    // One sign: removing it clears the choice (an older multi-sign profile included).
+    void symbolName;
+    onAdinkraChange([]);
   };
 
   return (
         <div className="space-y-4">
-          {/* the cap is MAX_CULTURAL_SIGNS (3) - the old label said "up to 10" */}
-          <Label className="text-white">{t('onboarding.signs.aboutText', { max: MAX_CULTURAL_SIGNS, defaultValue: 'Pick up to {{max}} symbols that feel like you: your roots, personality or values. They show on your profile.' })}</Label>
+          {/* one sign per member (MAX_CULTURAL_SIGNS = 1): picking another replaces it */}
+          <Label className="text-white">{t('onboarding.signs.aboutText', { max: MAX_CULTURAL_SIGNS, defaultValue: 'Pick the one symbol that feels most like you. It shows on your profile and powers Sign Match.' })}</Label>
 
           {/* Selected Symbols */}
           {selectedSymbols.length > 0 && (
             <div className="space-y-2">
-              <p className="text-sm text-white/60">{t('profile.selected')} ({selectedSymbols.length}/{MAX_CULTURAL_SIGNS})</p>
+              <p className="text-sm text-white/60">{t('profile.selected')}</p>
               <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-9 gap-1.5">
                 {selectedSymbols.map((symbolName: string, index: number) => {
                   const symbol = ALL_SYMBOLS.find(s => s.name === symbolName);

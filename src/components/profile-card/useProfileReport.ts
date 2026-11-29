@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { supabase } from '@/integrations/supabase/client';
+import { invalidateBlockRows } from '@/utils/blockCounterparts';
 import { getSupabaseErrorMessage } from '@/lib/edgeFunctionError';
 import { recordRatingNegative } from '@/rating/ratingMoments';
 
@@ -170,6 +171,7 @@ export const useProfileReport = (options: UseProfileReportOptions) => {
       // 23505 = already blocked earlier: the end state the user wants is already true.
       const alreadyBlocked = (error as { code?: string } | null)?.code === '23505';
       if (error && !alreadyBlocked) throw error;
+      invalidateBlockRows();
 
       recordRatingNegative('report_or_block');
       setLastBlockedUserId(reportedUserId);
@@ -201,6 +203,7 @@ export const useProfileReport = (options: UseProfileReportOptions) => {
           .eq('blocker_id', user.id)
           .eq('blocked_id', lastBlockedUserId);
         if (error) throw error;
+        invalidateBlockRows();
       }
       setIsOpen(false);
       resetForm();

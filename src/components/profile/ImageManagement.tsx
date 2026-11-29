@@ -9,7 +9,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger
 } from '@/components/ui/alert-dialog';
-import { Upload, Trash2, Shield, CheckCircle, RefreshCw, Camera, Pencil, Clock, ImageOff, Plus, X, Tag, Check } from 'lucide-react';
+import { Upload, Trash2, Shield, CheckCircle, RefreshCw, Pencil, Clock, ImageOff, Plus, X, Tag, Check } from 'lucide-react';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -48,6 +48,10 @@ interface ImageManagementProps {
   // (the pencil button in its header) - otherwise a tap on a thumbnail just
   // opens the preview.
   isEditing?: boolean;
+  /** Reports the photo count, so the section header can show it (e.g. "2/7"). */
+  onCountChange?: (count: number, max: number) => void;
+  /** Bumped by the section header's "Verify" button to open face verification here. */
+  verifyRequest?: number;
 }
 
 interface UserImage {
@@ -103,7 +107,8 @@ const SortablePhotoThumb = ({
 }: SortablePhotoThumbProps) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: userImage.image_url,
-    disabled: !!pending || !isEditing,
+    // Always reorderable: a short press-and-hold starts the drag (TouchSensor delay), so a swipe still scrolls.
+    disabled: !!pending,
   });
 
   const style: React.CSSProperties = {
@@ -188,7 +193,7 @@ const SortablePhotoThumb = ({
   );
 };
 
-const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = false }: ImageManagementProps) => {
+const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = false, onCountChange, verifyRequest = 0 }: ImageManagementProps) => {
   const { t } = useTranslation();
   // Seeded from this device's copy so the strip paints at once; fetchUserImages refreshes it.
   const [userImages, setUserImages] = useState<UserImage[]>(() => readOwnPhotos(currentUser?.id));
@@ -370,6 +375,14 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
 
   // Check if user is verified (has face_descriptor)
   const isVerified = !!profile?.face_descriptor;
+  // The section header shows the count ("2/7") and the Verify button (see ProfilePage).
+  useEffect(() => {
+    onCountChange?.(userImages.length, MAX_PROFILE_PHOTOS);
+  }, [userImages.length, onCountChange]);
+  useEffect(() => {
+    if (verifyRequest > 0 && !isVerified) setShowFaceVerification(true);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [verifyRequest]);
 
   const handleFaceVerified = async (faceImageBase64: string) => {
     setIsVerifying(true);
@@ -827,38 +840,6 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2 mb-3 text-white/80 text-sm">
-        <div className="flex items-center gap-2">
-          <Upload className="w-4 h-4 text-pink-500" />
-          <span>{userImages.length}/{MAX_PROFILE_PHOTOS}</span>
-        </div>
-        {!showFaceVerification && (
-          <Button variant={isVerified ? 'success' : 'primary'} size="sm"
-            onClick={() => {
-              if (isVerified) {
-                toast({ title: 'Already verified', description: 'You have been verified already.' });
-                return;
-              }
-              setShowFaceVerification(true);
-            }}
-            // Compact pill, as before the design-system pass: small (20px), no glow, purple->pink.
-            style={{
-              height: 20, minHeight: 20, padding: '0 10px', fontSize: 11, gap: 4, boxShadow: 'none',
-              backgroundImage: isVerified ? 'none' : 'linear-gradient(to right, #9333ea, #db2777)',
-              backgroundColor: isVerified ? '#059669' : undefined,
-            }}
-            className="text-[11px] gap-1 rounded-full text-white"
-          >
-            {isVerified ? (
-              <CheckCircle size={11} style={{ width: 11, height: 11 }} />
-            ) : (
-              <Camera size={11} style={{ width: 11, height: 11 }} />
-            )}
-            {isVerified ? 'Verified' : 'Verify'}
-          </Button>
-        )}
-      </div>
-
         {/* Face Verification Camera View */}
         {showFaceVerification && (
           <div className="mb-4 space-y-3">

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { SlidersHorizontal } from 'lucide-react';
 
-export type DiscoverCategory = 'mine' | 'doubleDate' | 'signMatch';
+export type DiscoverCategory = 'mine' | 'doubleDate' | 'signMatch' | 'energy';
 
 interface DiscoverTopBarProps {
   // Gates the portal on the Discover TAB itself being the active app tab
@@ -26,14 +26,20 @@ interface DiscoverTopBarProps {
 const CATEGORIES: { key: DiscoverCategory; labelKey: string }[] = [
   { key: 'mine', labelKey: 'discover.modeForYou' },
   { key: 'signMatch', labelKey: 'discover.modeSignMatch' },
+  { key: 'energy', labelKey: 'discover.modeEnergy' },
 ];
 
-// The one-line "what is Sign Match" caption is shown a single time, the first
-// time someone opens that mode, then never again - no standing instructions.
-const SIGN_MATCH_HINT_KEY = 'dl_sign_match_hint_seen';
-const readHintSeen = () => {
+// Each match tab's one-line caption is shown a single time, the first time someone opens that tab, then
+// never again - no standing instructions.
+const HINTS: Partial<Record<DiscoverCategory, { storageKey: string; textKey: string; fallback: string }>> = {
+  signMatch: { storageKey: 'dl_sign_match_hint_seen', textKey: 'discover.signMatchHint', fallback: 'People whose signs fit yours' },
+  energy: { storageKey: 'dl_energy_hint_seen', textKey: 'discover.energyHint', fallback: 'Same goals, similar personality. Closest first' },
+};
+const readHintSeen = (category: DiscoverCategory) => {
+  const hint = HINTS[category];
+  if (!hint) return true;
   try {
-    return localStorage.getItem(SIGN_MATCH_HINT_KEY) === '1';
+    return localStorage.getItem(hint.storageKey) === '1';
   } catch {
     return false;
   }
@@ -60,8 +66,9 @@ const DiscoverTopBar: React.FC<DiscoverTopBarProps> = ({
   const { t } = useTranslation();
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [indicator, setIndicator] = useState<number | null>(null);
-  const [hintDone, setHintDone] = useState(readHintSeen);
-  const showHint = activeCategory === 'signMatch' && !hintDone;
+  const [hintsDone, setHintsDone] = useState<Partial<Record<DiscoverCategory, boolean>>>({});
+  const hint = HINTS[activeCategory];
+  const showHint = !!hint && !hintsDone[activeCategory] && !readHintSeen(activeCategory);
 
   // Sliding indicator: the active label's centre is READ from layout, but the move
   // itself is a transform, so the animation stays compositor-only.
@@ -69,6 +76,31 @@ const DiscoverTopBar: React.FC<DiscoverTopBarProps> = ({
     const el = tabRefs.current[activeCategory];
     if (el) setIndicator(el.offsetLeft + el.offsetWidth / 2 - 10);
   }, [activeCategory]);
+
+  // About two and a half tabs show at once; the row scrolls sideways. The selected tab is brought into view,
+  // and the right edge fades while there is more to scroll to.
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const [moreRight, setMoreRight] = useState(false);
+  const [moreLeft, setMoreLeft] = useState(false);
+  const updateMore = useCallback(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    setMoreRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+    setMoreLeft(el.scrollLeft > 4);
+  }, []);
+  const edgeMask = moreLeft || moreRight
+    ? `linear-gradient(to right, ${moreLeft ? 'transparent, #000 22%' : '#000'}, ${moreRight ? '#000 78%, transparent' : '#000'})`
+    : undefined;
+  useLayoutEffect(() => {
+    if (!isActiveTab) return;
+    const strip = stripRef.current;
+    const tab = tabRefs.current[activeCategory];
+    if (strip && tab) {
+      const target = tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2;
+      strip.scrollTo({ left: Math.max(0, target), behavior: 'smooth' });
+    }
+    updateMore();
+  }, [isActiveTab, activeCategory, updateMore]);
 
   useLayoutEffect(() => {
     if (isActiveTab) measure();
@@ -80,19 +112,20 @@ const DiscoverTopBar: React.FC<DiscoverTopBarProps> = ({
     return () => window.removeEventListener('resize', measure);
   }, [isActiveTab, measure]);
 
-  // One-time Sign Match caption (auto-hides, never blocks touches).
+  // One-time caption per match tab (auto-hides, never blocks touches).
   useEffect(() => {
-    if (!isActiveTab || !showHint) return;
+    if (!isActiveTab || !showHint || !hint) return;
+    const category = activeCategory;
     const id = window.setTimeout(() => {
-      setHintDone(true);
+      setHintsDone((d) => ({ ...d, [category]: true }));
       try {
-        localStorage.setItem(SIGN_MATCH_HINT_KEY, '1');
+        localStorage.setItem(hint.storageKey, '1');
       } catch {
         /* ignore - the caption may show once more next session */
       }
     }, 4000);
     return () => window.clearTimeout(id);
-  }, [isActiveTab, showHint]);
+  }, [isActiveTab, showHint, hint, activeCategory]);
 
   // Arrow / Home / End move between modes (roving tabindex, WAI-ARIA tabs pattern).
   const onTabKeyDown = (e: React.KeyboardEvent, index: number) => {
@@ -155,9 +188,16 @@ const DiscoverTopBar: React.FC<DiscoverTopBarProps> = ({
             entirely separate portal in MatchCard.tsx and were never part of
             this row to begin with. */}
         <div
+          ref={stripRef}
           role="tablist"
           aria-label={t('discover.discover')}
-          className="relative flex-1 flex items-center justify-center gap-3 overflow-x-auto scrollbar-hide py-2 -my-2"
+          onScroll={updateMore}
+          className="relative flex-1 min-w-0 max-w-[212px] mx-auto flex items-center justify-start gap-4 overflow-x-auto scrollbar-hide py-2 -my-2"
+          style={{
+            scrollSnapType: 'x proximity',
+            maskImage: edgeMask,
+            WebkitMaskImage: edgeMask,
+          }}
         >
           {CATEGORIES.map(({ key, labelKey }, i) => {
             const selected = activeCategory === key;
@@ -171,7 +211,8 @@ const DiscoverTopBar: React.FC<DiscoverTopBarProps> = ({
                 tabIndex={selected ? 0 : -1}
                 onClick={() => onCategoryChange(key)}
                 onKeyDown={(e) => onTabKeyDown(e, i)}
-                className="dl-hit shrink-0 h-7 min-h-0 px-1 flex items-center justify-center text-[13px] leading-none font-semibold outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-full"
+                style={{ scrollSnapAlign: 'center' }}
+                className="dl-hit shrink-0 h-7 min-h-0 px-1 flex items-center justify-center whitespace-nowrap text-[13px] leading-none font-semibold outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-full"
               >
                 <span
                   className={selected ? 'text-white' : 'text-white/80'}
@@ -208,7 +249,7 @@ const DiscoverTopBar: React.FC<DiscoverTopBarProps> = ({
           role="status"
           className="dl-rise absolute inset-x-0 bottom-1.5 text-center text-[11px] leading-none text-white/80 pointer-events-none"
         >
-          {t('discover.signMatchHint')}
+          {hint ? t(hint.textKey, hint.fallback) : null}
         </p>
       )}
     </div>,

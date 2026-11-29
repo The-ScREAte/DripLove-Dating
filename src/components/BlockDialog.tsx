@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/integrations/supabase/client';
+import { invalidateBlockRows } from '@/utils/blockCounterparts';
 import { useToast } from '@/hooks/use-toast';
 import { useTranslation } from 'react-i18next';
 
@@ -56,6 +57,7 @@ const BlockDialog = ({ isOpen, onClose, userToBlock, currentUserId, onBlockSucce
         console.error('Error blocking user:', error);
         throw error;
       }
+      invalidateBlockRows();
 
       toast({
         title: t('block.blocked'),
@@ -65,11 +67,11 @@ const BlockDialog = ({ isOpen, onClose, userToBlock, currentUserId, onBlockSucce
       onBlockSuccess();
       onClose();
       setReason('');
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error blocking user:', error);
       toast({
         title: t('chat.error'),
-        description: error?.message || t('block.errorFailed'),
+        description: (error instanceof Error && error.message) || t('block.errorFailed'),
         variant: "destructive",
       });
     } finally {

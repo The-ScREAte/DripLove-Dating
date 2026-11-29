@@ -414,6 +414,13 @@
     "modeForYou": "For You",
     "modeSignMatch": "Sign Match",
     "signMatchHint": "People whose signs fit yours",
+    "energyHint": "Same goals, similar personality. Closest first",
+    "modeEnergy": "My Energy",
+    "emptyEnergyTitle": "No energy matches right now",
+    "emptyEnergyDesc": "Check back soon. New people join every day.",
+    "energyNeedsProfileTitle": "Tell us your energy",
+    "energyNeedsProfileDesc": "Set your goal and personality on your profile to meet people who match you.",
+    "energyNeedsProfileCta": "Set my personality",
     "filtersAria": "DripCheck filters",
     "emptySignMatchTitle": "No sign matches right now",
     "emptySignMatchDesc": "Check back soon, or switch to For You.",
@@ -443,6 +450,10 @@
     "upgrade": "Upgrade",
     "upgradeToPremium": "Go Premium to see who liked you and like them back",
     "noNewLikes": "No new likes yet",
+    "emptyTitle": "Your likes will land here",
+    "emptyBody": "Every swipe gets you seen. Say hi to a few people today and your first likes won't be far behind.",
+    "emptyCta": "Start swiping",
+    "emptySecondary": "Polish my profile",
     "teaserHint_one": "{{count}} person likes you. Go Premium to see who and like them back.",
     "teaserHint_other": "{{count}} people like you. Go Premium to see who and like them back.",
     "likedYouWhen": "Liked you {{when}}",
@@ -1251,9 +1262,9 @@
         "hintOptional": "Share what feels right."
       },
       "signs": {
-        "title": "Pick your cultural signs",
-        "hint": "Pick at least {{min}} that feel like you.",
-        "hintOptional": "Choose any that feel like you."
+        "title": "Pick your cultural sign",
+        "hint": "The one that feels most like you.",
+        "hintOptional": "The one that feels most like you."
       },
       "face": {
         "title": "Verify it's you",
@@ -1317,42 +1328,44 @@
       "year": "Year"
     },
     "signs": {
-      "label": "Cultural signs",
+      "label": "Cultural sign",
       "about": "What are cultural signs?",
-      "aboutText": "Pick up to {{max}} symbols that feel like you: your roots, personality or values. They show on your profile.",
+      "aboutText": "Pick the one symbol that feels most like you. It shows on your profile and powers Sign Match.",
       "aboutGroup": "About these signs",
       "showMeanings": "Show what each sign means",
       "hideMeanings": "Hide meanings",
       "browse": "Browse other signs",
-      "picked": "{{count}} picked"
+      "picked": "{{count}} picked",
+      "chosen": "Chosen",
+      "pickOne": "Pick one"
     },
     "guide": {
-      "title": "Photos that show the real you",
-      "subtitle": "Clear, recent photos of just you work best.",
-      "goodHeading": "These work well",
-      "avoidHeading": "Better to skip",
-      "neverHeading": "Never allowed",
+      "title": "Good photos",
+      "subtitle": "Clear, recent photos of just you.",
+      "goodHeading": "Do",
+      "avoidHeading": "Skip",
+      "neverHeading": "Never",
       "neverNote": "We check every photo and remove these to keep everyone safe.",
-      "examplesNote": "Example photos made for this guide. Not real members.",
-      "cta": "Choose photos",
+      "examplesNote": "Sample photos, not real members.",
+      "cta": "Okay",
       "peekTitle": "What makes a good photo?",
       "peekSub": "See a few examples",
       "good": {
-        "clearFace": "Clear face, good light",
-        "naturalSmile": "Just you, relaxed and smiling",
-        "fullLength": "A full-length photo as your second",
+        "clearFace": "Clear face",
+        "naturalSmile": "Just you",
+        "fullLength": "Full body",
         "activity": "Doing something you love"
       },
       "avoid": {
-        "hiddenFace": "Sunglasses or a hidden face",
-        "group": "Group shots. Which one is you?",
-        "filter": "Heavy filters",
+        "hiddenFace": "Hidden face",
+        "group": "Group shots",
+        "filter": "Filters",
         "dark": "Too dark or blurry",
         "screenshot": "Screenshots and memes"
       },
       "never": {
-        "nudity": "Nudity or sexual photos",
-        "children": "Children on their own",
+        "nudity": "Nudity",
+        "children": "Kids alone",
         "someoneElse": "Someone else's photos"
       }
     },
@@ -1361,6 +1374,7 @@
       "inReview": "Waiting for a quick review",
       "tipsLink": "Photo tips",
       "add": "Add photos",
+      "addOne": "Add photo",
       "alt": "Your photo {{n}}",
       "crop": "Crop photo",
       "remove": "Remove photo",

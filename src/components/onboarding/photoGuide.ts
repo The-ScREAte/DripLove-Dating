@@ -10,7 +10,7 @@
 
 export interface PhotoExample {
   id: string;
-  /** file in public/onboarding, or null for the one example that is drawn in CSS */
+  /** file in public/onboarding */
   image: string | null;
   /** i18n key under onboarding.guide + the English text (also the fallback) */
   captionKey: string;
@@ -26,29 +26,22 @@ export const GOOD_EXAMPLES: PhotoExample[] = [
     id: 'clear-face',
     image: 'do-clear-face.webp',
     captionKey: 'onboarding.guide.good.clearFace',
-    caption: 'Clear face, good light',
+    caption: 'Clear face',
     alt: 'A woman smiling at the camera in soft daylight, her face easy to see',
   },
   {
     id: 'natural-smile',
     image: 'do-natural-smile.webp',
     captionKey: 'onboarding.guide.good.naturalSmile',
-    caption: 'Just you, relaxed and smiling',
+    caption: 'Just you',
     alt: 'A man on his own, laughing naturally outdoors',
   },
   {
     id: 'full-length',
     image: 'do-full-length.webp',
     captionKey: 'onboarding.guide.good.fullLength',
-    caption: 'A full-length photo as your second',
+    caption: 'Full body',
     alt: 'A woman standing on a street, shown from head to toe',
-  },
-  {
-    id: 'activity',
-    image: 'do-activity.webp',
-    captionKey: 'onboarding.guide.good.activity',
-    caption: 'Doing something you love',
-    alt: 'A man cooking at home and smiling at the camera',
   },
 ];
 
@@ -57,43 +50,29 @@ export const AVOID_EXAMPLES: PhotoExample[] = [
     id: 'hidden-face',
     image: 'dont-hidden-face.webp',
     captionKey: 'onboarding.guide.avoid.hiddenFace',
-    caption: 'Sunglasses or a hidden face',
+    caption: 'Hidden face',
     alt: 'A man whose face is hidden by dark sunglasses and a cap',
   },
   {
     id: 'group',
     image: 'dont-group.webp',
     captionKey: 'onboarding.guide.avoid.group',
-    caption: 'Group shots. Which one is you?',
+    caption: 'Group shots',
     alt: 'Five friends standing together, none of them standing out',
   },
   {
     id: 'filter',
     image: 'dont-filter.webp',
     captionKey: 'onboarding.guide.avoid.filter',
-    caption: 'Heavy filters',
+    caption: 'Filters',
     alt: 'A selfie covered by a puppy-ears filter and sparkles',
-  },
-  {
-    id: 'dark',
-    image: 'dont-dark.webp',
-    captionKey: 'onboarding.guide.avoid.dark',
-    caption: 'Too dark or blurry',
-    alt: 'A dark, blurry photo where the face is hard to see',
-  },
-  {
-    id: 'screenshot',
-    image: null,
-    captionKey: 'onboarding.guide.avoid.screenshot',
-    caption: 'Screenshots and memes',
-    alt: 'A phone screenshot of a meme instead of a photo',
   },
 ];
 
-/** Never allowed - these are removed. Words only: no picture needed, and none wanted. */
+/** Never allowed - these are removed. One short line in the guide, no pictures. */
 export const NEVER_ALLOWED: { id: string; key: string; text: string }[] = [
-  { id: 'nudity', key: 'onboarding.guide.never.nudity', text: 'Nudity or sexual photos' },
-  { id: 'children', key: 'onboarding.guide.never.children', text: 'Children on their own' },
+  { id: 'nudity', key: 'onboarding.guide.never.nudity', text: 'Nudity' },
+  { id: 'children', key: 'onboarding.guide.never.children', text: 'Kids alone' },
   { id: 'someone-else', key: 'onboarding.guide.never.someoneElse', text: "Someone else's photos" },
 ];
 
@@ -105,7 +84,9 @@ export const exampleSrc = (example: PhotoExample): string | null =>
 
 /* ---- "shown once, gently, before the first upload" ---- */
 
-export const PHOTO_GUIDE_SEEN_KEY = 'dl_photo_guide_seen_v1';
+// v2: "seen" now means the person tapped Okay on the tips (v1 was set the moment the tips opened, so
+// devices that only glimpsed them, or opened them while testing, never got them on their first tap).
+export const PHOTO_GUIDE_SEEN_KEY = 'dl_photo_guide_seen_v2';
 
 type SeenStore = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -117,29 +98,38 @@ const defaultStore = (): SeenStore | null => {
   }
 };
 
-/** Has this person already been shown the guide on this device? Storage trouble counts as "yes":
- *  the guide must never get in the way twice just because storage is unavailable. */
+// If the phone can't store anything, remember it for this app session instead: the tips then show once
+// per session rather than never.
+let seenThisSession = false;
+
+/** Has this person already okayed the tips on this device (or in this session)? */
 export function hasSeenPhotoGuide(store: SeenStore | null = defaultStore()): boolean {
-  if (!store) return true;
+  if (seenThisSession) return true;
+  if (!store) return false;
   try {
     return store.getItem(PHOTO_GUIDE_SEEN_KEY) === '1';
   } catch {
-    return true;
+    return false;
   }
 }
 
 export function markPhotoGuideSeen(store: SeenStore | null = defaultStore()): void {
+  seenThisSession = true;
   try {
     store?.setItem(PHOTO_GUIDE_SEEN_KEY, '1');
   } catch {
-    /* nothing to remember it in - hasSeenPhotoGuide then answers "yes" anyway */
+    /* remembered for this session only */
   }
 }
 
+/** Tests only. */
+export function resetPhotoGuideSessionForTests(): void {
+  seenThisSession = false;
+}
+
 /**
- * Should tapping "Add photos" open the guide first? Only the very first time, and only while the
- * person has no photos yet (someone who already has photos - a pre-filled email picture, a resumed
- * profile - goes straight to the picker).
+ * Should tapping "Add photo" open the tips first? Yes until they've tapped Okay once, as long as the person
+ * hasn't picked any photos of their own yet (a pre-filled email picture doesn't count).
  */
 export function shouldOfferGuideFirst(photoCount: number, store: SeenStore | null = defaultStore()): boolean {
   return photoCount === 0 && !hasSeenPhotoGuide(store);

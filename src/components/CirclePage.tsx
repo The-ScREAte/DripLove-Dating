@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
+import { oneSign } from '@/utils/signCompatibility';
 import { placeShort } from '@/utils/countryShort';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -279,8 +280,8 @@ const getCompatibility = (me: ProfileTraits, other: ProfileTraits): Compatibilit
   if (displayFavorites(other.favorites).some((f) => myFavoriteCategories.has(f.category))) matchedCategories += 1;
 
   // 5. Cultural (adinkra) signs
-  const mySigns = new Set(me.adinkra_symbols || []);
-  if ((other.adinkra_symbols || []).some((v) => mySigns.has(v))) matchedCategories += 1;
+  const mySigns = new Set(oneSign(me.adinkra_symbols));
+  if (oneSign(other.adinkra_symbols).some((v) => mySigns.has(v))) matchedCategories += 1;
 
   // 6. Languages
   const myLanguages = new Set(me.languages || []);
@@ -433,7 +434,7 @@ const toPotentialMatch = (p: CircleProfile): PotentialMatch => ({
   family_plans: p.family_plans || undefined,
   social_media: p.social_media || undefined,
   favorites: p.favorites || undefined,
-  adinkra_symbols: p.adinkra_symbols || undefined,
+  adinkra_symbols: p.adinkra_symbols ? oneSign(p.adinkra_symbols) : undefined,
   languages: p.languages || undefined,
   introvert_extrovert: p.introvert_extrovert ?? undefined,
   spontaneous_planner: p.spontaneous_planner ?? undefined,
@@ -775,9 +776,7 @@ const PeopleRow = ({
                   />
                 )}
               </p>
-              {locked ? (
-                p.country && <p className="text-white/50 text-xs truncate">{p.country}</p>
-              ) : (p.city || p.country) && (
+              {(p.city || p.country) && (
                 <p className="text-white/50 text-xs truncate">
                   {placeShort(p.city, p.country)}
                 </p>

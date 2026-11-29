@@ -1,8 +1,6 @@
-import React, { useCallback, useState } from 'react';
-import Cropper, { Area } from 'react-easy-crop';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Slider } from '@/components/ui/slider';
-import { Button } from '@/components/ui/button';
+import React, { useState } from 'react';
+import type { Area } from 'react-easy-crop';
+import CropEditor from '@/components/shared/CropEditor';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { getCroppedImageBlob } from '@/utils/cropImage';
@@ -17,6 +15,9 @@ const PROFILE_PHOTO_ASPECT = 3 / 4;
 
 interface PhotoCropModalProps {
   imageUrl: string;
+  /** The untouched original to crop from, when `imageUrl` is itself an earlier crop - so a second edit can
+   *  still reach the whole photo. `originalUrl` handed back stays `imageUrl` (the slot being replaced). */
+  cropFromUrl?: string;
   userId: string;
   onClose: () => void;
   /** Legacy immediate-save flow (Image Management): uploads right here. */
@@ -78,22 +79,16 @@ export const uploadCroppedPhoto = async (
   return newUrl;
 };
 
-const PhotoCropModal: React.FC<PhotoCropModalProps> = ({ imageUrl, userId, onClose, onSaved, onApply }) => {
+const PhotoCropModal: React.FC<PhotoCropModalProps> = ({ imageUrl, cropFromUrl, userId, onClose, onSaved, onApply }) => {
   const { toast } = useToast();
-  const [crop, setCrop] = useState({ x: 0, y: 0 });
-  const [zoom, setZoom] = useState(1);
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const sourceUrl = cropFromUrl || imageUrl;
 
-  const onCropComplete = useCallback((_croppedArea: Area, pixels: Area) => {
-    setCroppedAreaPixels(pixels);
-  }, []);
-
-  const handleSave = async () => {
-    if (!croppedAreaPixels || isSaving) return;
+  const handleSave = async (pixels: Area) => {
+    if (isSaving) return;
     setIsSaving(true);
     try {
-      const blob = await getCroppedImageBlob(imageUrl, croppedAreaPixels);
+      const blob = await getCroppedImageBlob(sourceUrl, pixels);
 
       // Deferred flow: don't touch storage or the database yet - just hand the
       // crop back so it can be previewed, then saved or discarded by the user.
@@ -120,58 +115,15 @@ const PhotoCropModal: React.FC<PhotoCropModalProps> = ({ imageUrl, userId, onClo
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !isSaving && onClose()}>
-      <DialogContent className="sm:max-w-md bg-black border border-pink-500/30 text-white p-4">
-        <DialogHeader>
-          <DialogTitle className="text-white">Crop Photo</DialogTitle>
-        </DialogHeader>
-
-        <p className="text-xs text-white -mt-2 mb-1">
-          Drag to reposition, pinch or use the slider to zoom. This frame matches how your photo appears in the app.
-        </p>
-
-        <div className="relative w-full rounded-lg overflow-hidden bg-neutral-900" style={{ height: 360 }}>
-          <Cropper
-            image={imageUrl}
-            crop={crop}
-            zoom={zoom}
-            aspect={PROFILE_PHOTO_ASPECT}
-            onCropChange={setCrop}
-            onZoomChange={setZoom}
-            onCropComplete={onCropComplete}
-            showGrid
-            cropShape="rect"
-          />
-        </div>
-
-        <div className="flex items-center gap-3 mt-3">
-          <span className="text-xs text-white shrink-0">Zoom</span>
-          <Slider
-            value={[zoom]}
-            onValueChange={(v) => setZoom(v[0])}
-            min={1}
-            max={3}
-            step={0.01}
-            className="w-full"
-          />
-        </div>
-
-        <div className="flex flex-row items-center justify-end gap-2 mt-4">
-          <Button variant="line" size="sm" className="text-black"
-            onClick={onClose}
-            disabled={isSaving}
-          >
-            Cancel
-          </Button>
-          <Button variant="primary" size="sm"
-            onClick={handleSave}
-            disabled={isSaving || !croppedAreaPixels}
-          >
-            {isSaving ? (onApply ? 'Applying...' : 'Saving...') : (onApply ? 'OK' : 'Save')}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <CropEditor
+      imageUrl={sourceUrl}
+      aspect={PROFILE_PHOTO_ASPECT}
+      busy={isSaving}
+      confirmLabel={onApply ? 'Done' : 'Save'}
+      busyLabel={onApply ? 'Applying...' : 'Saving...'}
+      onCancel={onClose}
+      onConfirm={handleSave}
+    />
   );
 };
 

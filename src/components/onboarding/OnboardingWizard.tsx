@@ -796,7 +796,8 @@ const OnboardingWizard = ({
           {!faceCapturing && (
           <footer className="ob-footer">
             <div className="ob-footer-inner">
-              <p className="ob-cta-note" aria-live="polite">
+              {/* the hint line only takes space when there is a hint */}
+              <p className="ob-cta-note" aria-live="polite" data-empty={footerNote ? undefined : 'true'}>
                 {footerNote}
               </p>
               <Button
@@ -810,13 +811,13 @@ const OnboardingWizard = ({
               >
                 {busy ? t('registration.creatingAccount') : primaryLabel}
               </Button>
-              <div className="ob-footer-row">
-                {secondary && (
-                  <Button variant="link" onClick={secondary.run} disabled={busy} className="h-11 px-6 text-white/70">
+              {secondary && (
+                <div className="ob-footer-row">
+                  <Button type="button" variant="link" onClick={secondary.run} disabled={busy} className="h-11 px-6 text-white/70">
                     {secondary.label}
                   </Button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </footer>
           )}

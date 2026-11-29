@@ -74,7 +74,7 @@
   flex: none;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
   background: var(--ob-bg);
-  padding: 12px 20px calc(env(safe-area-inset-bottom, 0px) + 14px);
+  padding: 10px 20px calc(env(safe-area-inset-bottom, 0px) + 10px);
 }
 .ob-footer-inner {
   width: 100%;
@@ -301,48 +301,53 @@ html[data-motion='lite'] .ob-step > *, html[data-motion='reduced'] .ob-step > * 
 
 /* ---------- primary action: <Button variant="primary" size="lg"/> ---------- */
 .ob-cta-note {
-  /* fixed line box so the CTA never moves between steps */
   min-height: 20px;
   line-height: 20px;
-  margin-bottom: 8px;
+  margin: 0 0 8px;
   text-align: center;
   font-size: 13px;
   color: var(--ob-text-muted);
 }
-.ob-footer-row { display: flex; justify-content: center; align-items: center; height: 36px; margin-top: 8px; }
+.ob-cta-note[data-empty='true'] { display: none; }
+.ob-footer-row { display: flex; justify-content: center; align-items: center; height: 36px; margin-top: 6px; }
 .ob-cta-note[data-tone='error'] { color: var(--ob-danger); }
 
 /* ---------- photos ---------- */
-.ob-drop {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 0;
-  height: 60px;
-  padding: 0 16px;
+/* three tiles per row, like the profile page: photos, then "Add photo", then empty slots */
+.ob-photo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ob-photo-add,
+.ob-photo-empty {
+  aspect-ratio: 4 / 5;
   border-radius: var(--ob-radius);
   border: 1.5px dashed var(--ob-border-strong);
   background: var(--ob-surface);
-  color: var(--ob-text);
-  text-align: center;
+  -webkit-tap-highlight-color: transparent;
   transition: border-color var(--dl-dur-fast) var(--dl-ease-out), background-color var(--dl-dur-fast) var(--dl-ease-out);
 }
-.ob-drop:hover, .ob-drop:active { border-color: var(--ob-accent); background: var(--ob-accent-soft); }
-.ob-drop-icon {
+.ob-photo-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ob-text);
+}
+.ob-photo-add-icon {
   width: 36px;
   height: 36px;
   border-radius: 9999px;
-  background: var(--ob-accent-soft);
-  color: var(--ob-accent);
   display: flex;
   align-items: center;
   justify-content: center;
+  background: linear-gradient(135deg, #ec4899, #a855f7);
+  color: #fff;
 }
-/* three small tiles per row: up to five photos fit without scrolling on a phone */
-.ob-photo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ob-photo-add-icon svg { width: 18px; height: 18px; }
+.ob-photo-empty { border-color: var(--ob-border); background: transparent; }
+.ob-photo-add:active, .ob-photo-empty:active { border-color: var(--ob-accent); background: var(--ob-accent-soft); }
+.ob-photo-add:focus-visible, .ob-photo-empty:focus-visible { outline: 2px solid var(--ob-accent); outline-offset: 2px; }
 .ob-photo {
   position: relative;
   aspect-ratio: 4 / 5;
@@ -424,38 +429,6 @@ html[data-motion='lite'] .ob-step > *, html[data-motion='reduced'] .ob-step > * 
   pointer-events: none;
 }
 .ob-photo-overlay[data-tone='bad'] { background: rgba(239, 68, 68, 0.78); }
-/* slot 1 pre-filled from the email's profile picture: one quiet note, easy to change */
-.ob-suggest {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: var(--ob-radius);
-  border: 1px solid var(--ob-border);
-  background: var(--ob-surface);
-  animation: ob-suggest-in var(--dl-dur-slow, 320ms) var(--dl-ease-out, ease-out) backwards;
-}
-.ob-suggest-icon {
-  flex: none;
-  width: 30px;
-  height: 30px;
-  border-radius: 9999px;
-  background: var(--ob-accent-soft);
-  color: var(--ob-accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.ob-suggest-text { flex: 1 1 auto; min-width: 0; }
-.ob-suggest-title { margin: 0; font-size: 13.5px; font-weight: 600; line-height: 1.3; color: var(--ob-text); }
-.ob-suggest-sub { margin: 1px 0 0; font-size: 12.5px; line-height: 1.35; color: var(--ob-text-muted); }
-.ob-suggest-actions { flex: none; display: flex; align-items: center; gap: 14px; padding-left: 2px; }
-.ob-suggest-actions > button { min-height: 44px; }
-@keyframes ob-suggest-in {
-  from { opacity: 0; transform: translateY(4px); }
-}
-html[data-motion='reduced'] .ob-suggest { animation: none; }
-@media (prefers-reduced-motion: reduce) { .ob-suggest { animation: none; } }
 
 /* ---------- small screens ---------- */
 @media (max-width: 359px) {
@@ -503,16 +476,25 @@ html[data-motion='reduced'] .ob-suggest { animation: none; }
   100% { opacity: 0; transform: translate3d(var(--x, 0px), var(--rise, -92px), 0) scale(1.15); }
 }
 /* ================= photo guide (sheet + the small preview on the photo step) ================= */
-/* The sheet is a column: everything scrolls except the button, which is always in reach. */
+/* A column: header, the guide (sized to fit one phone screen; scrolls only on very short screens), button. */
 .ob-guide {
   display: flex;
   flex-direction: column;
   gap: 0;
-  max-height: 92vh;
-  max-height: 92dvh;
+  max-height: 94vh;
+  max-height: 94dvh;
   border-top-left-radius: 24px;
   border-top-right-radius: 24px;
   overflow: hidden;
+}
+.ob-guide-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-height: 52px;
+  padding: 10px 52px 0;
 }
 .ob-guide-scroll {
   flex: 1 1 auto;
@@ -520,13 +502,12 @@ html[data-motion='reduced'] .ob-suggest { animation: none; }
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 22px 20px 14px;
+  padding: 2px 20px 10px;
 }
 .ob-guide-close {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 2;
+  top: 6px;
+  right: 6px;
   width: 44px;
   height: 44px;
   border-radius: 9999px;
@@ -535,42 +516,24 @@ html[data-motion='reduced'] .ob-suggest { animation: none; }
   justify-content: center;
   color: var(--ob-text-muted);
 }
-.ob-guide-close::before {
-  /* a solid circle behind the X, so it stays readable when the pictures scroll underneath */
-  content: "";
-  position: absolute;
-  inset: 5px;
-  border-radius: 9999px;
-  background: rgba(20, 20, 26, 0.88);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
-}
-.ob-guide-close svg { position: relative; width: 18px; height: 18px; }
-.ob-guide-close:active::before { background: #2a2a33; }
+.ob-guide-close svg { width: 18px; height: 18px; }
+.ob-guide-close:active { background: rgba(255, 255, 255, 0.08); }
 .ob-guide-close:focus-visible { outline: 2px solid var(--ob-accent); outline-offset: -2px; }
 .ob-guide-title {
   margin: 0;
-  padding: 0 36px;
   text-align: center;
-  font-size: 1.25rem;
+  font-size: 1.15rem;
   line-height: 1.2;
   font-weight: 700;
   letter-spacing: -0.01em;
-  text-wrap: balance;
   color: var(--ob-text);
-}
-.ob-guide-sub {
-  margin: 6px 0 0;
-  text-align: center;
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--ob-text-muted);
 }
 .ob-guide-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 18px 0 10px;
-  font-size: 14px;
+  gap: 7px;
+  margin: 12px 0 8px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--ob-text);
 }
@@ -584,36 +547,32 @@ html[data-motion='reduced'] .ob-suggest { animation: none; }
   color: #06281b;
   background: var(--ob-success);
 }
-.ob-guide-head-dot { width: 20px; height: 20px; }
-.ob-guide-head-dot svg { width: 12px; height: 12px; }
+.ob-guide-head-dot { width: 18px; height: 18px; }
+.ob-guide-head-dot svg { width: 11px; height: 11px; }
 .ob-guide-head[data-good='false'] .ob-guide-head-dot,
 .ob-guide-card[data-good='false'] .ob-guide-badge { background: var(--ob-danger); color: #3b0a0a; }
-/* a row you swipe sideways: the half-visible card at the edge says "there's more" */
+/* three across, no sideways scrolling; capped so the whole guide fits one screen */
 .ob-guide-row {
-  display: flex;
-  gap: 10px;
-  margin: 0 -20px;
-  padding: 0 20px 2px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 auto;
+  padding: 0;
+  max-width: 330px;
   list-style: none;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  scroll-padding: 0 20px;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
 }
-.ob-guide-row::-webkit-scrollbar { display: none; }
-.ob-guide-card { flex: 0 0 37%; max-width: 168px; min-width: 0; scroll-snap-align: start; }
+.ob-guide-card { min-width: 0; }
 .ob-guide-photo {
   position: relative;
   aspect-ratio: 4 / 5;
-  border-radius: 16px;
+  max-height: 17vh;
+  max-height: 17dvh;
+  margin: 0 auto;
+  border-radius: 14px;
   overflow: hidden;
-  /* shown while (or if) the picture is still on its way - the caption carries the meaning */
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
 }
-.ob-guide-photo img,
-.ob-guide-photo svg { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ob-guide-photo img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; }
 .ob-guide-photo::after {
   content: "";
   position: absolute;
@@ -626,93 +585,44 @@ html[data-motion='reduced'] .ob-suggest { animation: none; }
 .ob-guide-card[data-good='false'] .ob-guide-photo img { filter: saturate(0.85); }
 .ob-guide-badge {
   position: absolute;
-  left: 8px;
-  bottom: 8px;
-  width: 22px;
-  height: 22px;
+  left: 6px;
+  bottom: 6px;
+  width: 20px;
+  height: 20px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
-.ob-guide-badge svg { width: 13px; height: 13px; }
+.ob-guide-badge svg { width: 12px; height: 12px; }
 .ob-guide-caption {
-  margin: 7px 2px 0;
-  font-size: 13px;
-  line-height: 1.3;
+  margin: 5px 0 0;
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.25;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.86);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ob-guide-never {
-  margin-top: 18px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--ob-border);
-  background: var(--ob-surface);
-}
-.ob-guide-never-title {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ob-text);
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--ob-surface);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ob-text-muted);
 }
-.ob-guide-never-title svg { width: 16px; height: 16px; color: var(--ob-accent); }
-.ob-guide-never ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
-.ob-guide-never li {
-  padding: 5px 10px;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.08);
-  font-size: 13px;
-  line-height: 1.3;
-  color: rgba(255, 255, 255, 0.88);
-}
-.ob-guide-never p { margin: 9px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--ob-text-faint); }
-.ob-guide-note { margin: 12px 0 0; text-align: center; font-size: 11.5px; color: var(--ob-text-faint); }
+.ob-guide-never svg { flex: none; width: 15px; height: 15px; margin-top: 1px; color: var(--ob-accent); }
+.ob-guide-never strong { color: var(--ob-text); font-weight: 600; }
+.ob-guide-note { margin: 8px 0 0; text-align: center; font-size: 11px; color: var(--ob-text-faint); }
 .ob-guide-footer {
   flex: none;
-  padding: 12px 20px calc(env(safe-area-inset-bottom, 0px) + 16px);
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  padding: 10px 20px calc(env(safe-area-inset-bottom, 0px) + 14px);
   background: #14141a;
 }
-@media (max-height: 700px) {
-  .ob-guide-scroll { padding-top: 18px; }
-  .ob-guide-card { flex-basis: 31%; }
-  .ob-guide-head { margin-top: 14px; }
-}
-
-/* the small "what makes a good photo?" preview under the Add button (before any photo is added) */
-.ob-peek {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 64px;
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: var(--ob-radius);
-  border: 1px solid var(--ob-border);
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  text-align: left;
-  transition: background-color var(--dl-dur-fast) var(--dl-ease-out);
-}
-.ob-peek:active { background: var(--ob-surface-2); }
-.ob-peek:focus-visible { outline: 2px solid var(--ob-accent); outline-offset: 2px; }
-.ob-peek-faces { flex: none; display: flex; }
-.ob-peek-faces img {
-  width: 40px;
-  height: 40px;
-  border-radius: 9999px;
-  object-fit: cover;
-  object-position: 50% 22%;
-  border: 2px solid #17171d;
-  background: rgba(255, 255, 255, 0.1);
-}
-.ob-peek-faces img + img { margin-left: -12px; }
-.ob-peek-text { flex: 1 1 auto; min-width: 0; }
-.ob-peek-title { display: block; font-size: 14.5px; font-weight: 600; line-height: 1.3; }
-.ob-peek-sub { display: block; margin-top: 1px; font-size: 12.5px; line-height: 1.35; color: var(--ob-text-muted); }
-.ob-peek > svg { flex: none; width: 18px; height: 18px; color: var(--ob-text-faint); }
 
 .ob-demo-card {
   display: flex;

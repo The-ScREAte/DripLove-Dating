@@ -25,6 +25,12 @@ interface CollapsibleSectionProps {
   accent?: SectionAccent;
   /** Icon shown in the header badge (only rendered together with `accent`). */
   icon?: LucideIcon;
+  /** Shown right after the title (e.g. a verified badge). */
+  titleAdornment?: React.ReactNode;
+  /** Shown on the right of the header, before the edit controls (e.g. a photo count). */
+  headerRight?: React.ReactNode;
+  /** For a section that is always open: no chevron. */
+  hideChevron?: boolean;
 }
 
 // Each control is a full 44px tap target; the visible circle stays 30px, and the negative
@@ -47,6 +53,9 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
   onCancel,
   accent,
   icon: Icon,
+  titleAdornment,
+  headerRight,
+  hideChevron = false,
 }) => {
   const tinted = !!accent && isOpen;
   return (
@@ -61,7 +70,7 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
       <CardHeader
         // With a 24px badge the header keeps the same overall height as the
         // plain-text header (py-2.5 + ~22px title line).
-        className={`cursor-pointer hover:bg-white/[0.04] transition-colors duration-200 px-5 ${accent && Icon ? 'py-[9px]' : 'py-2.5'}`}
+        className={`${hideChevron ? '' : 'cursor-pointer hover:bg-white/[0.04]'} transition-colors duration-200 px-5 ${accent && Icon ? 'py-[9px]' : 'py-2.5'}`}
         onClick={onToggle}
       >
         <div className="flex justify-between items-center">
@@ -82,8 +91,10 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
               </span>
             )}
             <span className="truncate">{title}</span>
+            {titleAdornment}
           </CardTitle>
           <div className="flex items-center gap-2 text-white/80">
+            {headerRight}
             {isOpen && showEditButton && (
               isEditing ? (
                 <>
@@ -128,11 +139,11 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
                 )
               )
             )}
-            {isOpen ? (
+            {!hideChevron && (isOpen ? (
               <ChevronUp className="w-5 h-5" style={accent ? { color: accent.fg } : undefined} />
             ) : (
               <ChevronDown className="w-5 h-5" />
-            )}
+            ))}
           </div>
         </div>
       </CardHeader>

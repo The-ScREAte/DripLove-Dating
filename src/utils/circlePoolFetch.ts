@@ -199,7 +199,19 @@ const getCircleGenderFilter = (userPreference: string) => {
 // not against whether someone happened to land in this call's random
 // 80-row pool sample - a still-undecided person can miss that sample by
 // chance and must never be treated as "decided" because of it.
-export const fetchCircleExclusionIds = async (userId: string): Promise<Set<string>> => {
+// Circle asks for this several times within a second or two at launch (pool, rows, refills): one request
+// answers them all for 3 seconds. A copy is returned each time so a caller can't change the shared set.
+let sharedExclusions: { userId: string; at: number; promise: Promise<Set<string>> } | null = null;
+export const fetchCircleExclusionIds = (userId: string): Promise<Set<string>> => {
+  if (sharedExclusions && sharedExclusions.userId === userId && Date.now() - sharedExclusions.at < 3000) {
+    return sharedExclusions.promise.then((s) => new Set(s));
+  }
+  const promise = fetchCircleExclusionIdsFresh(userId);
+  sharedExclusions = { userId, at: Date.now(), promise };
+  void promise.catch(() => { if (sharedExclusions?.promise === promise) sharedExclusions = null; });
+  return promise.then((s) => new Set(s));
+};
+const fetchCircleExclusionIdsFresh = async (userId: string): Promise<Set<string>> => {
   const [likesRes, matchesRes, blocksRes, passesRes, cooldownsRes] = await Promise.all([
     supabase.from('likes').select('liked_id').eq('liker_id', userId),
     supabase.from('matches').select('user1_id,user2_id').or(`user1_id.eq.${userId},user2_id.eq.${userId}`),
@@ -299,7 +311,7 @@ export const fetchCirclePool = async (
     fetchRows(unlockedCountryCodes, false, excludedIds, unlockedLimit, false),
   ]);
 
-  let rows: ProfileRow[] = [...homeActive, ...unlockedActive];
+  const rows: ProfileRow[] = [...homeActive, ...unlockedActive];
   if (rows.length < POOL_LIMIT) {
     const archivedExcludedIds = Array.from(new Set([...excludedIds, ...rows.map((p) => p.id)]));
     const missing = POOL_LIMIT - rows.length;

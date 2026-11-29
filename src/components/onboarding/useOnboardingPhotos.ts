@@ -381,6 +381,9 @@ export function useOnboardingPhotos({ userId, maxPhotos }: Options) {
     const removed = images.find((img) => img.preview === preview);
     setImages((prev) => prev.filter((img) => img.preview !== preview));
     if (preview.startsWith('blob:')) URL.revokeObjectURL(preview);
+    if (removed?.sourcePreview && removed.sourcePreview !== preview && removed.sourcePreview.startsWith('blob:')) {
+      URL.revokeObjectURL(removed.sourcePreview);
+    }
 
     // Already live-checked (a real row exists) - clean both up now instead of
     // leaving an orphaned row/file behind.
@@ -411,9 +414,12 @@ export function useOnboardingPhotos({ userId, maxPhotos }: Options) {
     setImages((prev) =>
       prev.map((img) => {
         if (img.preview !== originalUrl) return img;
-        if (img.preview.startsWith('blob:')) URL.revokeObjectURL(img.preview);
+        // Keep the photo as first picked (for re-editing); only an earlier crop's preview is let go.
+        const sourcePreview = img.sourcePreview ?? img.preview;
+        if (img.preview !== sourcePreview && img.preview.startsWith('blob:')) URL.revokeObjectURL(img.preview);
         return {
           ...img,
+          sourcePreview,
           file: croppedFile,
           preview: previewUrl,
           status: 'moderating',

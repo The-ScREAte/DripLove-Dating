@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'fs';
 import path from 'path';
-import { AVOID_EXAMPLES, GOOD_EXAMPLES, PEEK_EXAMPLES, exampleSrc, hasSeenPhotoGuide, markPhotoGuideSeen, shouldOfferGuideFirst } from '../photoGuide';
+import { beforeEach } from 'vitest';
+import { AVOID_EXAMPLES, GOOD_EXAMPLES, PEEK_EXAMPLES, exampleSrc, hasSeenPhotoGuide, markPhotoGuideSeen, resetPhotoGuideSessionForTests, shouldOfferGuideFirst } from '../photoGuide';
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -9,6 +10,7 @@ const memory = () => {
 };
 
 describe('photo guide', () => {
+  beforeEach(() => resetPhotoGuideSessionForTests());
   it('opens by itself only the first time, and only with no photos yet', () => {
     const store = memory();
     expect(shouldOfferGuideFirst(0, store)).toBe(true);
@@ -18,12 +20,14 @@ describe('photo guide', () => {
     expect(shouldOfferGuideFirst(0, store)).toBe(false);
   });
 
-  it('never gets in the way when storage is unavailable', () => {
+  it('still shows once (per session) when storage is unavailable', () => {
     const broken = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
+    expect(shouldOfferGuideFirst(0, broken)).toBe(true);
+    expect(() => markPhotoGuideSeen(broken)).not.toThrow();
     expect(hasSeenPhotoGuide(broken)).toBe(true);
     expect(shouldOfferGuideFirst(0, broken)).toBe(false);
-    expect(() => markPhotoGuideSeen(broken)).not.toThrow();
-    expect(hasSeenPhotoGuide(null)).toBe(true);
+    resetPhotoGuideSessionForTests();
+    expect(shouldOfferGuideFirst(0, null)).toBe(true);
   });
 
   it('every example picture ships with the app', () => {
