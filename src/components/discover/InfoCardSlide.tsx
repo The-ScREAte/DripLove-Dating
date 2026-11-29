@@ -240,7 +240,6 @@ export const InfoCardSlide: React.FC<InfoCardSlideProps> = React.memo(({ card })
           <p dir="auto" data-fit-text className={cx(styles.text, textSize((data.text || '').length))}>{data.text}</p>
           <div dir="auto" className={styles.byline}>
             — {name}
-            <span className={styles.moreHint}> · {tr('cards.readMoreHint', 'tap ↓ to read more')}</span>
           </div>
           {aboutFacts.length > 0 && (
             <div className={styles.chips}>
