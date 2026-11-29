@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Switch } from '@/components/ui/switch';
 import { useTranslation } from 'react-i18next';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
@@ -6,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { LogOut, AlertTriangle, Mail, Loader2, MessageCircle, ChevronDown, Settings2 } from 'lucide-react';
+import { LogOut, AlertTriangle, Mail, Loader2, MessageCircle, ChevronDown, Settings2, Sparkles } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import RateUsCard from '@/rating/RateUsCard';
@@ -36,6 +37,32 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [showLiveChat, setShowLiveChat] = useState(false);
+  // "Smart suggestions" pushes (send_smart_suggestions): on unless the person turns them off.
+  const [smartSuggestions, setSmartSuggestions] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    let cancelled = false;
+    supabase
+      .from('profiles')
+      .select('smart_suggestions_enabled' as never)
+      .eq('id', currentUser.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled) setSmartSuggestions((data as { smart_suggestions_enabled?: boolean } | null)?.smart_suggestions_enabled ?? true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.id]);
+  const toggleSmartSuggestions = async (on: boolean) => {
+    const before = smartSuggestions;
+    setSmartSuggestions(on);
+    const { error } = await supabase.from('profiles').update({ smart_suggestions_enabled: on } as never).eq('id', currentUser.id);
+    if (error) {
+      setSmartSuggestions(before);
+      toast({ title: t('settings.smartSuggestions.error', "Couldn't save that"), description: t('common.tryAgain', 'Please try again.'), variant: 'destructive' });
+    }
+  };
   const { toast } = useToast();
   const { isPremium, subscriptionStatus, loading, refetch: refetchSubscription } = useEnhancedSubscription();
   const navigate = useNavigate();
@@ -243,6 +270,26 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
             />
           </div>
         )}
+
+        {/* Smart suggestions pushes - people you might like, about every 3 hours while you're awake */}
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-pink-500/20 bg-black p-4 text-white">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-pink-400" aria-hidden="true" />
+            <div className="min-w-0">
+              <div id="smart-suggestions-label" className="font-semibold">{t('settings.smartSuggestions.title', 'Smart suggestions')}</div>
+              <div className="mt-0.5 text-[13px] leading-snug text-white/60">
+                {t('settings.smartSuggestions.body', 'Notifications about people you might like, a few times a day.')}
+              </div>
+            </div>
+          </div>
+          <Switch
+            checked={smartSuggestions ?? true}
+            disabled={smartSuggestions === null}
+            onCheckedChange={(on) => void toggleSmartSuggestions(on)}
+            aria-labelledby="smart-suggestions-label"
+            className="shrink-0 data-[state=checked]:bg-pink-500 data-[state=unchecked]:bg-white/20"
+          />
+        </div>
 
         {/* 3. Rate / feedback - user-initiated: opens the store review page (no reward) */}
         <RateUsCard />

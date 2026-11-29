@@ -68,6 +68,8 @@ export const resolveNotificationRoute = (
   if (data?.action === 'open_discover' && data?.showStreakBanner) return '/?tab=dripcheck&showStreak=1';
   if (data?.action === 'open_discover') return '/';
   if (data?.action === 'open_boost') return '/?tab=dripcheck&boost=1';
+  // A smart suggestion: Premium -> that profile (sent as open_circle_profile); free -> the locked teaser
+  if (data?.action === 'open_suggestion' && data?.suggestionId) return `/?tab=dripcheck&suggestion=${data.suggestionId}`;
   if (data?.action === 'open_games') return '/games';
   if (data?.action === 'open_circle_profile' && data?.profileId) {
     return `/?tab=circle&circleUserId=${data.profileId}`;

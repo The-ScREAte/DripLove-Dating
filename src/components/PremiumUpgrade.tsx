@@ -8,7 +8,7 @@ import { buyMonthly, restorePurchases } from '../iap';
 import { buyGoogleMonthly, canUseGoogleIAP, restoreGooglePurchases, isAndroid, getGoogleProducts } from '../iap-google';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Crown, Heart, RotateCcw, Users, Check, X, Globe, CheckCircle, Sparkles, ChevronLeft, Circle, SlidersHorizontal, Zap } from 'lucide-react';
+import { Crown, Heart, RotateCcw, Users, Check, X, Globe, CheckCircle, Sparkles, ChevronLeft, Circle, SlidersHorizontal, Zap, Lock } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useEnhancedSubscription } from '@/hooks/useEnhancedSubscription';
@@ -76,9 +76,11 @@ interface PremiumUpgradeProps {
   currentUser: ({ id?: string | null; email?: string | null } & Record<string, unknown>);
   onClose?: () => void;
   preselectedPlan?: 'premium';
+  /** From a smart-suggestion push: who's waiting, without saying who (shown above the plans). */
+  teaser?: { title: string; detail?: string | null };
 }
 
-const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgradeProps) => {
+const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: PremiumUpgradeProps) => {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
@@ -698,6 +700,24 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan }: PremiumUpgrad
               </div>
             </div>
           </div>
+
+          {/* From a smart-suggestion push: someone is waiting, and Premium shows who */}
+          {teaser && (
+            <div className="mx-auto mb-5 flex max-w-md items-center gap-3.5 rounded-2xl border border-pink-400/25 bg-gradient-to-br from-pink-500/15 via-fuchsia-500/10 to-purple-500/15 p-3.5 text-left">
+              <span
+                className="relative grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-pink-400/60 to-purple-500/60"
+                aria-hidden="true"
+              >
+                <span className="absolute inset-0 backdrop-blur-md" />
+                <Lock className="relative h-5 w-5 text-white" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[15px] font-semibold leading-snug text-white">{teaser.title}</span>
+                {teaser.detail && <span className="mt-0.5 block text-[13px] leading-snug text-white/70">{teaser.detail}</span>}
+                <span className="mt-1 block text-[12px] font-semibold text-pink-300">{t('premium.teaser.cta', 'Upgrade to see who it is')}</span>
+              </span>
+            </div>
+          )}
 
           {/* Plans Section */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-5 lg:gap-6 w-full">

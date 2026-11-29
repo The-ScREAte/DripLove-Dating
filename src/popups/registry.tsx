@@ -71,6 +71,8 @@ registerPopup<MatchPayload>(
 // ---- Premium upgrade page (the user tapped Upgrade / hit a locked feature) ----------
 interface PremiumPayload {
   preselectedPlan?: 'premium';
+  /** A smart-suggestion teaser shown above the plans (free users tapping a suggestion push). */
+  teaser?: { title: string; detail?: string | null };
 }
 registerPopup<PremiumPayload>(
   { id: 'premium-upgrade', tier: 'transactional', userInitiated: true, ignoreDataReady: true, ttlMs: 30_000 },
@@ -83,6 +85,7 @@ registerPopup<PremiumPayload>(
         currentUser={services.currentUser ?? {}}
         onClose={() => close('dismissed')}
         preselectedPlan={payload?.preselectedPlan ?? 'premium'}
+        teaser={payload?.teaser}
       />
     </div>
   )

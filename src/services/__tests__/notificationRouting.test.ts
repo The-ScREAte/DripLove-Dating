@@ -24,6 +24,10 @@ describe('where a notification tap goes', () => {
     expect(resolveNotificationRoute('system', { action: 'open_circle_profile', profileId: 'p' })).toBe('/?tab=circle&circleUserId=p');
     expect(resolveNotificationRoute('system', { action: 'open_games' })).toBe('/games');
   });
+  it('sends a free smart suggestion to the locked teaser, a Premium one to the profile', () => {
+    expect(resolveNotificationRoute('system', { action: 'open_suggestion', suggestionId: 's1' })).toBe('/?tab=dripcheck&suggestion=s1');
+    expect(resolveNotificationRoute('system', { action: 'open_circle_profile', profileId: 'p1', suggestionId: 's1' })).toBe('/?tab=circle&circleUserId=p1');
+  });
   it('falls back to DripCheck', () => {
     expect(resolveNotificationRoute('system', {})).toBe('/');
   });

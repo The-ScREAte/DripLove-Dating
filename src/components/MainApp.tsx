@@ -204,6 +204,14 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
       return null;
     }
   });
+  // A smart-suggestion push (action open_suggestion): revealed for Premium, a locked teaser on the Premium page for free.
+  const [suggestionToOpen, setSuggestionToOpen] = useState<string | null>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('suggestion');
+    } catch {
+      return null;
+    }
+  });
   const [circleDeepLinkProfileId, setCircleDeepLinkProfileId] = useState<string | null>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -283,10 +291,11 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const url = new URL(window.location.href);
-      if (url.searchParams.has('tab') || url.searchParams.has('showStreak') || url.searchParams.has('boost')) {
+      if (url.searchParams.has('tab') || url.searchParams.has('showStreak') || url.searchParams.has('boost') || url.searchParams.has('suggestion')) {
         url.searchParams.delete('tab');
         url.searchParams.delete('showStreak');
         url.searchParams.delete('boost');
+        url.searchParams.delete('suggestion');
         window.history.replaceState({}, '', url.pathname + url.search + url.hash);
       }
     }, 3000);
@@ -1518,6 +1527,11 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
         requestBoostFocus();
         return;
       }
+      if (action === 'open_suggestion' && typeof data?.suggestionId === 'string') {
+        setSuggestionToOpen(data.suggestionId);
+        handleTabChange('dripcheck');
+        return;
+      }
       if (action === 'open_games') {
         // /games is its own top-level route, not a tab on "/" - a tab switch
         // here would do nothing, since the app isn't even on "/" once this
@@ -1586,6 +1600,40 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
     return () => setNotificationNavHandler(null);
   }, [handleTabChange, navigate]);
 
+  // Open a smart suggestion: Premium -> that person's profile in Circle; free -> the Premium page with a teaser
+  // (what they have in common, never who). The server decides which (get_smart_suggestion).
+  useEffect(() => {
+    if (!suggestionToOpen || !userId) return undefined;
+    let cancelled = false;
+    (async () => {
+      const { data } = await (supabase as unknown as {
+        rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
+      }).rpc('get_smart_suggestion', { p_id: suggestionToOpen });
+      if (cancelled) return;
+      setSuggestionToOpen(null);
+      const s = (data ?? {}) as { ok?: boolean; locked?: boolean; available?: boolean; profile_id?: string; tease?: string | null; reason?: string | null; age?: number | null; city?: string | null };
+      if (!s.ok) return;
+      if (!s.locked && s.profile_id && s.available !== false) {
+        setCircleDeepLinkProfileId(s.profile_id);
+        handleTabChange('circle');
+        return;
+      }
+      if (s.locked) {
+        const where = [s.age, s.city].filter(Boolean).join(', ');
+        requestPopup('premium-upgrade', {
+          preselectedPlan: 'premium',
+          teaser: {
+            title: s.tease ? `${s.tease} could be your type` : 'Someone could be your type',
+            detail: [s.reason, where].filter(Boolean).join(' · ') || null,
+          },
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [suggestionToOpen, userId, handleTabChange]);
+
   // Android's custom notification service updates the URL without reloading
   // the app. Consume that route immediately when the WebView is already open.
   useEffect(() => {
@@ -1603,6 +1651,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
         handleTabChange('chat');
       } else if (tab === 'liked' || tab === 'profile' || tab === 'dripcheck') {
         handleTabChange(tab);
+        if (tab === 'dripcheck' && params.get('suggestion')) setSuggestionToOpen(params.get('suggestion'));
         // Streak-reminder tap (route /?tab=dripcheck&showStreak=1).
         if (tab === 'dripcheck' && params.get('showStreak') === '1') setShowStreakBannerFromTap(true);
       }

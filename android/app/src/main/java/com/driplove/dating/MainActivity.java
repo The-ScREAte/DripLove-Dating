@@ -98,6 +98,9 @@ public class MainActivity extends BridgeActivity {
         // is the one that says where a tap should actually go.
         if ("open_discover".equals(action)) {
             return;
+        } else if ("open_suggestion".equals(action) && intent.getStringExtra("suggestionId") != null) {
+            // A smart suggestion (Premium: the profile; free: the Premium page with a teaser).
+            route = "/?tab=dripcheck&suggestion=" + intent.getStringExtra("suggestionId");
         } else if ("open_boost".equals(action)) {
             // Boost pushes and the ongoing Boost-timer notification (BoostLiveActivityPlugin).
             route = "/?tab=dripcheck&boost=1";
