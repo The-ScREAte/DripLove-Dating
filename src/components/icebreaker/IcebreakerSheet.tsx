@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Loader2, Lock, Send, Shuffle } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
 import { useBackClose } from '@/utils/backStack';
 import { loadQuota, sendIcebreaker, useIcebreakerAvailable, useIcebreakerQuota } from '@/services/icebreaker';
 import { formatRenews, msUntil } from '@/utils/icebreaker';
@@ -98,6 +97,14 @@ const IcebreakerSheet: React.FC<Props> = ({ target }) => {
   // Desktop: focus straight away. A tapped/default opener is already in the box: focus with the
   // caret at the END so it can be edited (or sent as-is) immediately, on phones too. Runs from the
   // dialog's own open hook because the textarea only exists once the sheet content has mounted.
+  // Keep the box one line until the text needs more (up to about 4 lines, then it scrolls).
+  useLayoutEffect(() => {
+    const el = areaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+  }, [text, mode]);
+
   const focusComposer = () => {
     const el = areaRef.current;
     if (!el) return;
@@ -239,43 +246,44 @@ const IcebreakerSheet: React.FC<Props> = ({ target }) => {
               </div>
             </div>
 
+            {/* One line like the chat composer: the frame grows only when the text needs more room */}
             <div className="ice-field">
-              <Textarea
+              <textarea
                 ref={areaRef}
-                tone="dark"
                 value={text}
                 onChange={(e) => {
                   setText(e.target.value);
                   if (picked && e.target.value !== picked) setPicked(null);
                   if (error) setError(null);
                 }}
-                rows={3}
+                rows={1}
                 maxLength={ICEBREAKER_MAX_LEN}
                 placeholder={t('icebreaker.sheet.placeholder', 'Write your first message…')}
                 aria-label={t('icebreaker.sheet.placeholder', 'Write your first message…')}
                 aria-invalid={error ? true : undefined}
+                enterKeyHint="send"
+                autoComplete="off"
                 className="ice-textarea"
               />
-              {/* the count and the Send button sit inside the frame, like the chat composer */}
-              <div className="ice-field-foot">
-                <span className={`ice-count ${draft.nearLimit ? 'ice-count-warn' : ''}`} aria-hidden="true">
+              {draft.nearLimit && (
+                <span className="ice-count ice-count-warn" aria-hidden="true">
                   {draft.length}/{ICEBREAKER_MAX_LEN}
                 </span>
-                <button
-                  type="button"
-                  onClick={send}
-                  disabled={!draft.canSend || unavailable || sending}
-                  aria-busy={sending || undefined}
-                  aria-label={sending ? t('icebreaker.sheet.sending', 'Sending…') : t('icebreaker.sheet.send', 'Send')}
-                  className={`ice-send grid h-11 w-11 shrink-0 place-items-center rounded-full transition-[background-color,box-shadow,color] duration-150 [&_svg]:pointer-events-none ${
-                    draft.canSend && !unavailable
-                      ? 'dl-press bg-brand-gradient text-white shadow-dl-brand'
-                      : 'border border-white/15 bg-white/[0.04] text-white/35'
-                  }`}
-                >
-                  {sending ? <Loader2 className="h-[18px] w-[18px] animate-spin" aria-hidden="true" /> : <Send className="h-[18px] w-[18px]" aria-hidden="true" />}
-                </button>
-              </div>
+              )}
+              <button
+                type="button"
+                onClick={send}
+                disabled={!draft.canSend || unavailable || sending}
+                aria-busy={sending || undefined}
+                aria-label={sending ? t('icebreaker.sheet.sending', 'Sending…') : t('icebreaker.sheet.send', 'Send')}
+                className={`ice-send grid h-10 w-10 shrink-0 place-items-center rounded-full transition-[background-color,box-shadow,color] duration-150 [&_svg]:pointer-events-none ${
+                  draft.canSend && !unavailable
+                    ? 'dl-press bg-brand-gradient text-white shadow-dl-brand'
+                    : 'border border-white/15 bg-white/[0.04] text-white/35'
+                }`}
+              >
+                {sending ? <Loader2 className="h-[18px] w-[18px] animate-spin" aria-hidden="true" /> : <Send className="h-[18px] w-[18px]" aria-hidden="true" />}
+              </button>
             </div>
 
             {(unavailable || error) && (

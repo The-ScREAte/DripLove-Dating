@@ -96,10 +96,24 @@
 .ice-opener[data-on='true'] { border-color: rgba(244, 114, 182, 0.7); background: rgba(236, 72, 153, 0.12); color: #fff; }
 
 /* message box */
-.ice-field { position: relative; }
-.ice-textarea.ice-textarea { min-height: 104px; padding-bottom: 58px; resize: none; border-radius: 20px; font-size: 16px; }
-.ice-field-foot { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; gap: 10px; }
-.ice-count { font-size: 11.5px; color: rgba(255, 255, 255, 0.42); font-variant-numeric: tabular-nums; }
+/* One-line composer: a rounded frame with the text and Send button inside; grows only when needed */
+.ice-field {
+  display: flex; align-items: flex-end; gap: 8px;
+  min-height: 52px; padding: 5px 5px 5px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 26px;
+  background: rgba(255, 255, 255, 0.06);
+  transition: border-color 150ms ease;
+}
+.ice-field:focus-within { border-color: rgba(236, 72, 153, 0.7); }
+.ice-textarea {
+  flex: 1; min-width: 0; resize: none; overflow-y: auto;
+  height: 40px; max-height: 112px; padding: 9px 0; margin: 0;
+  background: transparent; border: 0; outline: none; box-shadow: none;
+  color: #fff; font: inherit; font-size: 16px; line-height: 22px;
+}
+.ice-textarea::placeholder { color: rgba(255, 255, 255, 0.4); }
+.ice-textarea:focus, .ice-textarea:focus-visible { outline: none; box-shadow: none; }
+.ice-count { align-self: center; font-size: 11.5px; color: rgba(255, 255, 255, 0.42); font-variant-numeric: tabular-nums; }
 .ice-send:disabled { pointer-events: none; }
 .ice-count-warn { color: #fbbf24; }
 .ice-error { margin: -6px 0 -4px; font-size: 13px; line-height: 1.35; color: #fca5a5; }
