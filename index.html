@@ -155,7 +155,7 @@
          the middle), comes alive (glow, drifting icons, a breathing logo, the tagline), covers every loading
          state underneath, and fades into the app once there is something real to show - the first DripCheck
          photo, or whichever screen the app opens on. window.__dlSplash.hide() dismisses it; it never stays
-         longer than 15s. Crawlers (no JavaScript) never see it. -->
+         longer than 20s. Crawlers (no JavaScript) never see it. -->
     <style>
       #dl-splash { display: none; }
       /* Clean launch splash: the flat brand colour of the phone's own splash, the logo and tagline, and a few small
@@ -168,7 +168,7 @@
       html.dl-splash-gone { background: #000 !important; }
       #dl-splash .mark { position: relative; display: flex; flex-direction: column; align-items: center; }
       /* The logo is exactly where and how big the phone's own launch screen draws it (152 x 117, centred - see
-         LaunchScreen.storyboard / splash_launch.xml / splash_icon_logo.xml), and is there from the first frame, so
+         LaunchScreen.storyboard / splash_launch.xml / splash_icon_canvas.png), and is there from the first frame, so
          the hand-over from the phone's launch screen is invisible. */
       #dl-splash .logo { position: relative; width: 152px; height: 117px; }
       #dl-splash .logo img { display: block; width: 100%; height: auto; }

@@ -120,6 +120,39 @@ interface TeaserLike {
 const teaserCache = new Map<string, TeaserLike[]>();
 /** userId -> likedAt -> tiny preview data URL (or '' when that person has no usable photo). */
 const teaserPreviewCache = new Map<string, Record<string, string>>();
+// The previews are also kept on the device (a few KB: 12x16 blurred JPEGs keyed by like time - no ids, no URLs),
+// so reopening the app shows them instantly and only new likes are asked for.
+const TEASER_PREVIEW_KEY = (userId: string) => `driplove_liked_previews_${userId}`;
+const TEASER_PREVIEW_MAX = 200;
+const readTeaserPreviews = (userId: string): Record<string, string> => {
+  const mem = teaserPreviewCache.get(userId);
+  if (mem) return mem;
+  try {
+    const raw = localStorage.getItem(TEASER_PREVIEW_KEY(userId));
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const clean: Record<string, string> = {};
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof v === 'string' && (v === '' || v.startsWith('data:image/'))) clean[k] = v;
+      }
+      teaserPreviewCache.set(userId, clean);
+      return clean;
+    }
+  } catch { /* no storage: memory only */ }
+  return {};
+};
+const writeTeaserPreviews = (userId: string, previews: Record<string, string>) => {
+  teaserPreviewCache.set(userId, previews);
+  try {
+    // Newest likes first; older ones beyond the cap are simply asked for again if they ever show.
+    const keep = Object.keys(previews).sort().reverse().slice(0, TEASER_PREVIEW_MAX);
+    const out: Record<string, string> = {};
+    for (const k of keep) out[k] = previews[k];
+    localStorage.setItem(TEASER_PREVIEW_KEY(userId), JSON.stringify(out));
+  } catch { /* storage full or blocked: memory only */ }
+};
+/** The first screenful of teaser cards gets its previews in a small, fast request; the rest follow. */
+const TEASER_PREVIEW_FIRST = 12;
 
 /** '25s' (the server's 5-year bucket) -> '25–29'; never below 18. */
 const formatAgeBucket = (bucket: string | null | undefined): string | null => {
@@ -194,7 +227,7 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
   const [teaser, setTeaser] = useState<TeaserLike[]>(() => (currentUser?.id ? teaserCache.get(currentUser.id) ?? [] : []));
   // Free members only: likedAt -> blurred preview (see teaserPreviewCache).
   const [teaserPreviews, setTeaserPreviews] = useState<Record<string, string>>(
-    () => (currentUser?.id ? teaserPreviewCache.get(currentUser.id) ?? {} : {}),
+    () => (currentUser?.id ? readTeaserPreviews(currentUser.id) : {}),
   );
   const teaserPreviewAskedRef = useRef<string>('');
   const [loading, setLoading] = useState(true);
@@ -376,8 +409,9 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
   useEffect(() => {
     const userId = currentUser?.id;
     if (!userId || isPremium !== false || teaser.length === 0) return;
-    const known = teaserPreviewCache.get(userId) ?? {};
-    const missing = teaser.filter((like) => like.likedAt && !(like.likedAt in known));
+    const known = readTeaserPreviews(userId);
+    const isMissing = (like: TeaserLike) => !!like.likedAt && !(like.likedAt in known);
+    const missing = teaser.filter(isMissing);
     if (missing.length === 0) {
       setTeaserPreviews((prev) => (prev === known ? prev : known));
       return;
@@ -387,21 +421,26 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
     const askKey = `${userId}|${teaser.length}|${teaser[0]?.likedAt}`;
     if (teaserPreviewAskedRef.current === askKey) return;
     teaserPreviewAskedRef.current = askKey;
+    const ask = async (offset: number, limit: number) => {
+      const { data, error } = await supabase.functions.invoke('liked-teaser-previews', { body: { offset, limit } });
+      if (error || !data) throw error ?? new Error('no previews');
+      const list = (data as { previews?: { likedAt?: string; preview?: string | null }[] }).previews ?? [];
+      const merged: Record<string, string> = { ...readTeaserPreviews(userId) };
+      for (const row of list) {
+        if (!row?.likedAt) continue;
+        const preview = typeof row.preview === 'string' && row.preview.startsWith('data:image/') ? row.preview : '';
+        merged[String(row.likedAt)] = preview;
+      }
+      writeTeaserPreviews(userId, merged);
+      setTeaserPreviews(merged);
+    };
     (async () => {
       try {
-        const { data, error } = await supabase.functions.invoke('liked-teaser-previews', {
-          body: { offset: 0, limit: LIKERS_PAGE_SIZE },
-        });
-        if (error || !data) return;
-        const list = (data as { previews?: { likedAt?: string; preview?: string | null }[] }).previews ?? [];
-        const merged: Record<string, string> = { ...(teaserPreviewCache.get(userId) ?? {}) };
-        for (const row of list) {
-          if (!row?.likedAt) continue;
-          const preview = typeof row.preview === 'string' && row.preview.startsWith('data:image/') ? row.preview : '';
-          merged[String(row.likedAt)] = preview;
-        }
-        teaserPreviewCache.set(userId, merged);
-        setTeaserPreviews(merged);
+        // The cards on screen first (a small request answers in well under a second), then everything below.
+        const firstMissing = teaser.slice(0, TEASER_PREVIEW_FIRST).some(isMissing);
+        const restMissing = teaser.slice(TEASER_PREVIEW_FIRST).some(isMissing);
+        if (firstMissing) await ask(0, TEASER_PREVIEW_FIRST);
+        if (restMissing) await ask(TEASER_PREVIEW_FIRST, LIKERS_PAGE_SIZE - TEASER_PREVIEW_FIRST);
       } catch {
         // Keep the gradient cards; a later visit asks again.
         teaserPreviewAskedRef.current = '';
