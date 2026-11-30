@@ -1000,13 +1000,13 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
   const gateTopCard = potentialMatches[0];
   const gateTopPhoto = gateTopCard && !isAd(gateTopCard) ? userImages[gateTopCard.id]?.[0] : undefined;
   // Launch splash (index.html): it fades once the first card's photo is in and painted ('dl:first-photo'), so the
-  // app opens on a finished card. On a slow connection it waits up to 4s for that photo once the cards are there,
-  // then opens anyway (the card shows its own placeholder).
+  // app opens on a finished card. While the app is still loading it keeps waiting - up to 10s for that photo once
+  // the cards are there, as a safety net only.
   useEffect(() => {
     if (!hasCompletedInitialFetch) return undefined;
-    // The splash watches for the card's photo itself (index.html); this is the 4s cap.
+    // The splash watches for the card's photo itself (index.html); this is its 10s safety cap.
     try { window.dispatchEvent(new Event('dl:deck-ready')); } catch { /* older WebView */ }
-    const id = window.setTimeout(hideLaunchSplash, 4000);
+    const id = window.setTimeout(hideLaunchSplash, 10000);
     return () => window.clearTimeout(id);
   }, [hasCompletedInitialFetch]);
   useEffect(() => {

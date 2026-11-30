@@ -167,7 +167,8 @@
       }
       html.dl-splash-gone { background: #000 !important; }
       #dl-splash .mark { position: relative; display: flex; flex-direction: column; align-items: center; }
-      #dl-splash .logo { position: relative; width: 176px; max-width: 54vw; }
+      #dl-splash .logo { position: relative; width: 176px; max-width: 54vw; opacity: 0; transform: scale(.94);
+        animation: dlsLogo 520ms cubic-bezier(.2,.8,.2,1) 80ms forwards; }
       #dl-splash .logo img { display: block; width: 100%; height: auto; }
       #dl-splash .tag { margin-top: 26px; font: 700 21px/1.2 'Caveat', 'Segoe Script', 'Brush Script MT', cursive;
         color: rgba(255,255,255,.9); text-align: center; opacity: 0; animation: dlsIn 500ms ease-out 250ms forwards; }
@@ -177,11 +178,13 @@
       #dl-splash .d.tw svg { animation: dlsTwinkle 1.8s ease-in-out calc(var(--t, .7s) + 600ms) infinite; }
       #dl-splash.out { opacity: 0; pointer-events: none; }
       @keyframes dlsIn { to { opacity: 1; } }
+      @keyframes dlsLogo { to { opacity: 1; transform: none; } }
       @keyframes dlsPop { 0% { opacity: 0; transform: scale(0) rotate(-20deg); } 70% { opacity: 1; transform: scale(1.15) rotate(var(--r, 0deg)); } 100% { opacity: 1; transform: scale(1) rotate(var(--r, 0deg)); } }
       @keyframes dlsTwinkle { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.78); opacity: .75; } }
       @media (prefers-reduced-motion: reduce) {
         #dl-splash .d { animation: dlsIn 250ms ease-out forwards; transform: none; }
         #dl-splash .d.tw svg { animation: none; }
+        #dl-splash .logo { animation: dlsIn 250ms ease-out forwards; transform: none; }
       }
     </style>
     <div id="dl-splash" aria-hidden="true">
@@ -215,12 +218,12 @@
           if (done) return; done = true;
           var el = document.getElementById('dl-splash');
           if (!el) return;
-          // A short, calm brand moment (the doodles finish popping in by ~1.7s): at least 2s on screen.
+          // A proper brand moment: at least 4.5s on screen (and longer while the app is still loading).
           setTimeout(function () {
             el.classList.add('out');
             document.documentElement.classList.add('dl-splash-gone');
             setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 340);
-          }, Math.max(0, 2000 - (Date.now() - start)));
+          }, Math.max(0, 4500 - (Date.now() - start)));
         }
         window.__dlSplash = { hide: hide };
         // The first DripCheck card's photo has arrived (see DiscoverPage): give the card two frames to paint it,
@@ -232,7 +235,7 @@
         window.addEventListener('dl:deck-ready', function () {
           var tries = 0;
           (function check() {
-            if (done || ++tries > 40) return;
+            if (done || ++tries > 100) return; // up to 10s; DiscoverPage has the same cap
             var root = document.getElementById('root'), imgs = root ? root.getElementsByTagName('img') : [];
             for (var i = 0; i < imgs.length; i++) {
               var im = imgs[i], r = im.getBoundingClientRect();
@@ -244,8 +247,8 @@
             setTimeout(check, 100);
           })();
         });
-        // Safety net: never cover the app for more than 15s, whatever happens.
-        setTimeout(hide, 15000);
+        // Safety net: never cover the app for more than 20s, whatever happens.
+        setTimeout(hide, 20000);
       })();
     </script>
     <style>
