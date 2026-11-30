@@ -3135,14 +3135,14 @@ index 0000000..0a9a2d9
 +		INJECTED from /Users/henry/Desktop/DripLove-Dating/node_modules/@capacitor-community/privacy-screen/android/src/main/AndroidManifest.xml
 diff --git a/node_modules/@capacitor-community/privacy-screen/android/build/tmp/compileDebugJavaWithJavac/previous-compilation-data.bin b/node_modules/@capacitor-community/privacy-screen/android/build/tmp/compileDebugJavaWithJavac/previous-compilation-data.bin
 new file mode 100644
-index 0000000..0247ee2
+index 0000000..a86ec54
 Binary files /dev/null and b/node_modules/@capacitor-community/privacy-screen/android/build/tmp/compileDebugJavaWithJavac/previous-compilation-data.bin differ
 diff --git a/node_modules/@capacitor-community/privacy-screen/android/build/tmp/compileReleaseJavaWithJavac/previous-compilation-data.bin b/node_modules/@capacitor-community/privacy-screen/android/build/tmp/compileReleaseJavaWithJavac/previous-compilation-data.bin
 new file mode 100644
 index 0000000..0247ee2
 Binary files /dev/null and b/node_modules/@capacitor-community/privacy-screen/android/build/tmp/compileReleaseJavaWithJavac/previous-compilation-data.bin differ
 diff --git a/node_modules/@capacitor-community/privacy-screen/ios/Sources/PrivacyScreenPlugin/PrivacyScreen.swift b/node_modules/@capacitor-community/privacy-screen/ios/Sources/PrivacyScreenPlugin/PrivacyScreen.swift
-index 5be6f4b..5f316ca 100644
+index 5be6f4b..ac3bc7d 100644
 --- a/node_modules/@capacitor-community/privacy-screen/ios/Sources/PrivacyScreenPlugin/PrivacyScreen.swift
 +++ b/node_modules/@capacitor-community/privacy-screen/ios/Sources/PrivacyScreenPlugin/PrivacyScreen.swift
 @@ -6,85 +6,220 @@ import UIKit
@@ -3187,9 +3187,11 @@ index 5be6f4b..5f316ca 100644
          if preventScreenshots {
 -            configurePreventionScreenshot()
 +            attemptSetUp()
-+        }
-+    }
-+
+         }
+     }
+ 
+-    public func configurePreventionScreenshot() {
+-        guard let mainWindow = window else { return }
 +    // DripLove: the window used to come from `UIApplication.shared.delegate?.window`,
 +    // which is ALWAYS nil in a scene-based app (this one: SceneDelegate creates the
 +    // UIWindow, AppDelegate has none) - so the secure-field setup silently never ran
@@ -3212,19 +3214,18 @@ index 5be6f4b..5f316ca 100644
 +    private func secureContainerLayer() -> CALayer? {
 +        if let canvas = screenPrevent.subviews.first(where: { String(describing: type(of: $0)).contains("CanvasView") }) {
 +            return canvas.layer
-         }
++        }
 +        if #available(iOS 17.0, *) {
 +            return screenPrevent.layer.sublayers?.last
 +        }
 +        return screenPrevent.layer.sublayers?.first
 +    }
-+
+ 
+-        if !mainWindow.subviews.contains(screenPrevent) {
 +    @objc public func ensureSetUp() {
 +        if isSetUp { verifyAttached() } else { attemptSetUp() }
-     }
- 
--    public func configurePreventionScreenshot() {
--        guard let mainWindow = window else { return }
++    }
++
 +    private func attemptSetUp() {
 +        guard !isSetUp else { return }
 +        guard let mainWindow = resolveWindow(), mainWindow.layer.superlayer != nil else {
@@ -3232,8 +3233,7 @@ index 5be6f4b..5f316ca 100644
 +            return
 +        }
 +        window = mainWindow
- 
--        if !mainWindow.subviews.contains(screenPrevent) {
++
 +        if screenPrevent.superview == nil {
 +            // Zero-size field pinned at the window origin. NO centering constraints:
 +            // the window layer ends up inside this field's layer, so the field's
@@ -3354,8 +3354,8 @@ index 5be6f4b..5f316ca 100644
              completion?()
          }
 +        if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
-+    }
-+
+     }
+ 
 +    private func showCover() {
 +        guard isEnabled, let mainWindow = window ?? resolveWindow(), let coverView = privacyViewController.view else { return }
 +        guard coverView.superview == nil else { return }
@@ -3363,8 +3363,8 @@ index 5be6f4b..5f316ca 100644
 +        coverView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 +        mainWindow.addSubview(coverView)
 +        mainWindow.bringSubviewToFront(coverView)
-     }
- 
++    }
++
 +    // App Switcher / backgrounding cover. Added synchronously so it lands in
 +    // the same render pass the system snapshot is taken from.
      @objc public func handleWillResignActiveNotification() {
@@ -3410,6 +3410,30 @@ index 5be6f4b..5f316ca 100644
          }
      }
  
+@@ -105,7 +240,22 @@ import UIKit
+             imageView.image = UIImage(named: imageName)
+             privacyViewController.view.addSubview(imageView)
+         } else {
+-            privacyViewController.view.backgroundColor = UIColor.gray
++            // DripLove: the App Switcher card shows the brand launch look (LaunchScreen.storyboard's #7A0A40 and
++            // the logo at the same 152x117 size, centred) instead of a plain gray square.
++            let view: UIView = privacyViewController.view
++            view.backgroundColor = UIColor(red: 122.0 / 255.0, green: 10.0 / 255.0, blue: 64.0 / 255.0, alpha: 1)
++            if let logo = UIImage(named: "Splash") {
++                let logoView = UIImageView(image: logo)
++                logoView.contentMode = .scaleAspectFit
++                logoView.translatesAutoresizingMaskIntoConstraints = false
++                view.addSubview(logoView)
++                NSLayoutConstraint.activate([
++                    logoView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
++                    logoView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
++                    logoView.widthAnchor.constraint(equalToConstant: 152),
++                    logoView.heightAnchor.constraint(equalToConstant: 117),
++                ])
++            }
+         }
+         privacyViewController.modalPresentationStyle = UIModalPresentationStyle.overFullScreen
+         return privacyViewController
 diff --git a/node_modules/@capacitor-community/privacy-screen/ios/Sources/PrivacyScreenPlugin/PrivacyScreenPlugin.swift b/node_modules/@capacitor-community/privacy-screen/ios/Sources/PrivacyScreenPlugin/PrivacyScreenPlugin.swift
 index c3ab18a..db158f7 100644
 --- a/node_modules/@capacitor-community/privacy-screen/ios/Sources/PrivacyScreenPlugin/PrivacyScreenPlugin.swift

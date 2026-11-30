@@ -1,5 +1,6 @@
 package com.driplove.dating;
 
+import android.app.ActivityManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Intent;
@@ -12,6 +13,7 @@ import android.view.WindowManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
 import com.getcapacitor.BridgeActivity;
 
@@ -40,6 +42,22 @@ public class MainActivity extends BridgeActivity {
 
         // Edge-to-edge: allow content to draw behind system bars.
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+
+        // Recents (app switcher) card: with screenshot protection on (FLAG_SECURE, while signed in) Android shows a
+        // plain card in the task's colours instead of a screenshot - brand colour, not gray (older versions read
+        // the same colours from the manifest theme, AppTheme.NoActionBarLaunch).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                int brand = ContextCompat.getColor(this, R.color.splashBackground);
+                setTaskDescription(new ActivityManager.TaskDescription.Builder()
+                        .setPrimaryColor(brand)
+                        .setBackgroundColor(brand)
+                        .setStatusBarColor(brand)
+                        .setNavigationBarColor(brand)
+                        .build());
+            } catch (Exception ignored) {
+            }
+        }
 
         // Enable WebView debugging for development
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {

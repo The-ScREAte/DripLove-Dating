@@ -41,5 +41,12 @@
         <!-- API 31+ splash icon: the logo on a transparent square at the share of the system's 288dp icon area that
              makes it 152dp wide - the size the app's own splash shows it (index.html). -->
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon_canvas</item>
+        <!-- The Recents (app switcher) card. While someone is signed in the app sets FLAG_SECURE (screenshot
+             protection), so Android never captures the screen and instead paints the card in the colours this,
+             the manifest theme, gives the task: these default to the DayNight gray. Brand colour instead, like the
+             launch screen (MainActivity sets the same on Android 13+). -->
+        <item name="android:colorBackground">@color/splashBackground</item>
+        <item name="android:statusBarColor">@color/splashBackground</item>
+        <item name="android:navigationBarColor">@color/splashBackground</item>
     </style>
 </resources>
