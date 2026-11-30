@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch screen before Android 12: the brand colour with the DripLove logo exactly as the app's own splash shows
+     it (index.html: 152dp wide, centred), so the hand-over to the app is invisible. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splashBackground" />
+    <item android:gravity="center" android:width="152dp" android:height="117dp" android:drawable="@drawable/splash_logo" />
+</layer-list>
