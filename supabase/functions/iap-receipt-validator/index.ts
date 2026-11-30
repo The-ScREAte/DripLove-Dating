@@ -152,8 +152,14 @@ serve(async (req) => {
 
       // Only a proven session may downgrade: an unauthenticated caller with
       // somebody else's user id and a junk receipt must not be able to strip
-      // that person's premium.
-      if (identityFromToken) {
+      // that person's premium. And only on Apple's DEFINITIVE answers -
+      // 21006 (subscription expired) and 21010 (Apple account not found).
+      // Anything else (21005 Apple's receipt server unavailable, 21009 /
+      // 21100-21199 Apple internal errors, 21004 our shared secret, malformed
+      // data...) says nothing about the member's subscription: a paying
+      // member must never lose Premium because Apple had a bad moment.
+      const DEFINITIVE_FAILURES = [21006, 21010]
+      if (identityFromToken && DEFINITIVE_FAILURES.includes(appleResponse.status)) {
         await supabaseClient.rpc('handle_payment_failure', {
           p_user_id: userId,
           p_reason: `IAP validation failed: status ${appleResponse.status}`,
@@ -386,8 +392,12 @@ serve(async (req) => {
         transaction_id: latest.transaction_id,
       })
     } else {
-      // Expired (only a proven session may downgrade, see identityFromToken)
-      if (identityFromToken) {
+      // Expired (only a proven session may downgrade, see identityFromToken) - but not while Apple is still
+      // retrying the renewal inside its billing grace period: the member keeps Premium until that ends.
+      const inGracePeriod = Array.isArray(appleResponse.pending_renewal_info) &&
+        appleResponse.pending_renewal_info.some((p: { grace_period_expires_date_ms?: string }) =>
+          !!p?.grace_period_expires_date_ms && parseInt(p.grace_period_expires_date_ms) > Date.now())
+      if (identityFromToken && !inGracePeriod) {
         await supabaseClient.rpc('handle_payment_failure', {
           p_user_id: userId,
           p_reason: 'IAP subscription expired',
