@@ -1,4 +1,5 @@
 import React from 'react';
+import { hideLaunchSplash } from '@/utils/launchSplash';
 import { logAppError } from '@/utils/errorLog';
 
 interface ErrorBoundaryProps {
@@ -22,6 +23,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    hideLaunchSplash(); // the error screen must be visible, not hidden under the launch splash
     logAppError('app', error, errorInfo);
   }
 

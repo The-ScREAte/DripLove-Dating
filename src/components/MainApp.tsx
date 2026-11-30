@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { hideLaunchSplash } from '@/utils/launchSplash';
 import { isCountriesPickerRequested, requestCountriesPicker } from '@/utils/countriesPickerRequest';
 import { setViewerVibe } from '@/utils/viewerVibe';
 import { Button } from '@/components/ui/button';
@@ -145,6 +146,12 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
   // then - they used to start ~1.5s after the profile loaded and shared a slow connection with that one photo.
   // Fallbacks: 12s when opening on DripCheck, 1.5s when the app opens on another tab (nothing to wait for there).
   const [launchSettled, setLaunchSettled] = useState(false);
+  // Launch splash: opening on DripCheck, its first photo dismisses it ('dl:first-photo'); opening on any other
+  // tab (a notification, a deep link) there is nothing to wait for.
+  useEffect(() => {
+    if (activeTab !== 'dripcheck') hideLaunchSplash();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const opensOnDripCheckRef = useRef(activeTab === 'dripcheck');
   useEffect(() => {
     if (launchSettled) return undefined;

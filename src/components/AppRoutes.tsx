@@ -1,4 +1,5 @@
 import React, { Suspense, lazy } from 'react';
+import { hideLaunchSplash } from '@/utils/launchSplash';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useMobileOAuth } from '@/hooks/useMobileOAuth';
 import { useNavigate } from 'react-router-dom';
@@ -68,6 +69,11 @@ const AppRoutes = ({
     else navigate('/', { replace: true });
   };
   const location = useLocation();
+  // Launch splash: pages other than the home route (reset password, payment result, legal pages, games...) are
+  // ready as soon as they render; the home route dismisses it itself (see Index / MainApp / DripCheck).
+  React.useEffect(() => {
+    if (location.pathname !== '/' && location.pathname !== '/discover') hideLaunchSplash();
+  }, [location.pathname]);
 
   return (
     <ChunkLoadBoundary>

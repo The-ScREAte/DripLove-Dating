@@ -15,6 +15,7 @@
  */
 
 import { fetchBlockRows } from '@/utils/blockCounterparts';
+import { hideLaunchSplash } from '@/utils/launchSplash';
 import { boundingBoxDegrees } from '@/utils/geoBox';
 import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, startTransition } from 'react';
@@ -998,6 +999,16 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
   }, []);
   const gateTopCard = potentialMatches[0];
   const gateTopPhoto = gateTopCard && !isAd(gateTopCard) ? userImages[gateTopCard.id]?.[0] : undefined;
+  // Launch splash (index.html): it fades once the first card's photo is in and painted ('dl:first-photo'), so the
+  // app opens on a finished card. On a slow connection it waits up to 4s for that photo once the cards are there,
+  // then opens anyway (the card shows its own placeholder).
+  useEffect(() => {
+    if (!hasCompletedInitialFetch) return undefined;
+    // The splash watches for the card's photo itself (index.html); this is the 4s cap.
+    try { window.dispatchEvent(new Event('dl:deck-ready')); } catch { /* older WebView */ }
+    const id = window.setTimeout(hideLaunchSplash, 4000);
+    return () => window.clearTimeout(id);
+  }, [hasCompletedInitialFetch]);
   useEffect(() => {
     const gate = firstPhotoGateRef.current;
     if (!hasCompletedInitialFetch) return undefined;

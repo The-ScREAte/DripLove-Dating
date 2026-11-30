@@ -14,16 +14,19 @@
 
 /* HoppingLogo's animation - lives here (once, globally) instead of an inline
    <style> tag re-injected into the DOM on every mount of that component. */
+/* Loading logo: a calm breath (no hopping) - the same feel as the launch splash in index.html. */
 @keyframes hop {
   0%, 100% {
-    transform: translateY(0) scale(1);
+    transform: scale(1);
+    opacity: 0.92;
   }
   50% {
-    transform: translateY(-14px) scale(1.05);
+    transform: scale(1.06);
+    opacity: 1;
   }
 }
 .hopping-logo {
-  animation: hop 1.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  animation: hop 1.8s ease-in-out infinite;
   will-change: transform;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;

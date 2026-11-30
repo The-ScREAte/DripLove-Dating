@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, Suspense, lazy } from 'react';
+import { hideLaunchSplash } from '@/utils/launchSplash';
 import WelcomeScreen from '@/components/WelcomeScreen';
 import AuthDialog from '@/components/AuthDialog';
 import ErrorBoundary from '@/components/ErrorBoundary';
@@ -399,6 +400,12 @@ const Index = ({
     const id = setTimeout(() => setHandoffPhase('off'), 300);
     return () => clearTimeout(id);
   }, [handoffPhase]);
+
+  // Launch splash: the app view dismisses it itself (DripCheck's first photo / MainApp); every other first
+  // screen here (welcome, sign-up, profile completion, terms...) is ready as soon as it renders.
+  useEffect(() => {
+    if (!loading && currentView !== 'app') hideLaunchSplash();
+  }, [loading, currentView]);
 
   if (loading) {
     return (

@@ -1,6 +1,6 @@
 
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en" class="dark" style="background:#7A0A40">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -9,6 +9,7 @@
 
     <!-- Casual brush/handwriting font used for the header tagline and the
          swipe-guide tagline (see .font-brush in index.css). -->
+    <link rel="preload" href="/driplove-logo.webp" as="image" type="image/webp">
     <link rel="preconnect" href="https://tgjsyyihabsovironesw.supabase.co" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -149,6 +150,104 @@
          which is served as www.driplove.love, and every browser with
          JavaScript) never sees it - only the app, once it loads. -->
     <script>document.documentElement.classList.add('js');</script>
+    <!-- Launch splash. Drawn by the page itself the moment it opens (no app code needed), so there is no black
+         gap and no string of loading screens: it starts exactly like the phone's own splash (#7A0A40, logo in
+         the middle), comes alive (glow, drifting icons, a breathing logo, the tagline), covers every loading
+         state underneath, and fades into the app once there is something real to show - the first DripCheck
+         photo, or whichever screen the app opens on. window.__dlSplash.hide() dismisses it; it never stays
+         longer than 15s. Crawlers (no JavaScript) never see it. -->
+    <style>
+      #dl-splash { display: none; }
+      /* Clean launch splash: the flat brand colour of the phone's own splash, the logo and tagline, and a few small
+         doodle icons that pop in around them one after another. Nothing drifts; transform/opacity only. */
+      .js #dl-splash {
+        position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; overflow: hidden; background: #7A0A40;
+        transition: opacity 300ms ease-out; -webkit-user-select: none; user-select: none;
+      }
+      html.dl-splash-gone { background: #000 !important; }
+      #dl-splash .mark { position: relative; display: flex; flex-direction: column; align-items: center; }
+      #dl-splash .logo { position: relative; width: 176px; max-width: 54vw; }
+      #dl-splash .logo img { display: block; width: 100%; height: auto; }
+      #dl-splash .tag { margin-top: 26px; font: 700 21px/1.2 'Caveat', 'Segoe Script', 'Brush Script MT', cursive;
+        color: rgba(255,255,255,.9); text-align: center; opacity: 0; animation: dlsIn 500ms ease-out 250ms forwards; }
+      #dl-splash .d { position: absolute; width: var(--s, 26px); height: var(--s, 26px); opacity: 0; transform: scale(0);
+        animation: dlsPop 520ms cubic-bezier(.2,.9,.3,1.35) var(--t, .7s) forwards; }
+      #dl-splash .d svg { display: block; width: 100%; height: 100%; overflow: visible; }
+      #dl-splash .d.tw svg { animation: dlsTwinkle 1.8s ease-in-out calc(var(--t, .7s) + 600ms) infinite; }
+      #dl-splash.out { opacity: 0; pointer-events: none; }
+      @keyframes dlsIn { to { opacity: 1; } }
+      @keyframes dlsPop { 0% { opacity: 0; transform: scale(0) rotate(-20deg); } 70% { opacity: 1; transform: scale(1.15) rotate(var(--r, 0deg)); } 100% { opacity: 1; transform: scale(1) rotate(var(--r, 0deg)); } }
+      @keyframes dlsTwinkle { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.78); opacity: .75; } }
+      @media (prefers-reduced-motion: reduce) {
+        #dl-splash .d { animation: dlsIn 250ms ease-out forwards; transform: none; }
+        #dl-splash .d.tw svg { animation: none; }
+      }
+    </style>
+    <div id="dl-splash" aria-hidden="true">
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <symbol id="dls-spark4" viewBox="0 0 24 24"><path d="M12 1.5c.9 5.6 4.9 9.6 10.5 10.5-5.6.9-9.6 4.9-10.5 10.5C11.1 16.9 7.1 12.9 1.5 12 7.1 11.1 11.1 7.1 12 1.5Z"/></symbol>
+        <symbol id="dls-heart" viewBox="0 0 24 24"><path d="M12 20.5C6 16.6 3 13.3 3 9.6 3 7 5 5 7.5 5c1.9 0 3.4 1 4.5 2.6C13.1 6 14.6 5 16.5 5 19 5 21 7 21 9.6c0 3.7-3 7-9 10.9Z"/></symbol>
+        <symbol id="dls-burst" viewBox="0 0 24 24"><path d="M12 1.5l2.1 5.4 5.3-2.4-2.2 5.4 5.3 2.1-5.3 2.1 2.2 5.4-5.3-2.4L12 22.5l-2.1-5.4-5.3 2.4 2.2-5.4L1.5 12l5.3-2.1-2.2-5.4 5.3 2.4Z"/></symbol>
+        <symbol id="dls-chat" viewBox="0 0 24 24"><path d="M5 4h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-6l-4 3.5V18H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z"/><path d="M7 9.5h10M7 13h6" fill="none"/></symbol>
+      </svg>
+      <!-- small doodles: dark outline, a few with a soft fill -->
+      <span class="d tw" style="left:47%;top:9%;--s:40px;--t:.62s;--r:8deg"><svg viewBox="0 0 24 24"><use href="#dls-spark4" fill="#FFD84D" stroke="#2a0414" stroke-width="1.4" stroke-linejoin="round"/></svg></span>
+      <span class="d" style="right:13%;top:15%;--s:46px;--t:.72s;--r:-14deg"><svg viewBox="0 0 24 24"><use href="#dls-heart" fill="none" stroke="#2a0414" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
+      <span class="d" style="left:13%;top:25%;--s:40px;--t:.82s;--r:-6deg"><svg viewBox="0 0 24 24"><use href="#dls-chat" fill="#fff" stroke="#2a0414" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg></span>
+      <span class="d" style="left:16%;bottom:30%;--s:43px;--t:.92s;--r:-18deg"><svg viewBox="0 0 24 24"><use href="#dls-heart" fill="#fff" stroke="#2a0414" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
+      <span class="d tw" style="right:16%;bottom:28%;--s:54px;--t:1.0s;--r:12deg"><svg viewBox="0 0 24 24"><use href="#dls-burst" fill="#FF9CCB" stroke="#2a0414" stroke-width="1.3" stroke-linejoin="round"/></svg></span>
+      <span class="d tw" style="left:56%;bottom:20%;--s:30px;--t:1.08s"><svg viewBox="0 0 24 24"><use href="#dls-spark4" fill="#2a0414"/></svg></span>
+      <span class="d tw" style="left:30%;bottom:10%;--s:38px;--t:1.16s;--r:-10deg"><svg viewBox="0 0 24 24"><use href="#dls-spark4" fill="#FFD84D" stroke="#2a0414" stroke-width="1.4" stroke-linejoin="round"/></svg></span>
+            <span class="d tw" style="left:9%;top:52%;--s:26px;--t:1.24s;--r:6deg"><svg viewBox="0 0 24 24"><use href="#dls-spark4" fill="#FFD84D" stroke="#2a0414" stroke-width="1.4" stroke-linejoin="round"/></svg></span>
+      <span class="d" style="right:9%;top:40%;--s:34px;--t:1.32s;--r:16deg"><svg viewBox="0 0 24 24"><use href="#dls-heart" fill="#FF9CCB" stroke="#2a0414" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
+<div class="mark">
+        <div class="logo">
+          <img src="/driplove-logo.webp" alt="" width="176" height="135" decoding="async" fetchpriority="high">
+        </div>
+        <div class="tag">Slide In &amp; Fall Into Real Love Here.</div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var start = Date.now(), done = false;
+        function hide() {
+          if (done) return; done = true;
+          var el = document.getElementById('dl-splash');
+          if (!el) return;
+          // A short, calm brand moment (the doodles finish popping in by ~1.7s): at least 2s on screen.
+          setTimeout(function () {
+            el.classList.add('out');
+            document.documentElement.classList.add('dl-splash-gone');
+            setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 340);
+          }, Math.max(0, 2000 - (Date.now() - start)));
+        }
+        window.__dlSplash = { hide: hide };
+        // The first DripCheck card's photo has arrived (see DiscoverPage): give the card two frames to paint it,
+        // so the app opens on a finished card, not a loading one.
+        window.addEventListener('dl:first-photo', function () {
+          requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(hide, 120); }); });
+        });
+        // The cards are there (DiscoverPage): fade as soon as the top card's photo has actually loaded on screen.
+        window.addEventListener('dl:deck-ready', function () {
+          var tries = 0;
+          (function check() {
+            if (done || ++tries > 40) return;
+            var root = document.getElementById('root'), imgs = root ? root.getElementsByTagName('img') : [];
+            for (var i = 0; i < imgs.length; i++) {
+              var im = imgs[i], r = im.getBoundingClientRect();
+              if (r.width > 200 && r.height > 240 && r.top < window.innerHeight / 2 && im.complete && im.naturalWidth > 0) {
+                requestAnimationFrame(function () { requestAnimationFrame(hide); });
+                return;
+              }
+            }
+            setTimeout(check, 100);
+          })();
+        });
+        // Safety net: never cover the app for more than 15s, whatever happens.
+        setTimeout(hide, 15000);
+      })();
+    </script>
     <style>
       #seo-shell { min-height: 100vh; background: #000; color: #d4d4d4; font: 15px/1.6 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         padding: calc(env(safe-area-inset-top, 0px) + 40px) max(20px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 40px) max(20px, env(safe-area-inset-left, 0px)); }
