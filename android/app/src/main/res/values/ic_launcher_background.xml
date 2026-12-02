@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FA0207</color>
+    <!-- The app icon's purple (resources/app-icon): the adaptive icon is this colour + ic_launcher_foreground. -->
+    <color name="ic_launcher_background">#9203FC</color>
 </resources>
