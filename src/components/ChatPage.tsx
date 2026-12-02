@@ -36,6 +36,7 @@ import { fetchBlockRows } from '@/utils/blockCounterparts';
 import { blockCounterpartIdSet } from '@/utils/blockRows';
 
 import { uniqueTopic, acquireSharedChannel } from '@/utils/realtime';
+import { recordProfileView } from '@/utils/profileViews';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 type WindowWithChatCaches = Window & {
   chatMatchesCache?: typeof chatMatchesCache;
@@ -224,6 +225,12 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
   const [isSending, setIsSending] = useState(false);
   const [isUserProfileOpen, setIsUserProfileOpen] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState<string>('');
+  // Opening a match's profile from a conversation counts as a view (recorded; the server sends no push between
+  // matched people - see utils/profileViews).
+  const viewedChatProfileId = isUserProfileOpen && selectedUserId ? selectedUserId : null;
+  useEffect(() => {
+    if (viewedChatProfileId) recordProfileView(viewedChatProfileId, 'chat');
+  }, [viewedChatProfileId]);
   const [isBlockDialogOpen, setIsBlockDialogOpen] = useState(false);
   const [userToBlock, setUserToBlock] = useState<ChatMatch | null>(null);
   const [isReportDialogOpen, setIsReportDialogOpen] = useState(false);

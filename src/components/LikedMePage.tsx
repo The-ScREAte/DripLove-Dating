@@ -49,6 +49,7 @@ import ThumbnailImage from '@/components/common/ThumbnailImage';
 import { calculateAge } from '@/utils/dateUtils';
 import { hueFromString } from '@/utils/circleCounts';
 import { BlurredName } from '@/components/common/BlurredName';
+import { recordProfileView } from '@/utils/profileViews';
 import './circle/circle.css';
 
 
@@ -244,6 +245,11 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
   // built around a single full snapshot.
   const extraLikersLoadedRef = useRef(false);
   const [selectedProfile, setSelectedProfile] = useState<LikerProfile | null>(null);
+  // Premium members opening someone who liked them counts as viewing that profile (see utils/profileViews).
+  const viewedLikerId = selectedProfile?.id ?? null;
+  useEffect(() => {
+    if (viewedLikerId) recordProfileView(viewedLikerId, 'liked');
+  }, [viewedLikerId]);
   const [userImages, setUserImages] = useState<{ [key: string]: string[] }>({});
   const userImagesRef = useRef(userImages);
   userImagesRef.current = userImages;

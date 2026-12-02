@@ -90,6 +90,7 @@ import { publishSwipeDecision } from '@/utils/swipeSync';
 import { getGenderFilter } from '@/utils/genderPreference';
 import { markAppContentReady } from '@/utils/appContentReady';
 import { discoverSwipeRpc, undoPassRpc } from '@/utils/discoverSwipe';
+import { recordProfileView } from '@/utils/profileViews';
 import { nextRecoveryDelayMs, refillCooldownMs, shouldResyncSwipeCount, urgentRefillGapMs, RECOVERY_BASE_DELAY_MS } from './discover/swipePipeline';
 
 // How many lifetime swipes before an unverified user sees the "verify your
@@ -4402,6 +4403,16 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
   useBackClose(showFiltersModal, () => setShowFiltersModal(false), { escape: false });
   useBackClose(isOutOfSwipes, () => setIsOutOfSwipes(false), { escape: false });
   useBackClose(showMoreInfo, () => setShowMoreInfo(false), { escape: false });
+
+  // Opening a card's full info counts as viewing that profile (the other person may get an anonymous
+  // "someone viewed your profile" push - the server decides; see utils/profileViews).
+  const infoProfileId = (() => {
+    const m = potentialMatches[currentIndex];
+    return showMoreInfo && m && !isAd(m) ? m.id : null;
+  })();
+  useEffect(() => {
+    if (infoProfileId) recordProfileView(infoProfileId, 'dripcheck');
+  }, [infoProfileId]);
 
 
   const handleImageAreaClick = () => {

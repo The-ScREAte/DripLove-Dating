@@ -191,6 +191,7 @@ import { Button } from '@/components/ui/button';
 import { isRecentlyOnline, SWIPE_ONLINE_WINDOW_MS } from '@/utils/onlineStatus';
 import ThumbnailImage from '@/components/common/ThumbnailImage';
 import { getGenderFilter } from '@/utils/genderPreference';
+import { recordProfileView } from '@/utils/profileViews';
 
 // One icon per interest tag (see src/constants/formData.ts) - shown as the
 // shared-thing badge on a card instead of spelling the interest out as text.
@@ -829,6 +830,12 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
     CATEGORY_DEFS.map((d) => ({ key: d.key, label: d.label, icon: d.icon, count: null, filter: d.filter, isGameLink: d.isGameLink }))
   );
   const [selectedProfile, setSelectedProfile] = useState<CircleProfile | null>(null);
+  // Opening a Circle profile (or moving to the next one while browsing a category) counts as viewing it
+  // (see utils/profileViews).
+  const viewedCircleId = selectedProfile?.id ?? null;
+  useEffect(() => {
+    if (viewedCircleId) recordProfileView(viewedCircleId, 'circle');
+  }, [viewedCircleId]);
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   // A tapped category tile (e.g. "Travel") opens a real filtered swipe deck -
   // people matching just that one thing, browsed and liked/passed exactly

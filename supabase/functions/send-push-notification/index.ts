@@ -405,8 +405,13 @@ serve(async (req) => {
         .from('likes').select('id', { count: 'exact', head: true })
         .eq('liked_id', userId).gt('created_at', since)
       if ((count ?? 0) > 1) {
-        title = `${count} people liked you`
-        body = 'Open Liked Me to take a look'
+        // Rotating phrases (push_copy_variants 'like_group'), never the same one twice in a row.
+        const { data: copyRows } = await supabase.rpc('pick_push_copy', {
+          p_user: userId, p_kind: 'like_group', p_vars: { count: String(count) },
+        })
+        const copy = Array.isArray(copyRows) ? copyRows[0] : copyRows
+        title = typeof copy?.title === 'string' && copy.title ? copy.title : `${count} people liked you`
+        body = typeof copy?.body === 'string' && copy.body ? copy.body : 'Open Liked Me to take a look.'
       }
     }
 
