@@ -131,7 +131,7 @@ const ChatList: React.FC<ChatListProps> = ({
         aria-label={t('chat.openConversation', { name: fullName(match) })}
         onClick={() => onSelectMatch(match)}
         onKeyDown={(e) => activate(e, () => onSelectMatch(match))}
-        className={`dl-press group flex min-h-[72px] w-full cursor-pointer items-center gap-3 border-b border-white/5 px-4 py-3 outline-none transition-colors hover:bg-white/[0.03] focus-visible:bg-white/[0.06] ${
+        className={`dl-press group flex min-h-[72px] w-full cursor-pointer items-center gap-3 border-b border-white/5 px-5 py-3 outline-none transition-colors hover:bg-white/[0.03] focus-visible:bg-white/[0.06] ${
           unread ? 'bg-brand/[0.07]' : ''
         } ${muted ? 'opacity-75' : ''}`}
       >
@@ -188,26 +188,18 @@ const ChatList: React.FC<ChatListProps> = ({
   return (
     <div className="dl-route mx-auto flex h-full min-h-0 w-full max-w-2xl flex-col bg-black md:border-x md:border-white/10" style={{ paddingTop: `${topCompensation}px`, paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
       <IcebreakerClocksLoader myId={currentUserId} />
-      {/* Header */}
-      <div
-        className="z-30 shrink-0 border-b border-white/10 text-white"
-        style={{ background: 'linear-gradient(to bottom, rgba(0,0,0,0.95), rgba(0,0,0,0.9))' }}
-      >
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <h2 className="flex items-center gap-2 text-xl font-bold">
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-brand-gradient shadow-dl-brand" aria-hidden="true">
-              <Heart className="h-4 w-4 fill-current text-white" />
-            </span>
-            <span className="bg-brand-gradient bg-clip-text text-transparent">DripChat</span>
-          </h2>
+      {/* Header - the same plain title row as the Liked page (title on the left, the unread pill on the right). */}
+      <div className="z-30 shrink-0 border-b border-white/[0.06] bg-black px-5 pb-3 pt-3 text-white">
+        <div className="flex h-8 items-center justify-between gap-3">
+          <h1 className="min-w-0 truncate text-lg font-semibold text-white">{t('chat.messages', 'Messages')}</h1>
           {totalUnread > 0 && (
-            <span className="rounded-full bg-brand/15 px-2.5 py-1 text-xs font-semibold text-brand-ink">
+            <span className="shrink-0 rounded-full bg-brand/15 px-2.5 py-1 text-xs font-semibold text-brand-ink">
               {t('chat.unreadCount', { count: totalUnread > 99 ? '99+' : totalUnread })}
             </span>
           )}
         </div>
         {showSearch && (
-          <div className="px-4 pb-3">
+          <div className="pt-3">
             <label className="flex h-10 items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-3 focus-within:border-brand/60">
               <Search className="h-4 w-4 shrink-0 text-white/50" aria-hidden="true" />
               <input
@@ -236,12 +228,12 @@ const ChatList: React.FC<ChatListProps> = ({
 
       {/* New matches */}
       {newMatches.length > 0 && !q && (
-        <section className="shrink-0 border-b border-white/10 bg-black/60 py-3" aria-label={t('chat.newMatchesAria')}>
-          <h3 className="mb-2 flex items-center gap-2 px-4 text-sm font-semibold text-white">
+        <section className="shrink-0 border-b border-white/[0.06] bg-black pb-3 pt-3" aria-label={t('chat.newMatchesAria')}>
+          <h3 className="mb-2 flex items-baseline gap-2 px-5 text-sm font-semibold text-white/90">
             {t('chat.newMatches')}
-            <span className="rounded-full bg-brand/15 px-2 py-0.5 text-xs font-semibold text-brand-ink">{newMatches.length}</span>
+            <span className="text-xs font-normal text-white/45">{newMatches.length}</span>
           </h3>
-          <div className="scrollbar-hide flex snap-x gap-3 overflow-x-auto px-4 pb-1">
+          <div className="scrollbar-hide flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 pb-1">
             {newMatches.map((match) => {
               const pid = partnerIdOf(match, currentUserId);
               return (
@@ -335,7 +327,7 @@ const ChatList: React.FC<ChatListProps> = ({
                   type="button"
                   onClick={() => setShowDormant((v) => !v)}
                   aria-expanded={showDormant}
-                  className="flex min-h-[44px] w-full items-center justify-between px-4 py-2 text-sm text-white/55 transition-colors hover:bg-white/[0.03]"
+                  className="flex min-h-[44px] w-full items-center justify-between px-5 py-2 text-sm text-white/55 transition-colors hover:bg-white/[0.03]"
                 >
                   <span>{t('chat.earlierConversations', { count: dormant.length })}</span>
                   <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${showDormant ? 'rotate-180' : ''}`} aria-hidden="true" />

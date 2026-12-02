@@ -249,6 +249,8 @@
     "cancelReply": "Cancelar respuesta",
     "verified": "Verificado",
     "unreadCount": "{{count}} sin leer",
+    "messages": "Mensajes",
+    "newMatches": "Nuevos matches",
     "openConversation": "Abrir conversación con {{name}}",
     "newMatchesAria": "Nuevos matches",
     "typingAria": "{{name}} está escribiendo",
