@@ -3142,7 +3142,7 @@ new file mode 100644
 index 0000000..0247ee2
 Binary files /dev/null and b/node_modules/@capacitor-community/privacy-screen/android/build/tmp/compileReleaseJavaWithJavac/previous-compilation-data.bin differ
 diff --git a/node_modules/@capacitor-community/privacy-screen/ios/Sources/PrivacyScreenPlugin/PrivacyScreen.swift b/node_modules/@capacitor-community/privacy-screen/ios/Sources/PrivacyScreenPlugin/PrivacyScreen.swift
-index 5be6f4b..ac3bc7d 100644
+index 5be6f4b..635e5d7 100644
 --- a/node_modules/@capacitor-community/privacy-screen/ios/Sources/PrivacyScreenPlugin/PrivacyScreen.swift
 +++ b/node_modules/@capacitor-community/privacy-screen/ios/Sources/PrivacyScreenPlugin/PrivacyScreen.swift
 @@ -6,85 +6,220 @@ import UIKit
@@ -3415,10 +3415,10 @@ index 5be6f4b..ac3bc7d 100644
              privacyViewController.view.addSubview(imageView)
          } else {
 -            privacyViewController.view.backgroundColor = UIColor.gray
-+            // DripLove: the App Switcher card shows the brand launch look (LaunchScreen.storyboard's #7A0A40 and
++            // DripLove: the App Switcher card shows the brand launch look (LaunchScreen.storyboard's #6A0A58 and
 +            // the logo at the same 152x117 size, centred) instead of a plain gray square.
 +            let view: UIView = privacyViewController.view
-+            view.backgroundColor = UIColor(red: 122.0 / 255.0, green: 10.0 / 255.0, blue: 64.0 / 255.0, alpha: 1)
++            view.backgroundColor = UIColor(red: 106.0 / 255.0, green: 10.0 / 255.0, blue: 88.0 / 255.0, alpha: 1)
 +            if let logo = UIImage(named: "Splash") {
 +                let logoView = UIImageView(image: logo)
 +                logoView.contentMode = .scaleAspectFit

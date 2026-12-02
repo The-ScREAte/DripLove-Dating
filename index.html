@@ -1,6 +1,6 @@
 
 <!DOCTYPE html>
-<html lang="en" class="dark" style="background:#7A0A40">
+<html lang="en" class="dark" style="background:#6A0A58">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -151,7 +151,7 @@
          JavaScript) never sees it - only the app, once it loads. -->
     <script>document.documentElement.classList.add('js');</script>
     <!-- Launch splash. Drawn by the page itself the moment it opens (no app code needed), so there is no black
-         gap and no string of loading screens: it starts exactly like the phone's own splash (#7A0A40, logo in
+         gap and no string of loading screens: it starts exactly like the phone's own splash (#6A0A58, logo in
          the middle), comes alive (glow, drifting icons, a breathing logo, the tagline), covers every loading
          state underneath, and fades into the app once there is something real to show - the first DripCheck
          photo, or whichever screen the app opens on. window.__dlSplash.hide() dismisses it; it never stays
@@ -162,7 +162,7 @@
          doodle icons that pop in around them one after another. Nothing drifts; transform/opacity only. */
       .js #dl-splash {
         position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column;
-        align-items: center; justify-content: center; overflow: hidden; background: #7A0A40;
+        align-items: center; justify-content: center; overflow: hidden; background: #6A0A58;
         transition: opacity 300ms ease-out; -webkit-user-select: none; user-select: none;
       }
       html.dl-splash-gone { background: #000 !important; }

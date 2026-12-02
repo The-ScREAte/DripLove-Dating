@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import androidx.core.content.ContextCompat;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -109,6 +110,7 @@ public class CustomFirebaseMessagingService extends FirebaseMessagingService {
         // Build notification
         NotificationCompat.Builder notificationBuilder = new NotificationCompat.Builder(this, channelId)
                 .setSmallIcon(R.drawable.ic_notification)
+                .setColor(ContextCompat.getColor(this, R.color.notification_icon_color))
                 .setContentTitle(title)
                 .setContentText(messageBody)
                 .setAutoCancel(true)

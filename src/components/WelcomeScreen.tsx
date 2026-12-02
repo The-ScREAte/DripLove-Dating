@@ -179,7 +179,7 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onAbout, onTerms, onPriva
   }, [videoSrc, isIOS, skipVideo]);
   
   return (
-  <div className="min-h-fill bg-gradient-to-br from-[#3d0320] via-[#7a0a40] to-[#d6136e] flex flex-col items-center justify-start text-center relative overflow-hidden">
+  <div className="min-h-fill bg-gradient-to-br from-[#33042e] via-[#6a0a58] to-[#8f12e6] flex flex-col items-center justify-start text-center relative overflow-hidden">
       <style>{`
         @keyframes bubbleFloatSlow {
           0% { transform: translate3d(0, 0, 0) scale(1); }
@@ -239,18 +239,18 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onAbout, onTerms, onPriva
           className="absolute inset-0"
           style={{
             background:
-              'linear-gradient(to bottom, rgba(61,3,32,0.55) 0%, rgba(61,3,32,0.28) 10%, rgba(61,3,32,0) 24%, rgba(122,10,64,0) 40%, rgba(122,10,64,0.12) 47%, rgba(122,10,64,0.28) 56%, rgba(122,10,64,0.5) 68%, rgba(160,12,86,0.74) 82%, #d6136e 100%)',
+              'linear-gradient(to bottom, rgba(51,4,46,0.55) 0%, rgba(51,4,46,0.28) 10%, rgba(51,4,46,0) 24%, rgba(106,10,88,0) 40%, rgba(106,10,88,0.12) 47%, rgba(106,10,88,0.28) 56%, rgba(106,10,88,0.5) 68%, rgba(163,18,126,0.74) 82%, #8f12e6 100%)',
           }}
         ></div>
       </div>
 
       {/* Background Bubbles */}
       <div className="absolute inset-0">
-        <div className="welcome-bubble welcome-bubble-a [--bubble:#ff2d87] opacity-20 rounded-full w-20 h-20 absolute top-10 left-20"></div>
-        <div className="welcome-bubble welcome-bubble-b [--bubble:#d6136e] opacity-25 rounded-full w-48 h-48 absolute bottom-32 right-20"></div>
-        <div className="welcome-bubble welcome-bubble-c [--bubble:#a3125c] opacity-20 rounded-full w-12 h-12 absolute top-32 right-32"></div>
-        <div className="welcome-bubble welcome-bubble-d [--bubble:#7a0a40] opacity-25 rounded-full w-32 h-32 absolute bottom-40 left-10"></div>
-        <div className="welcome-bubble welcome-bubble-e [--bubble:#ff5fa3] opacity-15 rounded-full w-24 h-24 absolute top-5 right-5"></div>
+        <div className="welcome-bubble welcome-bubble-a [--bubble:#ff3fa4] opacity-20 rounded-full w-20 h-20 absolute top-10 left-20"></div>
+        <div className="welcome-bubble welcome-bubble-b [--bubble:#c4127e] opacity-25 rounded-full w-48 h-48 absolute bottom-32 right-20"></div>
+        <div className="welcome-bubble welcome-bubble-c [--bubble:#a3127e] opacity-20 rounded-full w-12 h-12 absolute top-32 right-32"></div>
+        <div className="welcome-bubble welcome-bubble-d [--bubble:#6a0a58] opacity-25 rounded-full w-32 h-32 absolute bottom-40 left-10"></div>
+        <div className="welcome-bubble welcome-bubble-e [--bubble:#c77dff] opacity-15 rounded-full w-24 h-24 absolute top-5 right-5"></div>
       </div>
 
       {/* Logo and tagline: the only things competing for attention above the buttons */}

@@ -556,8 +556,10 @@ serve(async (req) => {
                   sound: androidSound,
                   notification_priority: 'PRIORITY_HIGH',
                   visibility: 'PUBLIC',
-                  color: '#9333EA',
-                  icon: 'ic_launcher',
+                  // The status-bar icon must be a one-colour silhouette (ic_notification, the white heart), tinted
+                  // with the app icon's purple. The full-colour launcher icon here showed up as the (old) app logo.
+                  color: '#9203FC',
+                  icon: 'ic_notification',
                   // A unique tag per push is what keeps each notification in
                   // the shade instead of replacing the previous one; the
                   // group keeps a conversation's notifications bundled.

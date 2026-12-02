@@ -30,7 +30,7 @@ public class BoostLiveActivityPlugin extends Plugin {
 
     static final String CHANNEL_ID = "boost_timer";
     private static final int NOTIFICATION_ID = 0xB0057;
-    private static final int BRAND_PINK = Color.parseColor("#EC4899");
+    private static final int BRAND_PINK = Color.parseColor("#9203FC"); // the app icon's purple
     /** Notification.EXTRA_REQUEST_PROMOTED_ONGOING (API 36). Literal because compileSdk 36's android.jar
      *  does not expose Notification.Builder#setRequestPromotedOngoing yet (added in 36.1). */
     private static final String EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing";

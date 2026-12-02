@@ -409,7 +409,7 @@ const Index = ({
 
   if (loading) {
     return (
-      <div className="w-full h-screen flex flex-col items-center justify-center gap-4 bg-gradient-to-br from-[#3d0320] via-[#7a0a40] to-[#d6136e]">
+      <div className="w-full h-screen flex flex-col items-center justify-center gap-4 bg-gradient-to-br from-[#33042e] via-[#6a0a58] to-[#8f12e6]">
         <HoppingLogo size={68} />
       </div>
     );

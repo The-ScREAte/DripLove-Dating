@@ -36,7 +36,7 @@
              AppTheme), showing a black screen behind the masked launcher-icon circle instead
              of the brand's pink. The circular masked icon itself is unaffected/unchanged -
              that part already renders correctly. Matches iOS LaunchScreen.storyboard's fixed
-             #7a0a40 background. -->
+             #6a0a58 (berry) background. -->
         <item name="android:windowSplashScreenBackground">@color/splashBackground</item>
         <!-- API 31+ splash icon: the logo on a transparent square at the share of the system's 288dp icon area that
              makes it 152dp wide - the size the app's own splash shows it (index.html). -->
