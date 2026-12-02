@@ -22,7 +22,7 @@
     "@tootallnate/once": "^2.0.1",
     "uuid": "^11.1.1",
     "jws": "^4.0.1",
-    "websocket-driver": "^0.8.0",
+    "websocket-driver": "^0.8.3",
     "websocket-extensions": "^0.3.0"
   }
 }
