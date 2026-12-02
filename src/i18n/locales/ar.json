@@ -1461,6 +1461,7 @@
     "heroHint": "اضغط على الجانب الأيمن من البطاقة لرؤية المزيد"
   },
   "circle": {
+    "gamesCount": "{{count}} ألعاب",
     "title": "Circle Up",
     "subtitle": "اعثر على أشخاص يشاركونك عالمك.",
     "verifiedNearYou": "{{count}} عضو موثّق بالقرب منك",

@@ -219,12 +219,13 @@
           if (done) return; done = true;
           var el = document.getElementById('dl-splash');
           if (!el) return;
-          // A proper brand moment: about 3.5s on screen (and longer while the app is still loading).
+          // A short brand moment: about 2s on screen (longer only while the app is still loading) - the first card is
+          // usually ready in ~1s, so a longer minimum only made opening feel slow.
           setTimeout(function () {
             el.classList.add('out');
             document.documentElement.classList.add('dl-splash-gone');
             setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 340);
-          }, Math.max(0, 3500 - (Date.now() - start)));
+          }, Math.max(0, 2000 - (Date.now() - start)));
         }
         window.__dlSplash = { hide: hide };
         // The first DripCheck card's photo has arrived (see DiscoverPage): give the card two frames to paint it,

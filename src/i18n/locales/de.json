@@ -1374,6 +1374,7 @@
     "heroHint": "Tippe auf die rechte Seite der Karte, um mehr zu sehen"
   },
   "circle": {
+    "gamesCount": "{{count}} Spiele",
     "title": "Circle Up",
     "subtitle": "Finde Menschen, die deine Welt teilen.",
     "verifiedNearYou": "{{count}} verifizierte Mitglieder in deiner Nähe",

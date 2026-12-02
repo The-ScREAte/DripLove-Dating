@@ -361,6 +361,9 @@ interface CategoryTile {
 // filter can never drift out of sync between "what the number says" and
 // "what tapping it actually shows you." Games is first and is the one tile
 // that doesn't filter/browse people at all - it just opens the mini-games.
+// How many mini-games the Games hub has (src/pages/Games.tsx) - shown on the "Level up your game" tile.
+const GAMES_COUNT = 7;
+
 const CATEGORY_DEFS: Array<{ key: string; label: string; icon: CategoryTile['icon']; filter?: CategoryFilter; isGameLink?: boolean }> = [
   { key: 'games', label: 'Level up your game', icon: Gamepad2, isGameLink: true },
   { key: 'serious', label: 'Serious commitment', icon: Gem, filter: { relationshipIntent: 'serious' } },
@@ -2616,6 +2619,13 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
                           <Icon className="w-4 h-4" />
                         )}
                       </span>
+                      {isGameLink && (
+                        // Same pill as the member counts on the other tiles, so this tile doesn't look empty.
+                        <span className="ci-pill" aria-label={t('circle.gamesCount', { count: GAMES_COUNT, defaultValue: '{{count}} games' })}>
+                          <Gamepad2 className="w-3 h-3" aria-hidden="true" />
+                          {t('circle.gamesCount', { count: GAMES_COUNT, defaultValue: '{{count}} games' })}
+                        </span>
+                      )}
                       {!isGameLink && unlockedPill !== null && (
                         <span className="ci-pill" aria-label={`${unlockedPill} ${t('circle.members', 'members')}`}>
                           <Users className="w-3 h-3" aria-hidden="true" />

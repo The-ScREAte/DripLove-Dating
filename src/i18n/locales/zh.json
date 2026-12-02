@@ -1460,6 +1460,7 @@
     "heroHint": "点击卡片右侧查看更多"
   },
   "circle": {
+    "gamesCount": "{{count}} 个游戏",
     "title": "Circle Up",
     "subtitle": "找到与你同频的人。",
     "verifiedNearYou": "附近有 {{count}} 位已认证成员",

@@ -1460,6 +1460,7 @@
     "heroHint": "Toque no lado direito do cartão para ver mais"
   },
   "circle": {
+    "gamesCount": "{{count}} jogos",
     "title": "Circle Up",
     "subtitle": "Encontre pessoas que partilham o seu mundo.",
     "verifiedNearYou": "{{count}} membros verificados perto de si",
