@@ -112,6 +112,9 @@
     "signInTakingLong": "La connexion prend plus de temps que prévu. Veuillez réessayer."
   },
   "profile": {
+    "unsavedCrop": "Recadrage non enregistré",
+    "cancelCrop": "Annuler le recadrage",
+    "saveCrop": "Enregistrer le recadrage",
     "followUs": "Suivez DripLove",
     "followOn": "DripLove sur {{network}}",
     "title": "Profil",

@@ -108,6 +108,9 @@
     "signInTakingLong": "يستغرق تسجيل الدخول وقتًا أطول من المتوقع. يرجى المحاولة مرة أخرى."
   },
   "profile": {
+    "unsavedCrop": "قص غير محفوظ",
+    "cancelCrop": "إلغاء القص",
+    "saveCrop": "حفظ القص",
     "followUs": "تابع DripLove",
     "followOn": "DripLove على {{network}}",
     "myProfile": "ملفي الشخصي",

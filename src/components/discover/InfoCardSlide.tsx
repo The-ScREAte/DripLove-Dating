@@ -57,11 +57,12 @@ const chipText = (c: ChipRef, tr: Tr): { emoji: string; label: string } => {
 
 /** Faint icons drifting behind the text: position, size, drift, tip, speed (s) and starting offset. */
 const DECOR: Array<{ x: string; y: string; size: number; dx: string; dy: string; rot: string; dur: string; delay: string; op: number; spark?: boolean }> = [
-  { x: '7%', y: '15%', size: 30, dx: '14px', dy: '-18px', rot: '16deg', dur: '2.6s', delay: '-1s', op: 0.16 },
-  { x: '80%', y: '13%', size: 22, dx: '-12px', dy: '16px', rot: '-20deg', dur: '3s', delay: '-3s', op: 0.15, spark: true },
-  { x: '86%', y: '60%', size: 34, dx: '-14px', dy: '-14px', rot: '14deg', dur: '3.4s', delay: '-5s', op: 0.13 },
-  { x: '10%', y: '62%', size: 24, dx: '16px', dy: '14px', rot: '-16deg', dur: '2.8s', delay: '-2s', op: 0.15, spark: true },
-  { x: '46%', y: '80%', size: 20, dx: '12px', dy: '-12px', rot: '-24deg', dur: '2.4s', delay: '-4s', op: 0.14 },
+  // dur = one leg (a quick burst that glides to a stop); bold travel like the Chat/Liked empty-state icons.
+  { x: '7%', y: '15%', size: 30, dx: '34px', dy: '-38px', rot: '28deg', dur: '1.9s', delay: '-0.6s', op: 0.17 },
+  { x: '80%', y: '13%', size: 22, dx: '-30px', dy: '34px', rot: '-32deg', dur: '2.1s', delay: '-1.7s', op: 0.16, spark: true },
+  { x: '86%', y: '60%', size: 34, dx: '-36px', dy: '-30px', rot: '26deg', dur: '2.2s', delay: '-2.9s', op: 0.14 },
+  { x: '10%', y: '62%', size: 24, dx: '36px', dy: '30px', rot: '-28deg', dur: '1.7s', delay: '-1.1s', op: 0.16, spark: true },
+  { x: '46%', y: '80%', size: 20, dx: '30px', dy: '-32px', rot: '-34deg', dur: '1.6s', delay: '-2.3s', op: 0.15 },
 ];
 
 const Eyebrow: React.FC<{ icon: Icon; children: React.ReactNode }> = ({ icon: I, children }) => (

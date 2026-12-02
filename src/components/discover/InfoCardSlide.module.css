@@ -69,12 +69,14 @@
   position: absolute;
   color: #fff;
   opacity: var(--op, 0.15);
-  animation: decorDrift var(--dur, 10s) ease-in-out var(--delay, 0s) infinite alternate, decorTwinkle calc(var(--dur, 10s) * 0.7) ease-in-out var(--delay, 0s) infinite alternate;
+  /* Each leg is a quick burst that glides to a stop ("very fast, then slow"), out and back. */
+  animation: decorDrift calc(var(--dur, 3s) * 2) linear var(--delay, 0s) infinite, decorTwinkle calc(var(--dur, 3s) * 0.7) ease-in-out var(--delay, 0s) infinite alternate;
 }
 .decorItem svg { width: 100%; height: 100%; stroke-width: 1.5; }
 @keyframes decorDrift {
-  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(0.92); }
-  100% { transform: translate3d(var(--dx, 12px), var(--dy, -16px), 0) rotate(var(--rot, 18deg)) scale(1.08); }
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(0.9); animation-timing-function: cubic-bezier(0.12, 0.9, 0.25, 1); }
+  50% { transform: translate3d(var(--dx, 30px), var(--dy, -34px), 0) rotate(var(--rot, 28deg)) scale(1.12); animation-timing-function: cubic-bezier(0.12, 0.9, 0.25, 1); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(0.9); }
 }
 @keyframes decorTwinkle {
   0% { opacity: calc(var(--op, 0.15) * 0.65); }

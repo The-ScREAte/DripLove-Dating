@@ -9,7 +9,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger
 } from '@/components/ui/alert-dialog';
-import { Upload, Trash2, Shield, CheckCircle, RefreshCw, Pencil, Clock, ImageOff, Plus, X, Tag, Check } from 'lucide-react';
+import { Upload, Trash2, Shield, CheckCircle, RefreshCw, Pencil, Clock, ImageOff, Plus, X, Tag, Check, Crop, Loader2 } from 'lucide-react';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -105,6 +105,7 @@ const SortablePhotoThumb = ({
   onDiscardWarning,
   onSaveCrop,
 }: SortablePhotoThumbProps) => {
+  const { t } = useTranslation();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: userImage.image_url,
     // Always reorderable: a short press-and-hold starts the drag (TouchSensor delay), so a swipe still scrolls.
@@ -168,24 +169,39 @@ const SortablePhotoThumb = ({
           else on this photo is actionable while a crop is pending. */}
       {pending && (
         <>
-          <div className="absolute top-2 left-2 bg-black/70 text-white text-[10px] px-2 py-0.5 rounded-full">
-            Unsaved crop
+          <div
+            className="absolute top-1.5 left-1.5 grid h-6 w-6 place-items-center rounded-full bg-pink-600 text-white shadow-md"
+            role="img"
+            aria-label={t('profile.unsavedCrop', 'Unsaved crop')}
+            title={t('profile.unsavedCrop', 'Unsaved crop')}
+          >
+            <Crop className="h-3.5 w-3.5" aria-hidden="true" />
           </div>
-          <div className="absolute bottom-2 inset-x-2 flex gap-1.5">
-            <Button variant="line" size="sm" className="text-black flex-1 px-2 text-xs"
-              style={{ height: 28, minHeight: 28, backgroundColor: '#fff', backgroundImage: 'none', boxShadow: 'none' }}
+          <div className="absolute bottom-1.5 inset-x-0 flex justify-center gap-2">
+            <button
+              type="button"
+              style={{ minHeight: 28, minWidth: 28 }}
+              className="relative grid h-7 w-7 min-h-0 p-0 place-items-center rounded-full bg-white text-gray-900 shadow-md transition-transform active:scale-90 disabled:opacity-60 after:absolute after:-inset-1.5 after:content-['']"
               onClick={() => onDiscardWarning(userImage.image_url)}
               disabled={savingCropUrl === userImage.image_url}
+              aria-label={t('profile.cancelCrop', 'Cancel crop')}
+              title={t('profile.cancelCrop', 'Cancel crop')}
             >
-              Cancel
-            </Button>
-            <Button variant="primary" size="sm" className="flex-1 px-2 text-xs text-white"
-              style={{ height: 28, minHeight: 28, backgroundColor: '#db2777', backgroundImage: 'none', boxShadow: 'none' }}
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              style={{ minHeight: 28, minWidth: 28 }}
+              className="relative grid h-7 w-7 min-h-0 p-0 place-items-center rounded-full bg-pink-600 text-white shadow-md transition-transform active:scale-90 disabled:opacity-60 after:absolute after:-inset-1.5 after:content-['']"
               onClick={() => onSaveCrop(userImage.image_url)}
               disabled={savingCropUrl === userImage.image_url}
+              aria-label={t('profile.saveCrop', 'Save crop')}
+              title={t('profile.saveCrop', 'Save crop')}
             >
-              {savingCropUrl === userImage.image_url ? 'Saving...' : 'Save'}
-            </Button>
+              {savingCropUrl === userImage.image_url
+                ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                : <Check className="h-4 w-4" aria-hidden="true" />}
+            </button>
           </div>
         </>
       )}

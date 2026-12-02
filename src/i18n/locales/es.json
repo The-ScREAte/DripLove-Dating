@@ -10,6 +10,9 @@
     "levelComplete": "🎉 ¡Nivel {{level}} completado!"
   },
   "profile": {
+    "unsavedCrop": "Recorte sin guardar",
+    "cancelCrop": "Cancelar recorte",
+    "saveCrop": "Guardar recorte",
     "followUs": "Sigue a DripLove",
     "followOn": "DripLove en {{network}}",
     "freeTonight": "Libre esta noche",

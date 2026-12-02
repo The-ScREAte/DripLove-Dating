@@ -108,6 +108,9 @@
     "signInTakingLong": "登录耗时比预期长，请重试。"
   },
   "profile": {
+    "unsavedCrop": "未保存的裁剪",
+    "cancelCrop": "取消裁剪",
+    "saveCrop": "保存裁剪",
     "followUs": "关注 DripLove",
     "followOn": "DripLove 的 {{network}}",
     "myProfile": "我的资料",

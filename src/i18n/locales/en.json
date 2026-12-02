@@ -114,6 +114,9 @@
     "signInTakingLong": "Sign-in is taking longer than expected. Please try again."
   },
   "profile": {
+    "unsavedCrop": "Unsaved crop",
+    "cancelCrop": "Cancel crop",
+    "saveCrop": "Save crop",
     "followUs": "Follow DripLove",
     "followOn": "DripLove on {{network}}",
     "title": "Profile",

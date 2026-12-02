@@ -112,6 +112,9 @@
     "signInTakingLong": "Die Anmeldung dauert länger als erwartet. Bitte versuche es erneut."
   },
   "profile": {
+    "unsavedCrop": "Ungespeicherter Zuschnitt",
+    "cancelCrop": "Zuschnitt abbrechen",
+    "saveCrop": "Zuschnitt speichern",
     "followUs": "Folge DripLove",
     "followOn": "DripLove auf {{network}}",
     "title": "Profil",

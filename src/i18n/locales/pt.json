@@ -108,6 +108,9 @@
     "signInTakingLong": "O login está demorando mais do que o esperado. Tente novamente."
   },
   "profile": {
+    "unsavedCrop": "Recorte não salvo",
+    "cancelCrop": "Cancelar recorte",
+    "saveCrop": "Salvar recorte",
     "followUs": "Siga a DripLove",
     "followOn": "DripLove no {{network}}",
     "title": "Perfil",

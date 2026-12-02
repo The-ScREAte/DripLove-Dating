@@ -108,6 +108,9 @@
     "signInTakingLong": "Kuingia kunachukua muda mrefu kuliko ilivyotarajiwa. Tafadhali jaribu tena."
   },
   "profile": {
+    "unsavedCrop": "Ukataji haujahifadhiwa",
+    "cancelCrop": "Ghairi ukataji",
+    "saveCrop": "Hifadhi ukataji",
     "followUs": "Fuata DripLove",
     "followOn": "DripLove kwenye {{network}}",
     "myProfile": "Wasifu Wangu",
