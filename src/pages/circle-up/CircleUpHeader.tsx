@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft } from 'lucide-react';
+import HeaderLogo from '@/components/common/HeaderLogo';
 
 interface CircleUpHeaderProps {
   onBack: () => void;
@@ -28,13 +29,7 @@ const CircleUpHeader = ({ onBack, backLabel = 'Back' }: CircleUpHeaderProps) => 
           background: 'rgba(0,0,0,0.95)',
         }}
       >
-        <img
-          src="/driplove-logo.webp"
-          alt="DripLove Logo"
-          loading="lazy"
-          decoding="async"
-          style={{ height: 'clamp(30px, 9vw, 40px)', filter: 'drop-shadow(0 1px 3px rgba(0,0,0,0.35))' }}
-        />
+        <HeaderLogo />
         <div className="text-right">
           <div
             className="font-brush font-bold"

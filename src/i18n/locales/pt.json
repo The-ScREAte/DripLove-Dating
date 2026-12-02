@@ -108,6 +108,8 @@
     "signInTakingLong": "O login está demorando mais do que o esperado. Tente novamente."
   },
   "profile": {
+    "followUs": "Siga a DripLove",
+    "followOn": "DripLove no {{network}}",
     "title": "Perfil",
     "myProfile": "Meu Perfil",
     "editProfile": "Editar Perfil",

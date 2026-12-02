@@ -112,6 +112,8 @@
     "signInTakingLong": "La connexion prend plus de temps que prévu. Veuillez réessayer."
   },
   "profile": {
+    "followUs": "Suivez DripLove",
+    "followOn": "DripLove sur {{network}}",
     "title": "Profil",
     "myProfile": "Mon profil",
     "editProfile": "Modifier le profil",

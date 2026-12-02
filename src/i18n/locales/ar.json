@@ -108,6 +108,8 @@
     "signInTakingLong": "يستغرق تسجيل الدخول وقتًا أطول من المتوقع. يرجى المحاولة مرة أخرى."
   },
   "profile": {
+    "followUs": "تابع DripLove",
+    "followOn": "DripLove على {{network}}",
     "myProfile": "ملفي الشخصي",
     "editProfile": "تعديل الملف الشخصي",
     "saveProfile": "حفظ الملف الشخصي",

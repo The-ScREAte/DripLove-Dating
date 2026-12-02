@@ -108,6 +108,8 @@
     "signInTakingLong": "Kuingia kunachukua muda mrefu kuliko ilivyotarajiwa. Tafadhali jaribu tena."
   },
   "profile": {
+    "followUs": "Fuata DripLove",
+    "followOn": "DripLove kwenye {{network}}",
     "myProfile": "Wasifu Wangu",
     "editProfile": "Hariri Wasifu",
     "saveProfile": "Hifadhi Wasifu",

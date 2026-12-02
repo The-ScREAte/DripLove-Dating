@@ -47,6 +47,7 @@ import RatingHost from '@/rating/RatingHost';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
 
 import { uniqueTopic } from '@/utils/realtime';
+import HeaderLogo from '@/components/common/HeaderLogo';
 // Lazy load tab components - reduces initial bundle by ~700KB
 
 // Lazy load tab components - reduces initial bundle by ~700KB
@@ -1812,13 +1813,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
                   paddingBottom: 'clamp(6px, 2vw, 8px)',
                 }}
               >
-                <img
-                  src="/driplove-logo.webp"
-                  alt="DripLove Logo"
-                  loading="lazy"
-                  decoding="async"
-                  style={{ height: 'clamp(30px, 9vw, 40px)', filter: 'drop-shadow(0 1px 3px rgba(0,0,0,0.35))' }}
-                />
+                <HeaderLogo />
                 <div className="text-right">
                   <div
                     className="font-brush font-bold"

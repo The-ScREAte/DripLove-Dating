@@ -108,6 +108,8 @@
     "signInTakingLong": "登录耗时比预期长，请重试。"
   },
   "profile": {
+    "followUs": "关注 DripLove",
+    "followOn": "DripLove 的 {{network}}",
     "myProfile": "我的资料",
     "editProfile": "编辑资料",
     "saveProfile": "保存资料",

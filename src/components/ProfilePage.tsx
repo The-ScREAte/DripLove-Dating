@@ -37,6 +37,7 @@ import ImageManagement from './profile/ImageManagement';
 import AdvertisementSection from './profile/AdvertisementSection';
 
 import AccountActions from './profile/AccountActions';
+import SocialLinks from './profile/SocialLinks';
 import ProfileSummaryCard from './ProfileSummaryCard';
 import ReportButton from './ReportButton';
 
@@ -1101,7 +1102,9 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
          }}> 
       {/* Fixed Header with Progress Bar - completely fixed below main header */}
       <div
-        className="sticky top-0 z-40 bg-black/95 border-b border-white/[0.06] backdrop-blur-sm"
+        // Solid, no backdrop blur: behind a 95% black bar the blur was invisible, but it still made the browser
+        // re-blur the content underneath on every scroll frame (costly on budget Android GPUs).
+        className="sticky top-0 z-40 bg-black border-b border-white/[0.06]"
         style={{
           // Sticky (not fixed) so it is positioned by the browser relative to the
           // real content area that starts right below MainApp's header, which is a
@@ -1771,6 +1774,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
               onLanguageChange={handleLanguageChange}
             />
           </CollapsibleSection>
+          <SocialLinks />
         </div>
       </div>
     </div>

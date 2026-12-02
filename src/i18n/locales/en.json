@@ -114,6 +114,8 @@
     "signInTakingLong": "Sign-in is taking longer than expected. Please try again."
   },
   "profile": {
+    "followUs": "Follow DripLove",
+    "followOn": "DripLove on {{network}}",
     "title": "Profile",
     "myProfile": "My Profile",
     "editProfile": "Edit Profile",

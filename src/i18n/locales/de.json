@@ -112,6 +112,8 @@
     "signInTakingLong": "Die Anmeldung dauert länger als erwartet. Bitte versuche es erneut."
   },
   "profile": {
+    "followUs": "Folge DripLove",
+    "followOn": "DripLove auf {{network}}",
     "title": "Profil",
     "myProfile": "Mein Profil",
     "editProfile": "Profil bearbeiten",

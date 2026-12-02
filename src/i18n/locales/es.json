@@ -10,6 +10,8 @@
     "levelComplete": "🎉 ¡Nivel {{level}} completado!"
   },
   "profile": {
+    "followUs": "Sigue a DripLove",
+    "followOn": "DripLove en {{network}}",
     "freeTonight": "Libre esta noche",
     "height": "Estatura",
     "selectHeight": "Selecciona tu estatura",
