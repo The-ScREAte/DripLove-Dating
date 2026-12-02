@@ -1,12 +1,32 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { adminGetProfiles } from '@/utils/adminProfiles';
-import { Eye, Trash2, CheckCircle, XCircle, Clock, AlertTriangle, User, Pencil, ImageOff } from 'lucide-react';
+import {
+  REPORT_CATEGORIES,
+  chunk,
+  mapWithConcurrency,
+  matchReportsToImages,
+  reportFilterExpression,
+  storageObjectPath,
+  summarizeBulk,
+} from '@/utils/reportModeration';
+import { Eye, EyeOff, Trash2, CheckCircle, XCircle, Clock, AlertTriangle, User, Pencil, ImageOff, Loader2, X, Check } from 'lucide-react';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import ImageViewer from '@/components/ImageViewer';
 import { getRawStorageUrl } from '@/utils/imageOptimizer';
@@ -75,6 +95,32 @@ interface ImageModerationPanelProps {
   onViewProfile?: (userId: string) => void;
 }
 
+interface AdminProfileRow {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+}
+
+type BulkAction = 'remove' | 'ignore' | 'delete';
+
+// Reports are processed 50 at a time (one .in('id', ...) per batch); the
+// reject_image RPC is per photo, so those run a few at a time within a batch.
+const BULK_BATCH_SIZE = 50;
+const REJECT_CONCURRENCY = 6;
+const BULK_REMOVE_NOTE = 'Removed by admin (bulk)';
+
+// Filter chips for the Reported tab. Counts come from one HEAD count query each.
+const REPORT_FILTER_CHIPS: Array<{ key: string; chip: string; always?: boolean }> = [
+  { key: 'all', chip: 'All', always: true },
+  { key: 'recommend', chip: 'Recommend removing' },
+  ...REPORT_CATEGORIES.map((c) => ({ key: c.key, chip: c.chip })),
+  { key: 'user', chip: 'User reports' },
+];
+
+const BULK_VERB: Record<BulkAction, string> = { remove: 'Removed', ignore: 'Ignored', delete: 'Deleted' };
+const BULK_PROGRESS: Record<BulkAction, string> = { remove: 'Removing photos', ignore: 'Ignoring reports', delete: 'Deleting photos' };
+
 const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
   // Tracks image ids whose <img> failed to load, so we swap in a clean
   // placeholder instead of the browser's own broken-image glyph.
@@ -105,6 +151,17 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
   // updating user_images alone leaves this tab's own thumbnail looking
   // unchanged after a "successful" crop. See onSaved below.
   const [croppingImage, setCroppingImage] = useState<{ userId: string; url: string; reportedImageId?: string } | null>(null);
+  // Reported tab: server-side category filter, per-chip counts, bulk selection.
+  const [reportFilter, setReportFilter] = useState('all');
+  const reportFilterRef = useRef('all');
+  const reportFetchSeq = useRef(0);
+  const [reportCounts, setReportCounts] = useState<Record<string, number>>({});
+  const [selectedReports, setSelectedReports] = useState<Set<string>>(new Set());
+  const lastToggledIndex = useRef<number | null>(null);
+  const [bulkProgress, setBulkProgress] = useState<{ action: BulkAction; done: number; total: number } | null>(null);
+  // Reports waiting on the "Delete permanently" confirmation. `single` = the
+  // per-card Delete (which also notifies the member); otherwise the bulk path.
+  const [confirmDelete, setConfirmDelete] = useState<{ ids: string[]; single: boolean } | null>(null);
   const { toast } = useToast();
   
   // Get current admin user for push notifications
@@ -146,7 +203,7 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
       // Fetch user profiles for these images
       if (data && data.length > 0) {
         const userIds = [...new Set(data.map(img => img.user_id))];
-        const { data: profiles, error: profilesError } = await adminGetProfiles<any>({
+        const { data: profiles, error: profilesError } = await adminGetProfiles<AdminProfileRow>({
           ids: userIds,
           fallbackColumns: 'id, first_name, last_name, email',
         });
@@ -199,7 +256,7 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
 
       if (data && data.length > 0) {
         const userIds = [...new Set(data.map(img => img.user_id))];
-        const { data: profiles, error: profilesError } = await adminGetProfiles<any>({
+        const { data: profiles, error: profilesError } = await adminGetProfiles<AdminProfileRow>({
           ids: userIds,
           fallbackColumns: 'id, first_name, last_name, email',
         });
@@ -225,16 +282,23 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
     }
   }, [toast]);
 
+  // Uses the current chip filter (server-side, so the total and paging match it).
+  // A sequence number drops responses from a filter the admin already left.
   const fetchReportedImages = useCallback(async (offset = 0) => {
     const append = offset > 0;
+    const seq = ++reportFetchSeq.current;
     try {
       if (append) setLoadingMoreReported(true); else setLoadingReported(true);
-      const { data, error, count } = await supabase
+      let query = supabase
         .from('reported_images')
         .select('*', { count: 'exact' })
-        .eq('status', 'pending') // Only show pending reports, not resolved ones
+        .eq('status', 'pending'); // Only show pending reports, not resolved ones
+      const filterExpr = reportFilterExpression(reportFilterRef.current);
+      if (filterExpr) query = query.or(filterExpr);
+      const { data, error, count } = await query
         .order('reported_at', { ascending: false })
         .range(offset, offset + 49);
+      if (seq !== reportFetchSeq.current) return;
       if (typeof count === 'number') setReportedTotal(count);
 
       if (error) throw error;
@@ -245,12 +309,13 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
         const reportedUserIds = [...new Set(data.map(img => img.reported_user_id))];
         const allUserIds = [...new Set([...reporterIds, ...reportedUserIds])];
 
-        const { data: profiles, error: profilesError } = await adminGetProfiles<any>({
+        const { data: profiles, error: profilesError } = await adminGetProfiles<AdminProfileRow>({
           ids: allUserIds,
           fallbackColumns: 'id, first_name, last_name, email',
         });
 
         if (profilesError) throw profilesError;
+        if (seq !== reportFetchSeq.current) return;
 
         const reportsWithProfiles = data.map(report => ({
           ...report,
@@ -274,16 +339,224 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
         variant: 'destructive'
       });
     } finally {
-      setLoadingReported(false);
-      setLoadingMoreReported(false);
+      if (seq === reportFetchSeq.current) {
+        setLoadingReported(false);
+        setLoadingMoreReported(false);
+      }
     }
   }, [toast]);
+
+  // One HEAD count query per chip (no rows transferred).
+  const fetchReportCounts = useCallback(async () => {
+    const entries = await Promise.all(REPORT_FILTER_CHIPS.map(async ({ key }) => {
+      let query = supabase
+        .from('reported_images')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'pending');
+      const filterExpr = reportFilterExpression(key);
+      if (filterExpr) query = query.or(filterExpr);
+      const { count, error } = await query;
+      return [key, error ? undefined : count ?? undefined] as const;
+    }));
+    const next: Record<string, number> = {};
+    for (const [key, count] of entries) if (typeof count === 'number') next[key] = count;
+    setReportCounts(next);
+  }, []);
 
   useEffect(() => {
     fetchPendingImages();
     fetchFaceReviewImages();
     fetchReportedImages();
-  }, [fetchPendingImages, fetchFaceReviewImages, fetchReportedImages]);
+    fetchReportCounts();
+  }, [fetchPendingImages, fetchFaceReviewImages, fetchReportedImages, fetchReportCounts]);
+
+  const refreshReported = useCallback(() => {
+    fetchReportedImages();
+    fetchReportCounts();
+  }, [fetchReportedImages, fetchReportCounts]);
+
+  const changeReportFilter = (key: string) => {
+    if (key === reportFilterRef.current || bulkProgress) return;
+    reportFilterRef.current = key;
+    setReportFilter(key);
+    setSelectedReports(new Set());
+    lastToggledIndex.current = null;
+    setReportedImages([]);
+    fetchReportedImages();
+  };
+
+  // ---- Bulk selection ----
+  const toggleReportSelected = (reportId: string, index: number, range: boolean) => {
+    setSelectedReports((prev) => {
+      const next = new Set(prev);
+      const turnOn = !prev.has(reportId);
+      // Shift-click on desktop selects/deselects everything between the last click and this one.
+      if (range && lastToggledIndex.current !== null) {
+        const [a, b] = [lastToggledIndex.current, index].sort((x, y) => x - y);
+        for (const r of reportedImages.slice(a, b + 1)) {
+          if (turnOn) next.add(r.id); else next.delete(r.id);
+        }
+      } else if (turnOn) next.add(reportId); else next.delete(reportId);
+      return next;
+    });
+    lastToggledIndex.current = index;
+  };
+
+  // Keep the selection to reports that are still on screen.
+  useEffect(() => {
+    setSelectedReports((prev) => {
+      if (prev.size === 0) return prev;
+      const shown = new Set(reportedImages.map((r) => r.id));
+      const next = new Set([...prev].filter((id) => shown.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [reportedImages]);
+
+  const allShownSelected = reportedImages.length > 0 && reportedImages.every((r) => selectedReports.has(r.id));
+  const toggleSelectAllShown = () => {
+    setSelectedReports(allShownSelected ? new Set() : new Set(reportedImages.map((r) => r.id)));
+    lastToggledIndex.current = null;
+  };
+
+  // Esc clears the selection on desktop.
+  useEffect(() => {
+    if (selectedReports.size === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !bulkProgress && !confirmDelete) setSelectedReports(new Set());
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedReports.size, bulkProgress, confirmDelete]);
+
+  // ---- Bulk actions ----
+  // Marks pending reports reviewed. The status guard means a report someone
+  // else already handled is never flipped back. admin_notes is kept, so the
+  // review note (why it was flagged) stays on the record.
+  const closeReports = async (ids: string[], status: 'ignored' | 'resolved', adminId: string | null) => {
+    if (ids.length === 0) return;
+    const { error } = await supabase
+      .from('reported_images')
+      .update({ status, reviewed_by: adminId, reviewed_at: new Date().toISOString() })
+      .in('id', ids)
+      .eq('status', 'pending');
+    if (error) throw error;
+  };
+
+  // The live user_images rows behind a batch of reports (same owner + URL).
+  const findReportedPhotos = async (reports: ReportedImage[]) => {
+    const userIds = [...new Set(reports.map((r) => r.reported_user_id))];
+    const { data, error } = await supabase
+      .from('user_images')
+      .select('id, image_url, user_id, moderation_status')
+      .in('user_id', userIds);
+    if (error) throw error;
+    return matchReportsToImages(reports, data ?? []);
+  };
+
+  const runBulkAction = async (action: BulkAction, reportIds: string[]) => {
+    const wanted = new Set(reportIds);
+    const targets = reportedImages.filter((r) => wanted.has(r.id));
+    if (targets.length === 0 || bulkProgress || loadingMoreReported) return;
+    const adminId = currentAdminId ?? (await supabase.auth.getUser()).data.user?.id ?? null;
+    const failed = new Set<string>();
+    let storageKept = 0;
+    let done = 0;
+    setBulkProgress({ action, done: 0, total: targets.length });
+    setProcessingReports((prev) => ({ ...prev, ...Object.fromEntries(targets.map((r) => [r.id, true])) }));
+
+    for (const batch of chunk(targets, BULK_BATCH_SIZE)) {
+      try {
+        if (action === 'ignore') {
+          await closeReports(batch.map((r) => r.id), 'ignored', adminId);
+        } else {
+          const pairs = await findReportedPhotos(batch);
+          const photoIds = [...new Set(pairs.flatMap((p) => (p.image ? [p.image.id] : [])))];
+          const badPhotoIds = new Set<string>();
+
+          if (action === 'remove') {
+            // Hide, not delete: the same reject the single "Reject" uses. It has to be
+            // the reject_image RPC - the moderation columns are not client-writable
+            // (column grants), so a direct user_images update would be refused.
+            const toHide = pairs
+              .flatMap((p) => (p.image && p.image.moderation_status !== 'rejected' ? [p.image.id] : []))
+              .filter((id, i, a) => a.indexOf(id) === i);
+            let hidden = 0;
+            const results = await mapWithConcurrency(toHide, REJECT_CONCURRENCY, async (imageId) => {
+              try {
+                const { error } = await supabase.rpc('reject_image', { image_id: imageId, admin_notes: BULK_REMOVE_NOTE });
+                if (error) throw error;
+              } finally {
+                hidden++;
+                // Smooth progress inside the batch (one RPC per photo).
+                const within = Math.min(batch.length - 1, Math.floor((hidden / toHide.length) * batch.length));
+                setBulkProgress({ action, done: done + within, total: targets.length });
+              }
+            });
+            results.forEach((r, i) => { if (!r.ok) badPhotoIds.add(toHide[i]); });
+          } else if (photoIds.length > 0) {
+            // Permanent delete, by row id (never by URL alone).
+            const { error } = await supabase.from('user_images').delete().in('id', photoIds);
+            if (error) throw error;
+            // Best effort: storage only lets the file's owner delete it.
+            const paths = [...new Set(pairs.flatMap((p) => {
+              const path = p.image ? storageObjectPath(p.image.image_url) : null;
+              return path ? [path] : [];
+            }))];
+            try {
+              const { data: removed, error: storageError } = await supabase.storage.from('user-photos').remove(paths);
+              if (storageError) throw storageError;
+              storageKept += Math.max(0, paths.length - (removed?.length ?? 0));
+            } catch (storageError) {
+              console.error('Bulk storage deletion error:', storageError);
+              storageKept += paths.length;
+            }
+          }
+
+          // A report whose photo is already gone just gets closed.
+          const okIds: string[] = [];
+          for (const p of pairs) {
+            if (p.image && badPhotoIds.has(p.image.id)) failed.add(p.report.id); else okIds.push(p.report.id);
+          }
+          await closeReports(okIds, 'resolved', adminId);
+        }
+      } catch (error) {
+        console.error(`Bulk ${action} batch failed:`, error);
+        batch.forEach((r) => failed.add(r.id));
+      }
+      done += batch.length;
+      setBulkProgress({ action, done, total: targets.length });
+    }
+
+    const summary = summarizeBulk(BULK_VERB[action], targets.length - failed.size, targets.length);
+    const storageNote = action === 'delete' && storageKept > 0
+      ? ` ${storageKept} stored file${storageKept === 1 ? ' was' : 's were'} kept (storage only lets the owner delete).`
+      : '';
+    toast({
+      title: summary.title,
+      description: summary.description + storageNote,
+      variant: summary.failed ? 'destructive' : undefined,
+    });
+
+    setProcessingReports((prev) => {
+      const next = { ...prev };
+      targets.forEach((r) => { delete next[r.id]; });
+      return next;
+    });
+    // Drop the handled reports in place (keeps what's loaded and the failures
+    // selected for a retry), then re-count; only reload when the page empties.
+    const handled = new Set(targets.filter((r) => !failed.has(r.id)).map((r) => r.id));
+    setReportedImages((prev) => prev.filter((r) => !handled.has(r.id)));
+    setReportedTotal((t) => Math.max(0, t - handled.size));
+    setSelectedReports(failed);
+    lastToggledIndex.current = null;
+    setBulkProgress(null);
+    fetchReportCounts();
+    if (reportedImages.every((r) => handled.has(r.id))) fetchReportedImages();
+    if (action !== 'ignore') {
+      fetchPendingImages();
+      fetchFaceReviewImages();
+    }
+  };
 
   const handleApproveImage = async (imageId: string) => {
     try {
@@ -446,7 +719,7 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
         description: 'Report ignored successfully'
       });
 
-      fetchReportedImages();
+      refreshReported();
     } catch (error) {
       console.error('Error ignoring report:', error);
       toast({
@@ -552,7 +825,7 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
       });
 
       // Refresh both lists
-      fetchReportedImages();
+      refreshReported();
       fetchPendingImages();
     } catch (error) {
       console.error('Error deleting reported image:', error);
@@ -637,7 +910,7 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
           </TabsTrigger>
           <TabsTrigger value="reported" className="flex items-center gap-2 text-xs shrink-0">
             <AlertTriangle className="w-3 h-3" />
-            Reported Images ({Math.max(reportedTotal, reportedImages.filter(r => r.status === 'pending').length)})
+            Reported Images ({reportCounts.all ?? (reportFilter === 'all' ? reportedTotal : '...')})
           </TabsTrigger>
         </TabsList>
 
@@ -875,21 +1148,77 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
 
         <TabsContent value="reported" className="mt-4">
           <Card>
-            <CardHeader className="pb-3">
+            <CardHeader className="pb-3 space-y-3">
               <CardTitle className="flex items-center gap-2 text-sm">
                 <AlertTriangle className="w-4 h-4" />
                 Reported Images
+                {reportFilter !== 'all' && !loadingReported && (
+                  <span className="ml-auto text-xs font-normal text-gray-500">{reportedTotal} in this filter</span>
+                )}
               </CardTitle>
+              {/* Category chips: server-side filter on admin_notes, one count query each. */}
+              <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 md:flex-wrap md:overflow-visible" role="group" aria-label="Filter reports">
+                {REPORT_FILTER_CHIPS
+                  .filter((c) => c.always || c.key === reportFilter || (reportCounts[c.key] ?? 0) > 0)
+                  .map((c) => {
+                    const active = c.key === reportFilter;
+                    const count = reportCounts[c.key];
+                    return (
+                      <button
+                        key={c.key}
+                        type="button"
+                        aria-pressed={active}
+                        disabled={!!bulkProgress}
+                        onClick={() => changeReportFilter(c.key)}
+                        className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 h-10 md:h-8 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50 ${
+                          active
+                            ? 'border-transparent bg-pink-600 text-white'
+                            : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                        }`}
+                      >
+                        {c.chip}
+                        {typeof count === 'number' && (
+                          <span className={`tabular-nums ${active ? 'text-pink-100' : 'text-gray-400'}`}>{count}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+              </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className={selectedReports.size > 0 || bulkProgress ? 'pb-44 md:pb-28' : undefined}>
+              {!loadingReported && reportedImages.length > 0 && (
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={allShownSelected}
+                    disabled={!!bulkProgress}
+                    onClick={toggleSelectAllShown}
+                    className="inline-flex h-10 md:h-8 items-center gap-2 rounded-md pr-2 text-xs font-medium text-gray-700 disabled:opacity-50"
+                  >
+                    <span className={`flex h-5 w-5 items-center justify-center rounded-md border-2 ${allShownSelected ? 'border-transparent bg-pink-600 text-white' : 'border-gray-300 bg-white'}`}>
+                      {allShownSelected && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                    </span>
+                    Select all shown ({reportedImages.length})
+                  </button>
+                  <span className="hidden md:inline text-[11px] text-gray-400">Shift-click to select a range · Esc clears</span>
+                </div>
+              )}
               {loadingReported ? (
                 <div className="text-center py-6 text-sm">Loading reported images...</div>
               ) : reportedImages.length === 0 ? (
                 <div className="text-center py-6 text-gray-500 text-sm">No reported images</div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {reportedImages.map((report) => (
-                    <Card key={report.id} className="border-red-200">
+                  {reportedImages.map((report, index) => {
+                    const selected = selectedReports.has(report.id);
+                    const busy = !!processingReports[report.id] || !!bulkProgress;
+                    return (
+                    <Card
+                      key={report.id}
+                      data-report-id={report.id}
+                      className={`transition-shadow ${selected ? 'border-pink-500 ring-2 ring-pink-500' : 'border-red-200'}`}
+                    >
                       <CardContent className="p-3">
                         <div className="relative mb-2">
                           {brokenImageIds.has(report.id) ? (
@@ -908,30 +1237,48 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
                               onError={() => setBrokenImageIds((prev) => new Set(prev).add(report.id))}
                             />
                           )}
+                          {/* 44px hit area; the box itself sits in the photo's corner. */}
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={selected}
+                            aria-label={selected ? 'Deselect report' : 'Select report'}
+                            disabled={busy}
+                            onClick={(e) => toggleReportSelected(report.id, index, e.shiftKey)}
+                            className="absolute left-0 top-0 flex h-11 w-11 items-center justify-center disabled:opacity-60"
+                          >
+                            <span className={`flex h-6 w-6 items-center justify-center rounded-md border-2 shadow ${selected ? 'border-white bg-pink-600 text-white' : 'border-white bg-black/30'}`}>
+                              {selected && <Check className="h-4 w-4" strokeWidth={3} />}
+                            </span>
+                          </button>
                           {getStatusBadge(report.status)}
                         </div>
-                        
-                        <div className="space-y-1 mb-2">
+
+                        {/* Tapping the details also toggles selection (fast on a phone). */}
+                        <div
+                          className="space-y-1 mb-2 cursor-pointer select-none"
+                          onClick={(e) => { if (!busy) toggleReportSelected(report.id, index, e.shiftKey); }}
+                        >
                           <div className="text-xs">
                             <div className="font-medium text-red-600">Reported by:</div>
                             <div className="text-[11px]">
-                              {report.reporter_profile ? 
-                                `${report.reporter_profile.first_name} ${report.reporter_profile.last_name}` : 
+                              {report.reporter_profile ?
+                                `${report.reporter_profile.first_name} ${report.reporter_profile.last_name}` :
                                 'Unknown User'
                               }
                             </div>
                           </div>
-                          
+
                           <div className="text-xs">
                             <div className="font-medium text-gray-700">Image owner:</div>
                             <div className="text-[11px]">
-                              {report.reported_user_profile ? 
-                                `${report.reported_user_profile.first_name} ${report.reported_user_profile.last_name}` : 
+                              {report.reported_user_profile ?
+                                `${report.reported_user_profile.first_name} ${report.reported_user_profile.last_name}` :
                                 'Unknown User'
                               }
                             </div>
                           </div>
-                          
+
                           <div className="text-xs">
                             <div className="font-medium">Reason:</div>
                             <div className="text-[11px]">{report.reason || 'No reason provided'}</div>
@@ -939,7 +1286,7 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
                               <div className="mt-0.5 text-[11px] text-gray-500">{report.admin_notes}</div>
                             )}
                           </div>
-                          
+
                           <div className="text-[11px] text-gray-500">
                             Reported: {new Date(report.reported_at).toLocaleDateString()}
                           </div>
@@ -952,54 +1299,69 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
                         </div>
 
                         {report.status === 'pending' && (
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1.5">
                             {onViewProfile && (
                               <Button
                                 size="icon"
                                 variant="outline"
-                                className="text-blue-600 hover:text-blue-700 h-7 w-7"
+                                className="text-blue-600 hover:text-blue-700 h-10 w-10 md:h-8 md:w-8 shrink-0"
                                 title="View User"
+                                aria-label="View user"
                                 onClick={() => onViewProfile(report.reported_user_id)}
-                                disabled={processingReports[report.id]}
+                                disabled={busy}
                               >
-                                <Eye className="w-3.5 h-3.5" />
+                                <Eye className="w-4 h-4" />
                               </Button>
                             )}
                             <Button
                               size="icon"
                               variant="outline"
-                              className="h-7 w-7"
+                              className="h-10 w-10 md:h-8 md:w-8 shrink-0"
                               title="Crop photo"
+                              aria-label="Crop photo"
                               onClick={() => setCroppingImage({ userId: report.reported_user_id, url: report.image_url, reportedImageId: report.id })}
-                              disabled={processingReports[report.id]}
+                              disabled={busy}
                             >
-                              <Pencil className="w-3.5 h-3.5" />
+                              <Pencil className="w-4 h-4" />
                             </Button>
                             <Button
                               size="icon"
                               variant="outline"
-                              className="h-7 w-7"
-                              title="Ignore"
+                              className="h-10 w-10 md:h-8 md:w-8 shrink-0"
+                              title="Ignore report"
+                              aria-label="Ignore report"
                               onClick={() => handleIgnoreReport(report.id)}
-                              disabled={processingReports[report.id]}
+                              disabled={busy}
                             >
-                              <XCircle className="w-3.5 h-3.5" />
+                              <XCircle className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              variant="outline"
+                              className="h-10 md:h-8 flex-1 min-w-0 gap-1.5 px-2 text-xs border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800"
+                              title="Remove photo (hide it from everyone)"
+                              onClick={() => runBulkAction('remove', [report.id])}
+                              disabled={busy}
+                            >
+                              <EyeOff className="w-4 h-4 shrink-0" />
+                              Remove
                             </Button>
                             <Button
                               size="icon"
                               variant="destructive"
-                              className="h-7 w-7"
-                              title="Delete"
-                              onClick={() => handleDeleteReportedImage(report.id, report.image_url, report.reported_user_id)}
-                              disabled={processingReports[report.id]}
+                              className="h-10 w-10 md:h-8 md:w-8 shrink-0"
+                              title="Delete permanently"
+                              aria-label="Delete permanently"
+                              onClick={() => setConfirmDelete({ ids: [report.id], single: true })}
+                              disabled={busy}
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-4 h-4" />
                             </Button>
                           </div>
                         )}
                       </CardContent>
                     </Card>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
               {!loadingReported && reportedImages.length > 0 && reportedImages.length < reportedTotal && (
@@ -1007,8 +1369,9 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
                   <Button
                     variant="outline"
                     size="sm"
+                    className="h-10 md:h-9"
                     onClick={() => fetchReportedImages(reportedImages.length)}
-                    disabled={loadingMoreReported}
+                    disabled={loadingMoreReported || !!bulkProgress}
                   >
                     {loadingMoreReported ? 'Loading...' : `Load more (${reportedTotal - reportedImages.length} left)`}
                   </Button>
@@ -1016,6 +1379,101 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
               )}
             </CardContent>
           </Card>
+
+          {/* Bulk action bar: pinned to the bottom while anything is selected. */}
+          {(selectedReports.size > 0 || bulkProgress) && (
+            <div className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 shadow-[0_-4px_16px_rgba(0,0,0,0.12)] backdrop-blur pb-[calc(env(safe-area-inset-bottom)+0.5rem)]">
+              <div className="mx-auto max-w-5xl px-3 pt-2 text-gray-900">
+                {bulkProgress ? (
+                  <div className="py-1.5" role="status" aria-live="polite" data-bulk-progress>
+                    <div className="mb-1.5 flex items-center gap-2 text-xs font-medium">
+                      <Loader2 className="h-4 w-4 animate-spin text-pink-600" />
+                      {BULK_PROGRESS[bulkProgress.action]}... {bulkProgress.done} of {bulkProgress.total}
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-gray-200">
+                      <div
+                        className="h-full rounded-full bg-pink-600 transition-[width] duration-300"
+                        style={{ width: `${Math.round((bulkProgress.done / Math.max(1, bulkProgress.total)) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2 md:flex-row md:items-center">
+                    <div className="flex items-center justify-between gap-2 md:justify-start">
+                      <span className="text-sm font-semibold tabular-nums">{selectedReports.size} selected</span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-9 gap-1 px-2 text-xs text-gray-600"
+                        onClick={() => setSelectedReports(new Set())}
+                      >
+                        <X className="h-3.5 w-3.5" /> Clear
+                      </Button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 md:ml-auto md:flex">
+                      <Button
+                        className="col-span-2 h-11 md:h-9 gap-1.5 bg-pink-600 text-sm md:text-xs text-white hover:bg-pink-700"
+                        disabled={loadingMoreReported}
+                        onClick={() => runBulkAction('remove', [...selectedReports])}
+                      >
+                        <EyeOff className="h-4 w-4" /> Remove photos
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className="h-11 md:h-9 gap-1.5 text-xs"
+                        disabled={loadingMoreReported}
+                        onClick={() => runBulkAction('ignore', [...selectedReports])}
+                      >
+                        <XCircle className="h-4 w-4" /> Ignore
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        className="h-11 md:h-9 gap-1.5 text-xs"
+                        disabled={loadingMoreReported}
+                        onClick={() => setConfirmDelete({ ids: [...selectedReports], single: false })}
+                      >
+                        <Trash2 className="h-4 w-4" /> Delete permanently
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          <AlertDialog open={!!confirmDelete} onOpenChange={(open) => { if (!open) setConfirmDelete(null); }}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Delete {confirmDelete?.ids.length === 1 ? 'this photo' : `${confirmDelete?.ids.length ?? 0} photos`} permanently?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  The photo{confirmDelete?.ids.length === 1 ? ' is' : 's are'} removed from the member's profile for good and
+                  the report{confirmDelete?.ids.length === 1 ? ' is' : 's are'} closed. This can't be undone. To just hide
+                  {confirmDelete?.ids.length === 1 ? ' it' : ' them'} from everyone, use Remove instead.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  className="bg-red-600 text-white hover:bg-red-700"
+                  onClick={() => {
+                    const pending = confirmDelete;
+                    setConfirmDelete(null);
+                    if (!pending) return;
+                    if (pending.single) {
+                      const report = reportedImages.find((r) => r.id === pending.ids[0]);
+                      if (report) handleDeleteReportedImage(report.id, report.image_url, report.reported_user_id);
+                    } else {
+                      runBulkAction('delete', pending.ids);
+                    }
+                  }}
+                >
+                  Delete permanently
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </TabsContent>
       </Tabs>
     </div>
