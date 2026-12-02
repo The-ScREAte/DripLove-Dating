@@ -81,6 +81,7 @@ import DiscoverTopBar, { type DiscoverCategory } from './discover/DiscoverTopBar
 const loadFiltersModal = () => import('./discover/DiscoverFiltersModal');
 const DiscoverFiltersModal = React.lazy(loadFiltersModal);
 import { compatibleSigns, oneSign, primarySign } from '@/utils/signCompatibility';
+import { poolTiers, rankByCategoryPool } from '@/utils/categoryPoolRank';
 import type { Database } from '@/integrations/supabase/types';
 import { useFreeTrialOffer } from '@/hooks/useFreeTrialOffer';
 import { recordRatingNegative } from '@/rating/ratingMoments';
@@ -437,7 +438,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
   // Both rank EVERYONE the deck could show (archived included), closest first - nobody is filtered out, so
   // as long as For You has people, so do these. Without a pool (unavailable) Sign Match falls back to the
   // normal deck; My Energy shows nobody rather than the wrong order.
-  type CategoryPool = { key: string; ids: string[]; score: Map<string, number>; at: number };
+  // tier: 0 active, 1-2 archived with a photo (recent, old), 3-4 archived without one - see rankByCategoryPool.
+  type CategoryPool = { key: string; ids: string[]; score: Map<string, number>; tier: Map<string, number>; at: number };
   const categoryPoolsRef = useRef<Partial<Record<DiscoverCategory, CategoryPool | null>>>({});
   const poolCategory = (c: DiscoverCategory): boolean => c === 'signMatch' || c === 'energy';
   const currentUserRef = useRef(currentUser);
@@ -466,13 +468,13 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     try {
       const { data, error } = await (supabase.rpc as unknown as (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>)(fn, args);
       if (error || !Array.isArray(data)) {
-        categoryPoolsRef.current[category] = category === 'signMatch' ? null : { key, ids: [], score: new Map(), at: Date.now() };
+        categoryPoolsRef.current[category] = category === 'signMatch' ? null : { key, ids: [], score: new Map(), tier: new Map(), at: Date.now() };
         return;
       }
-      const rows = data as { id: string; score: number }[];
-      categoryPoolsRef.current[category] = { key, ids: rows.map((r) => r.id), score: new Map(rows.map((r) => [r.id, Number(r.score) || 1])), at: Date.now() };
+      const rows = data as { id: string; score: number; tier?: number | null }[];
+      categoryPoolsRef.current[category] = { key, ids: rows.map((r) => r.id), score: new Map(rows.map((r) => [r.id, Number(r.score) || 1])), tier: poolTiers(rows), at: Date.now() };
     } catch {
-      categoryPoolsRef.current[category] = category === 'signMatch' ? null : { key, ids: [], score: new Map(), at: 0 };
+      categoryPoolsRef.current[category] = category === 'signMatch' ? null : { key, ids: [], score: new Map(), tier: new Map(), at: 0 };
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -2698,15 +2700,13 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
   // Match tabs reuse fetchPotentialMatchesData exactly as-is (same query, same preferences); discoverRpc
   // narrows each query to the tab's ranked pool and narrowForCategory orders the result, closest first.
-  // Closest match first; ties keep the deck's own order, which already favours people nearby. Ads stay put.
+  // Closest match first; ties keep the deck's own order, which already favours people nearby. Archived people
+  // without a photo go last (rankByCategoryPool). Ads stay put.
   const rankByPool = useCallback((list: MatchOrAd[]): MatchOrAd[] => {
     const pool = activePool();
     if (!pool) return list;
     const people = list.filter((item) => !isAd(item)) as PotentialMatch[];
-    const ranked = people
-      .map((p, i) => ({ p, i, s: pool.score.get(p.id) ?? 0 }))
-      .sort((a, b) => b.s - a.s || a.i - b.i)
-      .map((x) => x.p);
+    const ranked = rankByCategoryPool(people, pool);
     let next = 0;
     return list.map((item) => (isAd(item) ? item : ranked[next++]));
   // eslint-disable-next-line react-hooks/exhaustive-deps
