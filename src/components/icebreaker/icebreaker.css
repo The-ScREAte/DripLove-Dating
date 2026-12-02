@@ -262,6 +262,12 @@ html[data-dl-swiping] .ice-bubble-icon svg { animation-play-state: paused; }
 html[data-motion='reduced'] .ice-bubble::after,
 html[data-motion='reduced'] .ice-bubble-icon::before,
 html[data-motion='reduced'] .ice-bubble-icon svg { animation: none; }
+/* On a card the bubble lives in the details panel, which stays rendered (opacity 0 / visibility hidden) while the
+   card is collapsed - so these three loops used to run, unseen, for as long as someone looked at a photo on
+   DripCheck / Liked Me / the preview, keeping the browser producing frames. They start when the details open. */
+.profile-info-layout:not(.is-expanded) .ice-bubble::after,
+.profile-info-layout:not(.is-expanded) .ice-bubble-icon::before,
+.profile-info-layout:not(.is-expanded) .ice-bubble-icon svg { animation: none; }
 
 /* ------------------- the 24h clock in a chat: one small centred pill under the header ------------------- */
 .ice-chat-timer-row { flex: 0 0 auto; display: flex; justify-content: center; padding: 8px 12px 2px; background: #000; }

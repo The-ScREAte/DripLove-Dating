@@ -740,7 +740,7 @@ const PeopleRow = ({
               )}
               {locked && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-                  <div className="dl-soft-badge rounded-full p-2.5">
+                  <div className="dl-soft-badge dl-lock-disc rounded-full p-2.5">
                     <Lock className="w-5 h-5 text-pink-100" />
                   </div>
                 </div>

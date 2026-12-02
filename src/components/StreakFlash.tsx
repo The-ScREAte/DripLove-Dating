@@ -153,6 +153,7 @@ const StreakFlash: React.FC<StreakFlashProps> = ({ currentStreak, onClose }) => 
 
         @keyframes streak-pulse { 0% { transform: scale(1) } 50% { transform: scale(1.06) } 100% { transform: scale(1) } }
         .animate-streak-pulse { animation: streak-pulse 1400ms ease-in-out infinite both; }
+        @media (prefers-reduced-motion: reduce) { .animate-streak-pulse { animation: none; } }
       `}</style>
     </div>
   );

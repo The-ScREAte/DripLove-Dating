@@ -33,15 +33,28 @@
   border: 1px solid rgba(255, 255, 255, 0.09);
 }
 .ci-live-dot {
+  position: relative;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: #34d399;
+}
+/* The "live" ripple: a ring that grows and fades. It used to animate box-shadow (a repaint on the main thread every
+   frame, forever, while Circle is open); scaling a ring is the same picture done by the compositor. */
+.ci-live-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(52, 211, 153, 0.4);
+  transform: scale(1);
+  opacity: 1;
   animation: ci-live 2.4s ease-out infinite;
+  pointer-events: none;
 }
 @keyframes ci-live {
-  0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.4); }
-  70%, 100% { box-shadow: 0 0 0 7px rgba(52, 211, 153, 0); }
+  0% { transform: scale(1); opacity: 1; }
+  70%, 100% { transform: scale(3); opacity: 0; }
 }
 
 /* ---------- premium: pick-your-countries hint ---------- */
@@ -298,7 +311,8 @@ html[data-motion="reduced"] .liked-teaser-blur { animation: none; }
 }
 
 /* ---------- motion tiers ---------- */
-html[data-motion='reduced'] .ci-live-dot { animation: none; }
+html[data-motion='reduced'] .ci-live-dot::after { animation: none; opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .ci-live-dot, .ci-sheet { animation: none; }
+  .ci-live-dot::after { animation: none; opacity: 0; }
+  .ci-sheet { animation: none; }
 }

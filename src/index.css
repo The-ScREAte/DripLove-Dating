@@ -33,6 +33,12 @@
   transform: translateZ(0);
 }
 
+/* Header logo: pivots near its base when it waves (the wave itself is scheduled in hooks/useLogoWave.ts - a one-off
+   animation at 7s, sometimes 30s, then every 20 minutes; nothing runs in between). */
+.dl-logo-wave {
+  transform-origin: 50% 85%;
+}
+
 /* A new Discover card's overlays (name/caption, photo dots, report button) ease in instead of popping into place the
    instant the swipe completes. Only the overlays animate - the photo is already visible behind the card (the "next
    card" preview unblurs while the old card flies off), so there is no flash of a different image. Re-keyed per
@@ -238,6 +244,14 @@
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
 }
+/* The lock disc on a locked card sits on a photo that is already blurred, where a backdrop blur adds nothing you can
+   see - but each one is its own GPU layer that re-samples the photo, and the free Liked grid can hold dozens. A touch
+   more tint instead. */
+.dl-soft-badge.dl-lock-disc {
+  background: rgba(0, 0, 0, 0.55);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 
 /* Soft pink glass chip for the caption highlights (Discover, Liked Me, preview / Circle): light tint, never deep. */
 .dl-chip {
@@ -260,7 +274,8 @@
   .dl-chevron .dl-chev-tail,
   .dl-expand-orb,
   .dl-expand-orb::after,
-  .hopping-logo {
+  .hopping-logo,
+  .eq-bar {
     animation: none !important;
     transition-duration: 0.01ms !important;
     transition-delay: 0s !important;

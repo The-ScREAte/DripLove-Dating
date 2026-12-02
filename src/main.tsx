@@ -14,6 +14,7 @@ import { getPlatformSync } from "./utils/platformUtils";
 import { ensureNotificationTapListener } from "./services/pushNotifications";
 import { initBoostLiveActivityBridge } from "./native/boostLiveActivityBridge";
 import { startLaunchPrefetch } from "./utils/launchPrefetch";
+import { skipAnimationIterationListeners } from "./utils/animationIterationListeners";
 
 // QA aid for "Break the ice": ?icebreakerPreview=1 turns on a mocked, network-free preview of the send
 // popup (quota of 3 chances, fake successful send) and remembers it; ?icebreakerPreview=0 turns it off.
@@ -107,14 +108,14 @@ if (import.meta.env.PROD) {
 }
 
 // Minimal branded loading screen used during bootstrap/session hydration.
-// Same background as the native splash screen (#7A0A40, both platforms) and
+// Same background as the native splash screen (#6A0A58, both platforms) and
 // Index.tsx's own loading screen further down the boot sequence - three
 // different loading screens with three different colors used to fire in a
 // row on cold start (native splash -> this -> Index's), each swap reading
 // as a visible "blink" purely from the background color jumping, even
 // though nothing was actually broken. One consistent color removes that.
 const LoadingScreen = () => (
-  <div className="w-full h-screen flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#3d0320] via-[#7a0a40] to-[#d6136e]">
+  <div className="w-full h-screen flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#33042e] via-[#6a0a58] to-[#8f12e6]">
     <HoppingLogo size={64} />
   </div>
 );
@@ -431,6 +432,9 @@ const AppWrapper = () => {
 window.addEventListener("vite:preloadError", (event) => {
   if (reloadForStaleChunk()) event.preventDefault();
 });
+
+// Before React registers its event listeners: keep looping CSS animations off the main thread (see the file).
+skipAnimationIterationListeners();
 
 // Store root to prevent double mount warning in development
 const rootElement = document.getElementById("root")!;
