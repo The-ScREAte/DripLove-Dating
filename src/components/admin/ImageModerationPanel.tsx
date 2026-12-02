@@ -89,6 +89,9 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
   const [loadingPending, setLoadingPending] = useState(false);
   const [loadingFaceReview, setLoadingFaceReview] = useState(false);
   const [loadingReported, setLoadingReported] = useState(false);
+  // Pending reports load 50 at a time ("Load more" fetches the next 50); the tab shows the real total.
+  const [reportedTotal, setReportedTotal] = useState(0);
+  const [loadingMoreReported, setLoadingMoreReported] = useState(false);
   const [approvingImages, setApprovingImages] = useState<Record<string, boolean>>({});
   const [rejectingImages, setRejectingImages] = useState<Record<string, boolean>>({});
   const [clearingFaceReview, setClearingFaceReview] = useState<Record<string, boolean>>({});
@@ -222,15 +225,17 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
     }
   }, [toast]);
 
-  const fetchReportedImages = useCallback(async () => {
+  const fetchReportedImages = useCallback(async (offset = 0) => {
+    const append = offset > 0;
     try {
-      setLoadingReported(true);
-      const { data, error } = await supabase
+      if (append) setLoadingMoreReported(true); else setLoadingReported(true);
+      const { data, error, count } = await supabase
         .from('reported_images')
-        .select('*')
+        .select('*', { count: 'exact' })
         .eq('status', 'pending') // Only show pending reports, not resolved ones
         .order('reported_at', { ascending: false })
-        .limit(50);
+        .range(offset, offset + 49);
+      if (typeof count === 'number') setReportedTotal(count);
 
       if (error) throw error;
 
@@ -253,8 +258,12 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
           reported_user_profile: profiles?.find(p => p.id === report.reported_user_id)
         }));
 
-        setReportedImages(reportsWithProfiles);
-      } else {
+        setReportedImages((prev) => {
+          if (!append) return reportsWithProfiles;
+          const seen = new Set(prev.map((r) => r.id));
+          return [...prev, ...reportsWithProfiles.filter((r) => !seen.has(r.id))];
+        });
+      } else if (!append) {
         setReportedImages([]);
       }
     } catch (error) {
@@ -266,6 +275,7 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
       });
     } finally {
       setLoadingReported(false);
+      setLoadingMoreReported(false);
     }
   }, [toast]);
 
@@ -627,7 +637,7 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
           </TabsTrigger>
           <TabsTrigger value="reported" className="flex items-center gap-2 text-xs shrink-0">
             <AlertTriangle className="w-3 h-3" />
-            Reported Images ({reportedImages.filter(r => r.status === 'pending').length})
+            Reported Images ({Math.max(reportedTotal, reportedImages.filter(r => r.status === 'pending').length)})
           </TabsTrigger>
         </TabsList>
 
@@ -925,6 +935,9 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
                           <div className="text-xs">
                             <div className="font-medium">Reason:</div>
                             <div className="text-[11px]">{report.reason || 'No reason provided'}</div>
+                            {report.status === 'pending' && report.admin_notes && (
+                              <div className="mt-0.5 text-[11px] text-gray-500">{report.admin_notes}</div>
+                            )}
                           </div>
                           
                           <div className="text-[11px] text-gray-500">
@@ -987,6 +1000,18 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
                       </CardContent>
                     </Card>
                   ))}
+                </div>
+              )}
+              {!loadingReported && reportedImages.length > 0 && reportedImages.length < reportedTotal && (
+                <div className="mt-4 flex justify-center">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fetchReportedImages(reportedImages.length)}
+                    disabled={loadingMoreReported}
+                  >
+                    {loadingMoreReported ? 'Loading...' : `Load more (${reportedTotal - reportedImages.length} left)`}
+                  </Button>
                 </div>
               )}
             </CardContent>

@@ -24,7 +24,6 @@ import AdminErrorBoundary from './admin/AdminErrorBoundary';
 // means visiting, say, just the Dashboard tab no longer pulls in the code
 // for Faces/Ads/Broadcast/Redirects/Influencers/Settings/etc.
 const StatsCard = lazy(() => import('./admin/StatsCard'));
-const HealthCard = lazy(() => import('./admin/HealthCard'));
 const UserPoolDebugger = lazy(() => import('./admin/UserPoolDebugger'));
 const CountryManagement = lazy(() => import('./admin/CountryManagement'));
 const ImageModerationPanel = lazy(() => import('./admin/ImageModerationPanel'));
@@ -1384,10 +1383,6 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                   <StatsCard stats={stats} />
                 </Suspense>
               )}
-
-              <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
-                <HealthCard />
-              </Suspense>
 
               {/* Manual Match Creation */}
               <Card>
