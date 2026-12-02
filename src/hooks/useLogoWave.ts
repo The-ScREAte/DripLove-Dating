@@ -2,7 +2,8 @@ import { useEffect, type RefObject } from 'react';
 
 // The header logo's little wave: left-right about four times, then still again.
 //
-// When: 7s after the app starts, sometimes (half of sessions) once more at 30s, then every 20 minutes.
+// When: 7s after the app starts (or after coming back to it after 30s+ away), sometimes (half of sessions) once
+// more at 30s, then every 20 minutes.
 // Cost: nothing between waves - no looping CSS animation, no polling. One shared timer chain for the whole app,
 // and each wave is a single compositor-only (transform) Web Animation on the logo. Never while the app is in the
 // background (a missed wave plays once when it comes back), never with "reduce motion" on.
@@ -12,6 +13,8 @@ export const SOMETIMES_WAVE_MS = 30_000;
 export const SOMETIMES_CHANCE = 0.5;
 export const REPEAT_WAVE_MS = 20 * 60_000;
 export const WAVE_DURATION_MS = 3_400;
+/** Back in the app after at least this long counts as a fresh open (wave again FIRST_WAVE_MS later). */
+export const RESUME_AFTER_MS = 30_000;
 
 // Four swings each way, settling down.
 const SWINGS = [-9, 9, -9, 8, -7, 6, -4, 3];
@@ -62,12 +65,24 @@ function startSchedule() {
     fire();
     window.setInterval(fire, REPEAT_WAVE_MS);
   }, Math.max(500, FIRST_WAVE_MS + REPEAT_WAVE_MS - elapsed));
-  document.addEventListener('visibilitychange', () => {
-    if (!isHidden() && missedWhileHidden) {
+  // Coming back to the app counts as opening it: phones keep the app alive in the background, so without this the
+  // logo would only wave once per cold start. Back after 30s or more -> wave 7s later (once, however the return is
+  // reported: visibilitychange, or Capacitor's own document 'resume' event).
+  let hiddenAt: number | null = null;
+  let resumeTimer: number | null = null;
+  const onHidden = () => { if (hiddenAt === null) hiddenAt = Date.now(); };
+  const onVisible = () => {
+    const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+    hiddenAt = null;
+    if (resumeTimer !== null) return;
+    if (missedWhileHidden || away >= RESUME_AFTER_MS) {
       missedWhileHidden = false;
-      window.setTimeout(fire, 1_200);
+      resumeTimer = window.setTimeout(() => { resumeTimer = null; fire(); }, away >= RESUME_AFTER_MS ? FIRST_WAVE_MS : 1_200);
     }
-  });
+  };
+  document.addEventListener('visibilitychange', () => (isHidden() ? onHidden() : onVisible()));
+  document.addEventListener('pause', onHidden);
+  document.addEventListener('resume', onVisible);
 }
 
 function reducedMotion(): boolean {
