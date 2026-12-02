@@ -153,6 +153,9 @@ const CropEditor: React.FC<CropEditorProps> = ({
             onZoomChange={setZoomClamped}
             onCropComplete={onCropComplete}
             onMediaLoaded={onMediaLoaded}
+            // Same CORS mode as getCroppedImageBlob's own load, so "Done/Save" reuses the photo already downloaded
+            // for the editor instead of fetching the full image again (seconds on a slow connection).
+            mediaProps={{ crossOrigin: 'anonymous' }}
             showGrid
             cropShape="rect"
             style={{ cropAreaStyle: { border: '2px solid rgba(255,255,255,0.9)', borderRadius: 12, boxShadow: '0 0 0 9999em rgba(0,0,0,0.55)' } }}

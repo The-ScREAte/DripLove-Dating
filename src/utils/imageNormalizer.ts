@@ -42,6 +42,45 @@ async function convertHeicToJpeg(file: File): Promise<File> {
 const isHeic = (file: File): boolean =>
   file.type === 'image/heic' || file.type === 'image/heif' || /\.hei[cf]$/i.test(file.name);
 
+export type SniffedImageFormat = 'jpeg' | 'png' | 'webp' | 'gif' | 'heic' | 'avif' | 'unknown';
+
+/** What the file really is, from its first bytes - names and MIME types lie (an iPhone HEIC can arrive called
+ *  ".jpg" or ".webp", or with no type at all). */
+export async function sniffImageFormat(file: Blob): Promise<SniffedImageFormat> {
+  try {
+    const b = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+    if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpeg';
+    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'png';
+    if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'gif';
+    const ascii = (from: number, to: number) => String.fromCharCode(...b.slice(from, to));
+    if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'webp';
+    if (ascii(4, 8) === 'ftyp') {
+      const brand = ascii(8, 12);
+      if (/^(avif|avis)$/.test(brand)) return 'avif';
+      if (/^(heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(brand)) return 'heic';
+    }
+  } catch {
+    /* unreadable */
+  }
+  return 'unknown';
+}
+
+/** Formats every phone and browser can show (iOS, Android, Chrome, Safari, Firefox). */
+const DISPLAYABLE: ReadonlySet<SniffedImageFormat> = new Set(['jpeg', 'png', 'webp', 'gif']);
+
+export class UnsupportedPhotoError extends Error {
+  constructor(message = 'This photo format cannot be shown on every device') {
+    super(message);
+    this.name = 'UnsupportedPhotoError';
+  }
+}
+
+/** Throws unless the file is in a format every device can display - so a broken photo can never be uploaded. */
+export async function assertDisplayableImage(file: Blob): Promise<void> {
+  const format = await sniffImageFormat(file);
+  if (!DISPLAYABLE.has(format)) throw new UnsupportedPhotoError(`Not displayable everywhere: ${format}`);
+}
+
 // Camera RAW formats (Canon, Nikon, Sony, Adobe DNG, Fuji, Olympus,
 // Panasonic, Pentax, Samsung, ...). No browser can decode the raw sensor
 // data, and the OS file picker often reports them with an empty or
@@ -169,7 +208,11 @@ export async function prepareImageForUpload(file: File): Promise<File> {
     return extractRawPreviewToJpeg(file);
   }
 
-  if (isHeic(file)) {
+  // Judge by the real bytes, not the name/type: an iPhone HEIC can arrive called ".jpg"/".webp" or untyped,
+  // and uploading it unconverted is how photos end up broken on Android and Chrome.
+  const format = await sniffImageFormat(file);
+
+  if (format === 'heic' || isHeic(file)) {
     try {
       return await convertHeicToJpeg(file);
     } catch (error) {
@@ -177,20 +220,26 @@ export async function prepareImageForUpload(file: File): Promise<File> {
       try {
         return await normalizeToJpeg(file);
       } catch (fallbackError) {
-        console.error('Canvas HEIC fallback also failed, uploading original file as-is:', fallbackError);
-        return file;
+        // Never upload the undecoded original: nothing outside Safari could show it.
+        throw new UnsupportedPhotoError(`HEIC could not be converted: ${String(fallbackError)}`);
       }
     }
   }
 
-  if (file.type === 'image/avif') {
+  if (format === 'avif' || file.type === 'image/avif') {
     try {
       return await normalizeToJpeg(file);
     } catch (error) {
-      console.error('AVIF conversion failed, uploading original file as-is:', error);
-      return file;
+      throw new UnsupportedPhotoError(`AVIF could not be converted: ${String(error)}`);
     }
   }
 
-  return file;
+  if (DISPLAYABLE.has(format)) return file;
+
+  // Anything else (TIFF, BMP, an unknown type): convert if the browser can read it, otherwise refuse.
+  try {
+    return await normalizeToJpeg(file);
+  } catch (error) {
+    throw new UnsupportedPhotoError(`Unreadable photo (${format}): ${String(error)}`);
+  }
 }

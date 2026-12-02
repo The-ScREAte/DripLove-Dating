@@ -1,5 +1,5 @@
 import imageCompression from 'browser-image-compression';
-import { prepareImageForUpload } from './imageNormalizer';
+import { assertDisplayableImage, prepareImageForUpload } from './imageNormalizer';
 
 const MAX_SIZE_MB = 1;
 const MAX_DIMENSION = 1024;
@@ -45,7 +45,15 @@ async function canvasResize(file: File, maxDimension: number, quality: number): 
   }
 }
 
+/** Compressed, and guaranteed to be a format every device can show (throws otherwise - callers show
+ *  "Couldn't read this photo" instead of uploading something that would appear broken). */
 export async function compressImage(rawFile: File): Promise<File> {
+  const out = await compressImageInner(rawFile);
+  await assertDisplayableImage(out);
+  return out;
+}
+
+async function compressImageInner(rawFile: File): Promise<File> {
   // iPhones default to HEIC, which browser-image-compression's canvas-based
   // resize can't decode outside Safari - convert it to a real JPEG first (a
   // no-op for every other format) so the rest of this pipeline always has
