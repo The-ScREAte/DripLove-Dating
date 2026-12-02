@@ -31,6 +31,9 @@ import { calculateProfileCompletion } from '@/utils/profileCompletion';
 import TopFeather from '../discover/TopFeather';
 
 interface ProfilePreviewModalProps {
+  /** False while the host screen is not the one on view (Circle on another tab): hides the Boost button, which is
+   *  drawn over the whole app and would otherwise follow the person to other tabs. */
+  boostVisible?: boolean;
   profile: PotentialMatch;
   images: string[];
   onClose: () => void;
@@ -108,7 +111,7 @@ const getSafeImageSrc = (url?: string): string | undefined => {
 // instead of covering the screen; leaving the tab (including tapping the
 // Profile nav icon again) drops back to the real profile page, handled by
 // ProfilePage via onClose/isActiveTab.
-const ProfilePreviewModal: React.FC<ProfilePreviewModalProps> = ({ profile, images, onClose, onPhotoUpdated, onPendingCropChange, readOnly = false, onBack, simpleBackButton = false, onLike, onPass, topLabel, nextPreviewImageUrl, dailyLikeCounter }) => {
+const ProfilePreviewModal: React.FC<ProfilePreviewModalProps> = ({ profile, images, onClose, onPhotoUpdated, onPendingCropChange, readOnly = false, onBack, simpleBackButton = false, onLike, onPass, topLabel, nextPreviewImageUrl, dailyLikeCounter, boostVisible = true }) => {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [currentSlide, setCurrentSlide] = useState(0);
@@ -351,7 +354,7 @@ const ProfilePreviewModal: React.FC<ProfilePreviewModalProps> = ({ profile, imag
           while the card on top slides away - it's what's being revealed,
           not something that should move with the drag. */}
       {/* Swiping here (Circle): Boost sits at the top under the report button, like on DripCheck. */}
-      {swipeEnabled && <BoostButton placement="top" />}
+      {swipeEnabled && boostVisible && <BoostButton placement="top" />}
       {swipeEnabled && nextPreviewImageUrl && (
         <NextCardPreview
           imageUrl={nextPreviewImageUrl}

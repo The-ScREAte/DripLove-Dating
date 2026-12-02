@@ -5,7 +5,10 @@
   gap: 6px;
   padding: 5px 9px;
   border-radius: 9999px;
-  background: rgba(0, 0, 0, 0.22);
+  /* One look on every screen (DripCheck, Circle, Liked Me, Profile preview) and over any photo: a defined dark pill
+     with a hairline edge, so it neither vanishes on dark photos nor turns grey on bright ones. */
+  background: rgba(0, 0, 0, 0.36);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 .sd-dot {
   display: block;

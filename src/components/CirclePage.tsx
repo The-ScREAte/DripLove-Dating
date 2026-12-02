@@ -794,7 +794,7 @@ const PeopleRow = ({
   );
 };
 
-const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsumed, onNavigateToProfileSection }: CirclePageProps) => {
+const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsumed, onNavigateToProfileSection, isActiveTab = true }: CirclePageProps) => {
   const { toast } = useToast();
   const { t } = useTranslation();
   const refillLabel = useRefillLabel();
@@ -2441,6 +2441,8 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
         onClose={closeProfileView}
         onBack={closeProfileView}
         simpleBackButton
+        // An open profile stays open while the person is on another tab - its Boost button must not follow them there.
+        boostVisible={isActiveTab}
         onLike={() => handleCircleLike(activeProfile)}
         onPass={() => handleCirclePass(activeProfile)}
         topLabel={categoryBrowse
