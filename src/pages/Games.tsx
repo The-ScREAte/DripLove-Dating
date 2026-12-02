@@ -2,7 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Gamepad2, Target, Flag, Home } from 'lucide-react';
+import { Gamepad2, Target, Flag, Home, ArrowLeftRight, HeartHandshake, ScanSearch, CalendarHeart } from 'lucide-react';
 import { useAllowScreenshots } from '@/hooks/useAllowScreenshots';
 
 const Games = () => {
@@ -48,6 +48,54 @@ const Games = () => {
       image: '/images/games/flags-instinct.svg',
       cta: 'Read the signals',
       path: '/games/red-flag-green-flag'
+    },
+    {
+      id: 'this-or-that',
+      title: 'This or That',
+      subtitle: 'Dating Style',
+      tagline: 'Rooftop bar or cozy café?',
+      description: '12 quick picks reveal your dating style, your ideal first date and an opener that fits you.',
+      icon: ArrowLeftRight,
+      gradient: 'from-fuchsia-500 to-purple-600',
+      image: '/images/games/this-or-that.svg',
+      cta: 'Find my style',
+      path: '/games/this-or-that'
+    },
+    {
+      id: 'love-languages',
+      title: 'Love Languages',
+      subtitle: 'Know Yourself',
+      tagline: 'How do you feel loved?',
+      description: 'Discover your love language, how it shows up on dates and how to spot it in a match.',
+      icon: HeartHandshake,
+      gradient: 'from-rose-400 to-pink-600',
+      image: '/images/games/love-languages.svg',
+      cta: 'Take the quiz',
+      path: '/games/love-languages'
+    },
+    {
+      id: 'two-truths',
+      title: 'Two Truths & a Lie',
+      subtitle: 'Profile Skills',
+      tagline: 'The clue is in the bio',
+      description: 'Spot the lie in real-feeling profiles, then write a prompt people want to reply to.',
+      icon: ScanSearch,
+      gradient: 'from-indigo-400 to-violet-600',
+      image: '/images/games/two-truths.svg',
+      cta: 'Spot the lie',
+      path: '/games/two-truths'
+    },
+    {
+      id: 'date-spinner',
+      title: 'First Date Spinner',
+      subtitle: 'Date Ideas',
+      tagline: 'Spin for the perfect plan',
+      description: 'Spin for first-date ideas with tips and conversation starters, then send a ready-made invite.',
+      icon: CalendarHeart,
+      gradient: 'from-pink-500 to-orange-400',
+      image: '/images/games/date-spinner.svg',
+      cta: 'Spin the wheel',
+      path: '/games/date-spinner'
     }
   ];
 

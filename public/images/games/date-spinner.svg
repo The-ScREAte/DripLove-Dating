@@ -1,0 +1,22 @@
+<svg width="240" height="160" viewBox="0 0 240 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg7" x1="0" y1="0" x2="240" y2="160" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#EC4899"/>
+      <stop offset="1" stop-color="#FB923C"/>
+    </linearGradient>
+  </defs>
+  <rect width="240" height="160" rx="24" fill="url(#bg7)"/>
+  <circle cx="190" cy="36" r="20" fill="white" fill-opacity="0.14"/>
+  <circle cx="52" cy="124" r="26" fill="white" fill-opacity="0.12"/>
+  <circle cx="120" cy="84" r="44" fill="white" fill-opacity="0.94"/>
+  <path d="M120 84L120 44A40 40 0 0 1 148.3 55.7Z" fill="#F472B6"/>
+  <path d="M120 84L148.3 55.7A40 40 0 0 1 160 84Z" fill="#C084FC"/>
+  <path d="M120 84L160 84A40 40 0 0 1 148.3 112.3Z" fill="#FB923C"/>
+  <path d="M120 84L148.3 112.3A40 40 0 0 1 120 124Z" fill="#F9A8D4"/>
+  <path d="M120 84L120 124A40 40 0 0 1 91.7 112.3Z" fill="#A855F7"/>
+  <path d="M120 84L91.7 112.3A40 40 0 0 1 80 84Z" fill="#FDBA74"/>
+  <path d="M120 84L80 84A40 40 0 0 1 91.7 55.7Z" fill="#EC4899"/>
+  <path d="M120 84L91.7 55.7A40 40 0 0 1 120 44Z" fill="#DDD6FE"/>
+  <circle cx="120" cy="84" r="9" fill="white"/>
+  <path d="M120 38L113 26H127L120 38Z" fill="#111827"/>
+</svg>

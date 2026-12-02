@@ -33,6 +33,10 @@ const Games = lazy(() => import('../pages/Games'));
 const TestYourToast = lazy(() => import('../pages/TestYourToast'));
 const ShootYourShot = lazy(() => import('../pages/ShootYourShot'));
 const RedFlagGreenFlag = lazy(() => import('../pages/RedFlagGreenFlag'));
+const ThisOrThat = lazy(() => import('../pages/ThisOrThat'));
+const LoveLanguages = lazy(() => import('../pages/LoveLanguages'));
+const TwoTruths = lazy(() => import('../pages/TwoTruths'));
+const DateSpinner = lazy(() => import('../pages/DateSpinner'));
 const LinksPage = lazy(() => import('../pages/LinksPage'));
 const CircleUpPrepare = lazy(() => import('../pages/circle-up/CircleUpPrepare'));
 const CircleUpMatching = lazy(() => import('../pages/circle-up/CircleUpMatching'));
@@ -110,6 +114,10 @@ const AppRoutes = ({
       <Route path="/games/test-your-toast" element={<RequireAuth isAuthenticated={isAuthenticated}><TestYourToast /></RequireAuth>} />
       <Route path="/games/shoot-your-shot" element={<RequireAuth isAuthenticated={isAuthenticated}><ShootYourShot /></RequireAuth>} />
       <Route path="/games/red-flag-green-flag" element={<RequireAuth isAuthenticated={isAuthenticated}><RedFlagGreenFlag /></RequireAuth>} />
+      <Route path="/games/this-or-that" element={<RequireAuth isAuthenticated={isAuthenticated}><ThisOrThat /></RequireAuth>} />
+      <Route path="/games/love-languages" element={<RequireAuth isAuthenticated={isAuthenticated}><LoveLanguages /></RequireAuth>} />
+      <Route path="/games/two-truths" element={<RequireAuth isAuthenticated={isAuthenticated}><TwoTruths /></RequireAuth>} />
+      <Route path="/games/date-spinner" element={<RequireAuth isAuthenticated={isAuthenticated}><DateSpinner /></RequireAuth>} />
       <Route path="/circle-up" element={<CircleUpPrepare />} />
       <Route path="/circle-up/matching" element={<CircleUpMatching />} />
       <Route path="/circle-up/call" element={<CircleUpCall />} />

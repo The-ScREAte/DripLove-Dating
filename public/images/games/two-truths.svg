@@ -1,0 +1,20 @@
+<svg width="240" height="160" viewBox="0 0 240 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg6" x1="0" y1="0" x2="240" y2="160" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#818CF8"/>
+      <stop offset="1" stop-color="#7C3AED"/>
+    </linearGradient>
+  </defs>
+  <rect width="240" height="160" rx="24" fill="url(#bg6)"/>
+  <circle cx="54" cy="40" r="18" fill="white" fill-opacity="0.16"/>
+  <circle cx="192" cy="122" r="30" fill="white" fill-opacity="0.12"/>
+  <rect x="58" y="36" width="124" height="88" rx="16" fill="white" fill-opacity="0.94"/>
+  <circle cx="76" cy="56" r="7" fill="#34D399"/>
+  <rect x="90" y="52" width="72" height="8" rx="4" fill="#9CA3AF" fill-opacity="0.42"/>
+  <circle cx="76" cy="80" r="7" fill="#34D399"/>
+  <rect x="90" y="76" width="60" height="8" rx="4" fill="#9CA3AF" fill-opacity="0.42"/>
+  <circle cx="76" cy="104" r="7" fill="#EF4444"/>
+  <rect x="90" y="100" width="66" height="8" rx="4" fill="#9CA3AF" fill-opacity="0.42"/>
+  <circle cx="164" cy="98" r="15" stroke="#4F46E5" stroke-width="5" fill="white" fill-opacity="0.6"/>
+  <path d="M175 109L186 120" stroke="#4F46E5" stroke-width="6" stroke-linecap="round"/>
+</svg>
