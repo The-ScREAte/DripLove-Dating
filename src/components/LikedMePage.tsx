@@ -51,6 +51,7 @@ import { hueFromString } from '@/utils/circleCounts';
 import { BlurredName } from '@/components/common/BlurredName';
 import { recordProfileView } from '@/utils/profileViews';
 import './circle/circle.css';
+import TopFeather from './discover/TopFeather';
 
 
 // Swipe card position/tilt for a given horizontal drag offset (px).
@@ -1615,6 +1616,9 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
             onToggle={() => setShowMoreInfo((v) => !v)}
             />
           </div>
+
+          {/* The same top feathering as DripCheck (shared with the Profile preview and Circle). */}
+          <TopFeather />
 
           {/* Slide indicators - the same centred carousel as Discover, Circle and the preview */}
           <div

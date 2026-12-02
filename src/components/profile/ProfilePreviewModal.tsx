@@ -28,6 +28,7 @@ import PhotoCropModal, { uploadCroppedPhoto } from './PhotoCropModal';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { calculateProfileCompletion } from '@/utils/profileCompletion';
+import TopFeather from '../discover/TopFeather';
 
 interface ProfilePreviewModalProps {
   profile: PotentialMatch;
@@ -464,6 +465,9 @@ const ProfilePreviewModal: React.FC<ProfilePreviewModalProps> = ({ profile, imag
               </div>
             </>
           )}
+
+          {/* The same top feathering as DripCheck (shared with Liked Me). */}
+          <TopFeather />
 
           {/* Back button - only when the caller wants one (Circle does; other
               callers rely on their own outer tab/nav to leave). Circle uses
