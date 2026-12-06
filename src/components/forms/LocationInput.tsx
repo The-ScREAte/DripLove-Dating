@@ -19,6 +19,7 @@ import { searchCitiesForCountry } from '@/utils/citySearch';
 import { nearestWorldPlace, normalizePlaceQuery, placeLabel, searchWorldPlaces } from '@/utils/worldPlaces';
 import { getCurrentLocation, describeLocationError, CurrentLocationFailure } from '@/utils/currentLocation';
 import { canOpenAppSettings, openAppSettings } from '@/utils/openAppSettings';
+import { checkLocationGuard, locationGuardMessage, type LocationGuardResult } from '@/utils/locationGuard';
 import { useTranslation } from 'react-i18next';
 import { formLabel, formRequired, formError, formInput, formSelectTrigger, formSelectContent } from '@/components/forms/formTheme';
 
@@ -62,10 +63,26 @@ const LocationInput = ({
   autoDetect = false,
   isProfileEdit = false,
   isPremium = false,
-  disabled = false,
+  disabled: disabledProp = false,
   tone = 'light'
 }: LocationInputProps) => {
   const isDark = tone === 'dark';
+  // A VPN / proxy / Tor connection hides where someone really is: while one is detected the location fields are
+  // read-only and a short message explains why. The check fails open (see utils/locationGuard.ts).
+  const [guard, setGuard] = useState<LocationGuardResult | null>(null);
+  const [guardChecking, setGuardChecking] = useState(false);
+  const disabled = disabledProp || guard?.blocked === true;
+  useEffect(() => {
+    let alive = true;
+    void checkLocationGuard().then((r) => { if (alive) setGuard(r); });
+    return () => { alive = false; };
+  }, []);
+  const recheckGuard = async () => {
+    setGuardChecking(true);
+    const r = await checkLocationGuard(true);
+    setGuard(r);
+    setGuardChecking(false);
+  };
   const ui = isDark
     ? {
         label: `${formLabel} flex items-center gap-2`,
@@ -279,10 +296,10 @@ const LocationInput = ({
 
   // Auto-detect country on mount if enabled (for new users/registration)
   useEffect(() => {
-    if (autoDetect && !country && countries.length > 0 && !isProfileEdit && !isDetecting) {
+    if (autoDetect && guard && !guard.blocked && !country && countries.length > 0 && !isProfileEdit && !isDetecting) {
       handleAutoDetectSilent();
     }
-  }, [autoDetect, countries, isProfileEdit, country]);
+  }, [autoDetect, countries, isProfileEdit, country, guard]);
 
   // Silent auto-detect country function (no button needed - runs automatically)
   const handleAutoDetectSilent = async () => {
@@ -693,6 +710,15 @@ const LocationInput = ({
 
   return (
     <div className="space-y-4">
+      {guard?.blocked && (
+        <div role="alert" className="rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 text-sm text-amber-100">
+          <p className="font-medium">{t('location.vpnTitle', 'VPN or proxy detected')}</p>
+          <p className="mt-1 text-amber-100/90">{t('location.vpnBody', locationGuardMessage(guard.reason))}</p>
+          <Button type="button" size="sm" variant="outline" className="mt-2" onClick={recheckGuard} disabled={guardChecking}>
+            {guardChecking ? t('location.checking', 'Checking…') : t('location.tryAgain', 'Try again')}
+          </Button>
+        </div>
+      )}
       {/* Upgrade note for free users */}
       {/* Checking location indicator for profile edit */}
       {/* Message when country is unlocked (user is outside their profile country) */}
@@ -760,7 +786,7 @@ const LocationInput = ({
             <Select 
               value={selectedCountryCode} 
               onValueChange={handleCountryChange} 
-              disabled={loadingCountries}
+              disabled={loadingCountries || disabled}
             >
               <SelectTrigger
                 className={ui.trigger(!!errors.country)}

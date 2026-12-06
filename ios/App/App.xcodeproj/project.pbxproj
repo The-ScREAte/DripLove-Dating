@@ -108,19 +108,19 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		E89A6439AF99C3C2992C698F /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		B0057A110000000000000014 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				B0057A11000000000000000F /* WidgetKit.framework in Frameworks */,
 				B0057A110000000000000010 /* SwiftUI.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E89A6439AF99C3C2992C698F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -136,16 +136,6 @@
 				B0057A110000000000000008 /* SwiftUI.framework */,
 			);
 			name = Frameworks;
-			sourceTree = "<group>";
-		};
-		B0057A110000000000000011 /* BoostLiveActivityWidget */ = {
-			isa = PBXGroup;
-			children = (
-				B0057A110000000000000003 /* BoostActivityAttributes.swift */,
-				B0057A110000000000000004 /* BoostLiveActivityWidget.swift */,
-				B0057A110000000000000005 /* Info.plist */,
-			);
-			path = BoostLiveActivityWidget;
 			sourceTree = "<group>";
 		};
 		4E93FAEAECF7547360F811D4 /* NotificationService */ = {
@@ -200,6 +190,16 @@
 				9A0C1D2E3F4A5B6C7D8E9F01 /* PrivacyInfo.xcprivacy */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		B0057A110000000000000011 /* BoostLiveActivityWidget */ = {
+			isa = PBXGroup;
+			children = (
+				B0057A110000000000000003 /* BoostActivityAttributes.swift */,
+				B0057A110000000000000004 /* BoostLiveActivityWidget.swift */,
+				B0057A110000000000000005 /* Info.plist */,
+			);
+			path = BoostLiveActivityWidget;
 			sourceTree = "<group>";
 		};
 		D10ECBE2D058155D12BAE268 /* Pods */ = {
@@ -606,14 +606,14 @@
 				CLANG_WARN_DEPRECATED_DECLARATIONS = NO;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0.1;
+				MARKETING_VERSION = 2.0.4;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-weak_framework",
@@ -636,14 +636,14 @@
 				CLANG_WARN_DEPRECATED_DECLARATIONS = NO;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0.1;
+				MARKETING_VERSION = 2.0.4;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-weak_framework",
@@ -687,7 +687,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_WARN_DEPRECATED_DECLARATIONS = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = BoostLiveActivityWidget/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
@@ -713,7 +713,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_WARN_DEPRECATED_DECLARATIONS = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = BoostLiveActivityWidget/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
@@ -753,20 +753,20 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		E4C6D124507484478B07CD7E /* Build configuration list for PBXNativeTarget "NotificationService" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				6136312D2A1146F3AD0CCB2A /* Debug */,
-				0F74D1343E3478C52F48E51F /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
 		B0057A11000000000000001A /* Build configuration list for PBXNativeTarget "BoostLiveActivityWidget" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				B0057A110000000000000018 /* Debug */,
 				B0057A110000000000000019 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E4C6D124507484478B07CD7E /* Build configuration list for PBXNativeTarget "NotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6136312D2A1146F3AD0CCB2A /* Debug */,
+				0F74D1343E3478C52F48E51F /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
