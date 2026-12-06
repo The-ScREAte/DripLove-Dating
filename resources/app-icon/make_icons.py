@@ -11,8 +11,8 @@ from PIL import Image, ImageDraw
 SRC, ROOT = sys.argv[1], sys.argv[2]
 PREVIEW = sys.argv[sys.argv.index('--preview') + 1] if '--preview' in sys.argv else None
 
-BG = (146, 3, 252)  # #9203FC - the artwork's own purple, used flat everywhere
-BG_HEX = '#9203FC'
+BG = (153, 36, 255)  # #9924FF - the artwork's own purple, used flat everywhere
+BG_HEX = '#9924FF'
 
 # ---------------------------------------------------------------------------------------------------------------
 # 1. Lift the drawing off its purple background (colour unmixing), so it can be placed at any size and margin.

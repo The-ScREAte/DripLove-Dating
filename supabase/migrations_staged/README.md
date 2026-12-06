@@ -109,3 +109,24 @@ either way). Note a table-level GRANT does not remove the column-level grants; b
 
 Results are listed in the hand-off report; re-run the same DO-block pattern (execute the file inside
 `DO $outer$ ... execute $mig$ <file> $mig$; ... raise exception 'RESULT: ...' $outer$`) after any edit.
+
+## 20261205000000_notification_copy_variety.sql
+
+Wording only: +34 rotation pushes (cloned from live rows of the same time-of-day window, so audience, windows, smart
+quiet and tap action are inherited) and +23 phrasings for like / grouped like / match / Break-the-ice / profile-view
+pushes (`push_copy_variants`). No cap, schedule, recipient or quiet-hours change; every insert is guarded by a
+title check, so re-running it is harmless.
+
+Dry-run result on project tgjsyyihabsovironesw (executed inside a DO block that always rolls back): rotation rows
+47 -> 81, event variants 35 -> 58. Live counts were re-checked afterwards: still 47 / 35.
+
+Apply: run the file (SQL editor or `apply_migration`), then move it into `supabase/migrations/`. Rollback is in the
+file header (deactivate the rows it added). New rotation titles enter the existing "no repeat within 14 days" cycle.
+
+## 20261205010000_three_daily_pushes.sql
+
+Raises the compulsory daily rotation pushes from 2 to 3 per member (`plan_daily_pushes`: `have < 3`, `need = 3 - have`,
+minimum gap between a member's daily pushes 4h40 -> 3h, so three actually fit in the five send windows). Nothing else
+changes: windows, quiet hours, follow-ups, recommendations, caps. NOT APPLIED (the apply was declined on 2026-12-05).
+Apply: run the file, then move it into `supabase/migrations/`. Rollback: re-create the function with 2 / 2 / 280
+(see `20261009210000_two_daily_pushes.sql`).

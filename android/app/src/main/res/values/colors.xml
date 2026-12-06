@@ -6,7 +6,7 @@
     <color name="colorAccent">#A855F7</color>
     
     <!-- Notification icon tint color -->
-    <color name="notification_icon_color">#9203FC</color>
+    <color name="notification_icon_color">#9924FF</color>
 
     <!-- App is dark-themed everywhere; matches src/index.css's body background -->
     <color name="appWindowBackground">#000000</color>
