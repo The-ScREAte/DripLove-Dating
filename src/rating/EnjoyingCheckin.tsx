@@ -17,12 +17,19 @@ import { trackRating } from './ratingAnalytics';
 
 type Step = 'ask' | 'why';
 
-const EnjoyingCheckin = ({ onDone }: { onDone: (outcome: 'dismissed' | 'converted') => void }) => {
+const EnjoyingCheckin = ({ onDone: report }: { onDone: (outcome: 'dismissed' | 'converted') => void }) => {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [step, setStep] = useState<Step>('ask');
   const [busy, setBusy] = useState(false);
   const shownRef = useRef(false);
+  const doneRef = useRef(false);
+  // Sending feedback reports 'converted' and then closes the sheet, which would report 'dismissed': only the first counts.
+  const onDone = (outcome: 'dismissed' | 'converted') => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    report(outcome);
+  };
 
   useEffect(() => {
     if (shownRef.current) return;
