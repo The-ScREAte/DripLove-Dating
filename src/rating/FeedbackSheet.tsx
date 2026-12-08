@@ -19,9 +19,15 @@ type Category = (typeof CATEGORIES)[number];
 interface FeedbackSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** app_feedback.source - where the message came from. */
+  source?: string;
+  title?: string;
+  subtitle?: string;
+  /** Called after the message was saved (before the sheet closes). */
+  onSent?: () => void;
 }
 
-const FeedbackSheet = ({ open, onOpenChange }: FeedbackSheetProps) => {
+const FeedbackSheet = ({ open, onOpenChange, source = 'profile_feedback', title, subtitle, onSent }: FeedbackSheetProps) => {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [category, setCategory] = useState<Category>('other');
@@ -38,12 +44,13 @@ const FeedbackSheet = ({ open, onOpenChange }: FeedbackSheetProps) => {
       const { error } = await supabase.from('app_feedback').insert({
         user_id: user.id,
         message: `[${category}] ${message}`.slice(0, 2000),
-        source: 'profile_feedback',
+        source,
       });
       if (error) throw error;
       trackRating('feedback_sent', { category });
       toast({ title: t('rating.feedbackThanks') });
       setText('');
+      onSent?.();
       onOpenChange(false);
     } catch {
       toast({ title: t('rating.feedbackError'), variant: 'destructive' });
@@ -59,8 +66,8 @@ const FeedbackSheet = ({ open, onOpenChange }: FeedbackSheetProps) => {
         className="max-h-[90dvh] overflow-y-auto border-white/10 bg-neutral-950 text-white pb-[max(1.5rem,env(safe-area-inset-bottom))]"
       >
         <SheetHeader className="text-left">
-          <SheetTitle className="text-white">{t('rating.feedbackTitle')}</SheetTitle>
-          <SheetDescription className="text-white/60">{t('rating.feedbackSubtitle')}</SheetDescription>
+          <SheetTitle className="text-white">{title ?? t('rating.feedbackTitle')}</SheetTitle>
+          <SheetDescription className="text-white/60">{subtitle ?? t('rating.feedbackSubtitle')}</SheetDescription>
         </SheetHeader>
         <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label={t('rating.feedbackTitle')}>
           {CATEGORIES.map((c) => (

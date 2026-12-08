@@ -1,4 +1,4 @@
-"""Builds every DripLove app icon from the one source artwork (heart + ring on purple).
+"""Builds every DripLove app icon from the one source artwork (dripping heart on purple).
 
 Usage: python3 make_icons.py <source.png> <repo root> [--preview <out.png>]
 """
@@ -29,16 +29,7 @@ a3 = alpha[..., None]
 fg = np.where(a3 > 0, (src - (1 - a3) * P) / np.maximum(a3, 1e-6), P)
 fg = np.clip(fg, 0, 255)
 
-# Flat colours: solid pixels close to the palette are snapped to it (removes the source's soft noise).
-reds = fg[(alpha > 0.99) & (fg[..., 0] > 200) & (fg[..., 1] < 60) & (fg[..., 2] < 70)]
-RED = np.median(reds, axis=0) if len(reds) else np.array([245, 0, 15.0])
-palette = np.array([[255, 255, 255], [0, 0, 0], RED])
-solid = alpha > 0.99
-dist = np.linalg.norm(fg[..., None, :] - palette[None, None, :, :], axis=-1)
-nearest = dist.argmin(axis=-1)
-close = dist.min(axis=-1) < 55
-snap = solid & close
-fg[snap] = palette[nearest[snap]]
+# The artwork has smooth gradients and glints (pink drip, white highlights), so colours are kept exactly as drawn.
 
 # The drawing's real bounds: rows/columns with a run of solid pixels (stray noise specks at the image border don't
 # count), then everything outside those bounds is cleared.
@@ -61,7 +52,7 @@ arr = np.asarray(art).copy()
 arr[arr[..., 3] == 0, :3] = BG
 art = Image.fromarray(arr)
 aw, ah = art.size
-print('red', RED.round(), 'art bbox', bbox, 'aspect', round(aw / ah, 3))
+print('art bbox', bbox, 'aspect', round(aw / ah, 3))
 
 # Distance of the farthest drawn pixel from the art's centre, as a fraction of the art width (for round masks).
 ys, xs = np.nonzero(np.asarray(art)[..., 3] > 8)
@@ -103,8 +94,8 @@ def save(img, rel, rgb=False, **kw):
     return path
 
 
-ICON_W = 0.84      # iOS / App Store / Play Store / web: art width on the square
-FAVICON_W = 0.90   # tiny sizes: a little bigger so it reads in a browser tab
+ICON_W = 0.78      # iOS / App Store / Play Store / web: art width on the square
+FAVICON_W = 0.98   # tiny sizes: nearly edge to edge so it reads in a browser tab
 ADAPTIVE_R = 0.30  # Android adaptive foreground: farthest pixel within the 66dp safe circle of the 108dp layer
 LEGACY_R = 0.42    # legacy round / rounded-square launcher icons
 
@@ -156,3 +147,75 @@ if PREVIEW:
         sheet.alpha_composite(t, (x, (360 - t.height) // 2))
         x += t.width + 30
     sheet.save(PREVIEW)
+
+# ---------------------------------------------------------------------------------------------------------------
+# Android status-bar icon: Android paints only the SHAPE (alpha) of this image, so it is a one-colour heart. The
+# drawing's dark outline inside the heart (the drip line between the pink and the white) becomes a transparent gap,
+# so the drip still reads; the outer outline joins the silhouette.
+from PIL import ImageFilter
+
+A = np.asarray(art).astype(np.float64)
+a = A[..., 3] / 255.0
+lum = A[..., :3].max(axis=2)  # near-black means every channel is low (the pink/red are bright in one)
+def _grow(mask, r):  # dilate a boolean mask by r pixels
+    return np.asarray(Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(2 * r + 1))) > 127
+
+
+def _shrink(mask, r):
+    return np.asarray(Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(2 * r + 1))) > 127
+
+
+solid_a = a > 0.5
+# Fill the heart: everything not reachable from the border without crossing the drawing.
+free = np.pad(~solid_a, 1, constant_values=True)  # 1px frame joins the four corners
+reached = np.zeros_like(free)
+queue = [(0, 0)]
+reached[0, 0] = True
+while queue:
+    y, x = queue.pop()
+    for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+        if 0 <= ny < free.shape[0] and 0 <= nx < free.shape[1] and free[ny, nx] and not reached[ny, nx]:
+            reached[ny, nx] = True
+            queue.append((ny, nx))
+shape = (~reached)[1:-1, 1:-1]
+inner = _shrink(shape, max(2, round(aw * 0.032)))  # clear of the outer outline
+dark = (lum < 80) & solid_a & inner
+dark[: int(ah * 0.2)] = False  # the pinch where the two lobes meet is outline, not drip line
+gap = _grow(dark, max(1, round(aw * 0.012)))
+sil = np.where(gap & inner, 0.0, shape.astype(np.float64))
+sil_img = Image.fromarray((sil * 255).astype(np.uint8))
+
+
+def notif(px, fill=0.88):
+    big = px * 8
+    w = fill * big
+    h = w * ah / aw
+    if h > fill * big:
+        h = fill * big
+        w = h * aw / ah
+    s = sil_img.resize((max(1, round(w)), max(1, round(h))), Image.LANCZOS)
+    c = Image.new('L', (big, big), 0)
+    c.paste(s, (round((big - s.width) / 2), round((big - s.height) / 2)))
+    c = c.resize((px, px), Image.LANCZOS)
+    rgba = Image.new('RGBA', (px, px), (255, 255, 255, 0))
+    rgba.putalpha(c)
+    return rgba
+
+
+for dens, px in {'mdpi': 24, 'hdpi': 36, 'xhdpi': 48, 'xxhdpi': 72, 'xxxhdpi': 96}.items():
+    save(notif(px), f'android/app/src/main/res/drawable-{dens}/ic_notification.png')
+
+if PREVIEW:
+    nb = os.path.splitext(PREVIEW)[0] + '-notif.png'
+    sheet = Image.new('RGBA', (640, 200), (60, 60, 66, 255))
+    x = 20
+    for px in (96, 72, 48, 36, 24):
+        t = notif(px)
+        tint = Image.new('RGBA', t.size, BG + (255,))
+        tint.putalpha(t.getchannel('A'))
+        sheet.alpha_composite(tint if px % 2 else t, (x, 20))
+        sheet.alpha_composite(t, (x, 110)) if px < 60 else None
+        x += px + 28
+    big = notif(96).resize((384, 384), Image.NEAREST)
+    sheet2 = Image.new('RGBA', (900, 400), (60, 60, 66, 255)); sheet2.alpha_composite(big, (10, 8)); sheet2.alpha_composite(sheet, (400, 100))
+    sheet2.save(nb)

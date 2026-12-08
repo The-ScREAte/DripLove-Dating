@@ -1533,7 +1533,13 @@
     "cat_photos": "Photos & verification",
     "cat_payments": "Payments",
     "cat_bug": "Bugs & speed",
-    "cat_other": "Other"
+    "cat_other": "Other",
+    "checkinTitle": "Enjoying DripLove?",
+    "checkinBody": "Tell us how it is going so far.",
+    "checkinYes": "Yes, I love it",
+    "checkinNo": "Not really",
+    "checkinWhyTitle": "Share with us why",
+    "checkinWhySubtitle": "Tell us what is not working. Your message goes straight to our team."
   },
   "permissions": {
     "title": {

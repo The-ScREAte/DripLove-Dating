@@ -67,7 +67,7 @@ export const RULES = {
     report_or_block: 24 * HOUR,
   } as Record<NegativeType, number>,
   /** Wait after the happy moment ends before the native sheet appears. */
-  afterglowMs: 2500,
+  afterglowMs: 1500,
 } as const;
 
 export const MOMENT_WEIGHT: Record<MomentType, number> = {

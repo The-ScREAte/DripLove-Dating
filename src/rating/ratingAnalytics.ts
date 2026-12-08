@@ -15,7 +15,10 @@ export type RatingEventName =
   | 'store_page_opened'
   | 'store_page_failed'
   | 'feedback_opened'
-  | 'feedback_sent';
+  | 'feedback_sent'
+  | 'checkin_shown'
+  | 'checkin_yes'
+  | 'checkin_no';
 
 type Sink = (name: RatingEventName, props?: Record<string, unknown>) => void;
 

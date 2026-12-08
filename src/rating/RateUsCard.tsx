@@ -7,11 +7,10 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Heart, MessageCircleHeart, Star } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { canOpenStoreReview, openStoreReviewPage } from './storeLinks';
-import { mutateRatingState } from './ratingMoments';
+import { canOpenStoreReview } from './storeLinks';
+import { rateOnStore } from './rateActions';
 import { trackRating } from './ratingAnalytics';
 import FeedbackSheet from './FeedbackSheet';
 import { useHasRated } from './useHasRated';
@@ -32,28 +31,14 @@ const RateUsCard = ({ className = '' }: { className?: string }) => {
   const rate = async () => {
     if (opening) return;
     setOpening(true);
-    const ok = await openStoreReviewPage();
+    const ok = await rateOnStore();
     setOpening(false);
     if (!ok) {
-      trackRating('store_page_failed');
       toast({ title: t('rating.rateFailed'), variant: 'destructive' });
       return;
     }
-    trackRating('store_page_opened');
     // The user is going to rate on their own: stop asking, on every device.
-    mutateRatingState((s) => ({ ...s, storeOpenedAt: Date.now(), hasRated: true }));
     markRated();
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        await supabase
-          .from('profiles')
-          .update({ has_rated_app: true, rated_app_at: new Date().toISOString() })
-          .eq('id', user.id);
-      }
-    } catch {
-      // best effort
-    }
   };
 
   // Not known yet (the account check is still answering): show nothing rather than flash the card at someone who rated.

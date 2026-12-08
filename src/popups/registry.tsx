@@ -8,6 +8,10 @@ import { AppUpdateDialog, type AppUpdatePayload } from '@/components/AppUpdatePo
 import { isRatingAskAllowed } from '@/rating/ratingGate';
 import { recordRatingMoment } from '@/rating/ratingMoments';
 import NativeReviewAsk from '@/rating/NativeReviewAsk';
+import EnjoyingCheckin from '@/rating/EnjoyingCheckin';
+import { isNativeApp } from '@/rating/nativeReview';
+import { hasUserRated } from '@/rating/ratingEngine';
+import { loadRatingState } from '@/rating/ratingStore';
 import { PaymentIssueDialog, type PaymentIssuePayload } from '@/components/premium/PaymentIssueDialog';
 import { isVerifyPromptEligible } from '@/utils/verifyPromptStorage';
 import FestiveGreeting from '@/components/FestiveGreeting';
@@ -105,6 +109,19 @@ registerPopup<string>(
     maxPerSession: 1,
   },
   ({ payload, close }) => <NativeReviewAsk trigger={payload} onDone={() => close('converted')} />
+);
+
+// ---- "Are you enjoying DripLove?" check-in: once, a few swipes into DripCheck (see src/rating/checkin.ts) ----
+registerPopup<string>(
+  {
+    id: 'enjoying-checkin',
+    tier: 'passive',
+    screens: ['dripcheck'],
+    maxTotal: 1,
+    eligible: () => isNativeApp() && !hasUserRated(loadRatingState()),
+    ttlMs: 3 * 60_000,
+  },
+  ({ close }) => <EnjoyingCheckin onDone={(outcome) => close(outcome)} />
 );
 
 // ---- "Verify your face" nudge (engagement, once ever) -------------------------------

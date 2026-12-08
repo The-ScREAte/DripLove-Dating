@@ -73,6 +73,7 @@ import { getPendingTargetIds, loadPendingTargets } from '@/services/icebreaker';
 import { fetchBoostedProfilesForMe, BOOSTED_FOR_ME_MAX } from '@/services/boost';
 import { layoutBoostedDeck, emptyBoostDeckState, type BoostDeckState, type BoostedEntry } from '@/utils/boost';
 import { noteBoostSwipe } from '@/components/boost/boostAttention';
+import { noteCheckinSwipe } from '@/rating/checkinSwipe';
 import { useCardSwipe, CARD_EXIT_MS, CARD_EXIT_EASE, CARD_REST_TRANSFORM, exitTransform, type SwipeDir } from './discover/useCardSwipe';
 import AdCard from './discover/AdCard';
 import DiscoverTopBar, { type DiscoverCategory } from './discover/DiscoverTopBar';
@@ -4106,6 +4107,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     },
     onCommit: (dir) => {
       noteBoostSwipe(); // the card's Boost button shows after a few swipes (boostAttention.ts)
+      noteCheckinSwipe(); // "Are you enjoying DripLove?" once, about 5 swipes in (rating/checkin.ts)
       if (dir === 'right') handleLike(); else handlePass();
     },
     // Keep the old card off-screen after the swipe and put the (reused) card element back only once the NEXT
