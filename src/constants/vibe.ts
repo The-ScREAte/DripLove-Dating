@@ -9,6 +9,8 @@
 // `vibe.genres.*`) with the English label below as the fallback.
 
 import type { FavoriteEntry } from '@/constants/favorites';
+import { normalizeAbout, type AboutMe } from '@/constants/aboutMe';
+import { normalizePromptAnswers, type PromptAnswer } from '@/constants/prompts';
 import { isPlayableMusicLink } from '@/utils/musicLink';
 
 /** Reserved favorites entry that carries values + genres (never shown as a normal favorite). */
@@ -134,24 +136,42 @@ export function getVibe(favorites: unknown): Vibe {
 /** True for the reserved entry that must never be shown/edited as a normal favorite. */
 export const isVibeEntry = (f: { category?: unknown } | null | undefined): boolean => f?.category === VIBE_CATEGORY;
 
-/** Set (or clear) the reserved vibe entry, leaving every other favorite untouched. */
+/**
+ * Set (or clear) parts of the reserved vibe entry, leaving every other favorite - and every part of the entry that
+ * is not named in `next` - untouched. `values` / `genres` pick what the person values and listens to, `prompts` the
+ * profile prompts (constants/prompts.ts) and `about` the "more about me" answers (constants/aboutMe.ts). Pass `[]`
+ * or `null` to clear a part.
+ */
 export function withVibe(
   favorites: FavoriteEntry[],
-  next: { values?: string[]; genres?: string[] },
+  next: { values?: string[]; genres?: string[]; prompts?: PromptAnswer[] | null; about?: AboutMe | null },
 ): FavoriteEntry[] {
   const current = getVibeEntry(favorites);
   const values = uniq((next.values ?? current.values).filter((v) => VALUE_IDS.has(v))).slice(0, MAX_VALUES);
   const genres = uniq((next.genres ?? current.genres).filter((v) => GENRE_IDS.has(v))).slice(0, MAX_GENRES);
+  const prompts = next.prompts === undefined ? current.prompts : normalizePromptAnswers(next.prompts);
+  const about = next.about === undefined ? current.about : normalizeAbout(next.about);
   const rest = favorites.filter((f) => !isVibeEntry(f));
-  if (values.length === 0 && genres.length === 0) return rest;
-  return [...rest, { category: VIBE_CATEGORY, values, genres }];
+  if (values.length === 0 && genres.length === 0 && prompts.length === 0 && !about) return rest;
+  return [
+    ...rest,
+    {
+      category: VIBE_CATEGORY,
+      values,
+      genres,
+      ...(prompts.length > 0 ? { prompts } : {}),
+      ...(about ? { about } : {}),
+    },
+  ];
 }
 
-function getVibeEntry(favorites: FavoriteEntry[]): { values: string[]; genres: string[] } {
+function getVibeEntry(favorites: FavoriteEntry[]): { values: string[]; genres: string[]; prompts: PromptAnswer[]; about: AboutMe | undefined } {
   const entry = favorites.find((f) => isVibeEntry(f));
   return {
     values: strings(entry?.values).filter((v) => VALUE_IDS.has(v)),
     genres: strings(entry?.genres).filter((v) => GENRE_IDS.has(v)),
+    prompts: normalizePromptAnswers(entry?.prompts),
+    about: normalizeAbout(entry?.about),
   };
 }
 

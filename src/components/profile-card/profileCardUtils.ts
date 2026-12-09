@@ -84,9 +84,14 @@ export const useCaptionedPhotos = (
 
 /** Option label for a stored trait value; unknown values are prettified, never shown raw. */
 export const traitText = (
-  options: { value: string; label: string }[],
-  value: string
-): string => options.find((opt) => opt.value === value)?.label || displayValue(value);
+  options: ReadonlyArray<{ value: string; label: string; labelKey?: string }>,
+  value: string,
+  t?: (key: string, fallback: string) => string
+): string => {
+  const opt = options.find((o) => o.value === value);
+  if (!opt) return displayValue(value);
+  return t && opt.labelKey ? t(opt.labelKey, opt.label) : opt.label || displayValue(value);
+};
 
 /** A list field from the DB, tolerating null / non-array shapes (never throws). */
 export function asList<T>(value: readonly T[] | null | undefined): T[];

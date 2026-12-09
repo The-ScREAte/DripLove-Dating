@@ -1,8 +1,11 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 
 interface ChipOption {
   value: string;
   label: string;
+  /** Translation key (`traits.<group>.<value>`): when present the label is shown in the reader's language. */
+  labelKey?: string;
 }
 
 type ChipAccent = 'pink' | 'blue' | 'amber' | 'emerald' | 'purple' | 'cyan' | 'rose';
@@ -33,14 +36,17 @@ interface ChipSelectProps {
   emptyText?: string;
 }
 
-const ChipSelect = ({ options, selected, onToggle, disabled, accent = 'pink', emptyText = 'Not set' }: ChipSelectProps) => {
+const ChipSelect = ({ options, selected, onToggle, disabled, accent = 'pink', emptyText }: ChipSelectProps) => {
+  const { t } = useTranslation();
   const colors = ACCENTS[accent];
+  const labelOf = (opt: ChipOption) => (opt.labelKey ? t(opt.labelKey, opt.label) : opt.label);
+  const empty = emptyText ?? t('common.notSet', 'Not set');
 
   // View mode: only show what's already selected, read-only.
   if (disabled) {
     const chosen = options.filter((opt) => selected.includes(opt.value));
     if (chosen.length === 0) {
-      return <p className="text-xs text-white/60">{emptyText}</p>;
+      return <p className="text-xs text-white/60">{empty}</p>;
     }
     return (
       <div className="flex flex-wrap gap-1.5">
@@ -48,9 +54,9 @@ const ChipSelect = ({ options, selected, onToggle, disabled, accent = 'pink', em
           <span
             key={opt.value}
             style={chipStyle}
-            className={`flex items-center rounded-full bg-neutral-900 border text-[11px] leading-none whitespace-nowrap capitalize shrink-0 ${colors.idle}`}
+            className={`flex items-center rounded-full bg-neutral-900 border text-[11px] leading-none whitespace-nowrap shrink-0 ${colors.idle}`}
           >
-            {opt.label}
+            {labelOf(opt)}
           </span>
         ))}
       </div>
@@ -68,11 +74,11 @@ const ChipSelect = ({ options, selected, onToggle, disabled, accent = 'pink', em
             type="button"
             onClick={() => onToggle(opt.value)}
             style={chipStyle}
-            className={`flex items-center rounded-full border text-[11px] leading-none whitespace-nowrap capitalize shrink-0 transition-colors ${
+            className={`flex items-center rounded-full border text-[11px] leading-none whitespace-nowrap shrink-0 transition-colors ${
               isActive ? colors.active : `bg-neutral-900 ${colors.idle}`
             }`}
           >
-            {opt.label}
+            {labelOf(opt)}
           </button>
         );
       })}

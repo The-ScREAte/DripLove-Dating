@@ -11,6 +11,7 @@ import { PETS_OPTIONS } from '@/constants/profileTraits';
 import { FREE_OPENER_IDS } from '@/utils/icebreaker';
 import { findPlayableMusic, musicChipLabel } from '@/constants/favorites';
 import { getVibe, sharedVibe, hasShared } from '@/constants/vibe';
+import { getPromptAnswers } from '@/constants/prompts';
 import { mulberry32, seedFromString, seededShuffle } from '@/utils/seededRandom';
 import { asList, displayValue, isSpecified, toTitleCase, traitText } from './profileCardUtils';
 
@@ -41,7 +42,8 @@ export interface InfoCardData {
   intent?: string;
   /** About bio / prompt answer. */
   text?: string;
-  promptType?: 'fun_fact' | 'perfect_first_date' | 'last_googled';
+  /** A prompt id (constants/prompts.ts): the three original questions or any library prompt. */
+  promptType?: string;
   facts?: Array<{ key: 'work' | 'education' | 'height' | 'place' | 'distance' | 'languages'; value: string }>;
   chips?: ChipRef[];
   extra?: number;
@@ -221,10 +223,7 @@ export function buildInfoCards(match: PotentialMatch, ctx: CardContext): InfoCar
     add(2, 'about', { name, text: match.bio.trim().slice(0, 700), facts: aboutFacts.slice(0, 2) });
   }
 
-  const prompts: Array<[NonNullable<InfoCardData['promptType']>, string]> = [];
-  if (clean(match.fun_fact)) prompts.push(['fun_fact', match.fun_fact!.trim()]);
-  if (clean(match.perfect_first_date)) prompts.push(['perfect_first_date', match.perfect_first_date!.trim()]);
-  if (clean(match.last_googled)) prompts.push(['last_googled', match.last_googled!.trim()]);
+  const prompts: Array<[string, string]> = getPromptAnswers(match).map((a) => [a.id, a.answer]);
   if (prompts.length > 0) {
     // One prompt normally; two when there is no bio so a quiet profile still has words.
     const pick = seededShuffle(prompts, mulberry32(seedFromString(`${seed}|prompt`)));

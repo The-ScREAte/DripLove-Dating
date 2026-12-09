@@ -32,6 +32,7 @@ import {
 import type { InfoCard, ChipRef } from '../profile-card/infoCards';
 import { CARD_PALETTES } from '../profile-card/infoCards';
 import { relationshipIntentLabel } from '../profile-card/profileCardUtils';
+import { promptQuestion } from '@/constants/prompts';
 import { GENRE_OPTIONS, VALUE_OPTIONS, vibeLabel } from '@/constants/vibe';
 import { useMusicPlayer } from '../music/useMusicPlayer';
 import { pressHandlers } from '../music/press';
@@ -292,10 +293,10 @@ export const InfoCardSlide: React.FC<InfoCardSlideProps> = React.memo(({ card })
     case 'prompt': {
       const pt = data.promptType || 'fun_fact';
       Watermark = PROMPT_ICON[pt] || Lightbulb;
-      title = pt === 'fun_fact' ? tr('cards.promptFunFact', 'Fun fact') : pt === 'perfect_first_date' ? tr('cards.promptFirstDate', 'Perfect first date') : tr('cards.promptGoogled', 'Last googled');
+      title = promptQuestion(pt, (k, d) => tr(k, d)) || tr('prompts.title', 'Prompts');
       body = (
         <>
-          <Eyebrow icon={PROMPT_ICON[pt] || Lightbulb}>{title}</Eyebrow>
+          <Eyebrow icon={PROMPT_ICON[pt] || Lightbulb}><span dir="auto">{title}</span></Eyebrow>
           <p dir="auto" data-fit-text className={cx(styles.text, textSize((data.text || '').length))}>{data.text}</p>
         </>
       );

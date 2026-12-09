@@ -20,9 +20,15 @@ export interface FavoriteEntry {
   // for what the person values in a relationship, and their music genres.
   values?: string[];
   genres?: string[];
+  // Reserved 'Vibe' entry only: profile prompts (constants/prompts.ts) and the "more about me" answers
+  // (constants/aboutMe.ts). They live in the same hidden entry so nothing here needs a schema change.
+  prompts?: PromptAnswer[];
+  about?: AboutMe;
 }
 
 import { VIBE_CATEGORY, getVibe } from '@/constants/vibe';
+import { normalizeAbout, type AboutMe } from '@/constants/aboutMe';
+import { normalizePromptAnswers, type PromptAnswer } from '@/constants/prompts';
 import { isPlayableMusicLink } from '@/utils/musicLink';
 
 /** The favorites a person can SEE and edit as favorites (the reserved Vibe entry is hidden). */
@@ -198,12 +204,22 @@ export const parseFavorites = (value: unknown): FavoriteEntry[] => {
   };
   for (const item of value) {
     if (item && typeof item === 'object' && typeof (item as { category?: unknown }).category === 'string') {
-      const entry = item as { category: string; detail?: unknown; topArtists?: unknown; topArtist?: unknown; link?: unknown; values?: unknown; genres?: unknown };
+      const entry = item as { category: string; detail?: unknown; topArtists?: unknown; topArtist?: unknown; link?: unknown; values?: unknown; genres?: unknown; prompts?: unknown; about?: unknown };
       if (entry.category === VIBE_CATEGORY) {
         // The reserved vibe entry never counts toward FAVORITES_MAX.
         const values = idList(entry.values, 5);
         const genres = idList(entry.genres, 5);
-        if (values || genres) vibe = { category: VIBE_CATEGORY, values, genres };
+        const prompts = normalizePromptAnswers(entry.prompts);
+        const about = normalizeAbout(entry.about);
+        if (values || genres || prompts.length > 0 || about) {
+          vibe = {
+            category: VIBE_CATEGORY,
+            values,
+            genres,
+            ...(prompts.length > 0 ? { prompts } : {}),
+            ...(about ? { about } : {}),
+          };
+        }
         continue;
       }
       // topArtists is the current shape (up to 3); topArtist (singular) is a

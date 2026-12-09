@@ -4,6 +4,7 @@ import { Check, Loader2, Lock, Send, Shuffle } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { useBackClose } from '@/utils/backStack';
+import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import { loadQuota, sendIcebreaker, useIcebreakerAvailable, useIcebreakerQuota } from '@/services/icebreaker';
 import { formatRenews, msUntil } from '@/utils/icebreaker';
 import { ChancesPill } from './ChancesPill';
@@ -77,6 +78,8 @@ const IcebreakerSheet: React.FC<Props> = ({ target }) => {
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(target.prefill || null);
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
+  // The sheet rides on top of the keyboard instead of hiding behind it.
+  const keyboard = useKeyboardInset(true);
 
   const draft = icebreakerDraftState(text);
   // Backend not reachable as a feature (migration missing): the composer stays readable but Send is switched off with a
@@ -196,7 +199,13 @@ const IcebreakerSheet: React.FC<Props> = ({ target }) => {
 
   return (
     <Sheet open onOpenChange={(o) => !o && closeIcebreaker()}>
-      <SheetContent side="bottom" className="ice-sheet" aria-describedby="ice-sheet-desc" onOpenAutoFocus={(e) => {
+      <SheetContent
+        side="bottom"
+        className="ice-sheet"
+        data-keyboard={keyboard > 0 ? 'open' : undefined}
+        style={{ '--ice-kb': `${keyboard}px` } as React.CSSProperties}
+        aria-describedby="ice-sheet-desc"
+        onOpenAutoFocus={(e) => {
           e.preventDefault();
           focusComposer();
         }}>

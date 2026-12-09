@@ -37,6 +37,7 @@ export const SECTION_ACCENTS: Record<string, SectionAccent> = {
   location: ACCENTS.sky,
   lifestyle: ACCENTS.emerald,
   workEducation: ACCENTS.indigo,
+  aboutMe: ACCENTS.amber,
   personality: ACCENTS.pink,
   languages: ACCENTS.teal,
   pets: ACCENTS.coral,

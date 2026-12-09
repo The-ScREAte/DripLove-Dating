@@ -26,7 +26,8 @@
     "findYourPerfectMatch": "Slide In & Fall Into Real Love Here.",
     "findYour": "Slide In &",
     "perfectMatch": "Fall Into Real Love Here.",
-    "clickToClose": "Click to close"
+    "clickToClose": "Click to close",
+    "notSet": "Not set"
   },
   "auth": {
     "signIn": "Sign In",
@@ -315,7 +316,11 @@
       "values": "What matters most to you",
       "genres": "Music you love",
       "empty": "Tap Edit to add. It helps us show you people who fit."
-    }
+    },
+    "languages": "Languages",
+    "pets": "Pets",
+    "socialMedia": "Social media",
+    "advertisement": "Advertisement"
   },
   "discover": {
     "title": "DripCheck",
@@ -419,7 +424,8 @@
       "perfectDate": "Perfect first date",
       "lastGoogled": "Last thing I googled",
       "topArtist": "Top artist: {{artists}}",
-      "topArtists": "Top artists: {{artists}}"
+      "topArtists": "Top artists: {{artists}}",
+      "lookingForCasual": "Looking for something casual"
     },
     "modeForYou": "For You",
     "modeSignMatch": "Sign Match",
@@ -1333,6 +1339,14 @@
       "music": {
         "title": "What do you listen to?",
         "hint": "Pick your sound - we match on taste too."
+      },
+      "prompts": {
+        "title": "Add a conversation starter",
+        "hint": "Pick a prompt and answer it in your own words."
+      },
+      "about": {
+        "title": "A little more about you",
+        "hint": "All optional. Share only what you like."
       }
     },
     "face": {
@@ -1881,5 +1895,174 @@
     "retry": "Try again",
     "cantPlay": "This link can't play inside the app",
     "cantPlayHint": "Open it in your browser or its own app."
+  },
+  "traits": {
+    "pets": {
+      "dog": "Dog",
+      "cat": "Cat",
+      "bird": "Bird",
+      "fish": "Fish",
+      "reptile": "Reptile",
+      "small_pet": "Hamster/Rabbit",
+      "want_a_pet": "Want a pet",
+      "no_pets": "No pets",
+      "allergic": "Allergic to pets"
+    },
+    "loveStyle": {
+      "thoughtful_gestures": "Thoughtful gestures",
+      "receiving_gifts": "Receiving gifts",
+      "physical_touch": "Physical touch",
+      "compliments": "Compliments",
+      "quality_time": "Time together"
+    },
+    "communication": {
+      "big_texter": "Big texter",
+      "phone_caller": "Phone caller",
+      "video_chatter": "Video chatter",
+      "better_in_person": "Better in person",
+      "bad_texter": "Bad texter"
+    },
+    "familyPlans": {
+      "want_children": "I want children",
+      "dont_want_children": "I don't want children",
+      "have_and_want_more": "I have kids & want more",
+      "have_and_dont_want_more": "I have kids & don't want more",
+      "not_sure": "Not sure yet"
+    },
+    "socialMedia": {
+      "influencer": "Influencer status",
+      "socially_active": "Socially active",
+      "off_the_grid": "Off the grid",
+      "passive_scroller": "Passive scroller"
+    },
+    "faith": {
+      "christian": "Christian",
+      "muslim": "Muslim",
+      "traditional": "Traditional beliefs",
+      "spiritual": "Spiritual, not religious",
+      "hindu": "Hindu",
+      "buddhist": "Buddhist",
+      "jewish": "Jewish",
+      "agnostic": "Agnostic",
+      "atheist": "Atheist",
+      "other": "Other"
+    },
+    "diet": {
+      "omnivore": "Omnivore",
+      "vegetarian": "Vegetarian",
+      "vegan": "Vegan",
+      "pescatarian": "Pescatarian",
+      "halal": "Halal",
+      "kosher": "Kosher",
+      "other": "Other"
+    },
+    "zodiac": {
+      "aries": "Aries",
+      "taurus": "Taurus",
+      "gemini": "Gemini",
+      "cancer": "Cancer",
+      "leo": "Leo",
+      "virgo": "Virgo",
+      "libra": "Libra",
+      "scorpio": "Scorpio",
+      "sagittarius": "Sagittarius",
+      "capricorn": "Capricorn",
+      "aquarius": "Aquarius",
+      "pisces": "Pisces"
+    }
+  },
+  "prompts": {
+    "title": "Prompts",
+    "hint": "Pick up to {{max}} and answer in your own words. They show on your profile and give people something to reply to.",
+    "chosen": "{{count}} of {{max}} chosen",
+    "add": "Add a prompt",
+    "addAnother": "Add another prompt",
+    "change": "Change",
+    "changeLabel": "Change this prompt",
+    "remove": "Remove",
+    "removeLabel": "Remove this prompt",
+    "pickerTitle": "Choose a prompt",
+    "pickerHint": "Tap one, then answer it in your own words.",
+    "categoriesLabel": "Prompt categories",
+    "alreadyAdded": "Added",
+    "answerLabel": "Your answer",
+    "answerPlaceholder": "Write your answer",
+    "needsAnswer": "Add an answer or this prompt won't be saved.",
+    "empty": "No prompts yet. Add one so people have something to reply to.",
+    "limit": "That's {{max}} prompts. Remove one to add another.",
+    "categories": {
+      "me": "About me",
+      "dating": "Dating me",
+      "roots": "Roots & culture",
+      "fun": "Fun & random",
+      "life": "Life & goals",
+      "together": "Together we could"
+    },
+    "items": {
+      "fun_fact": "A fun fact about me",
+      "weirdly_good": "I'm weirdly good at…",
+      "friends_say": "My friends say I'm…",
+      "simple_pleasures": "My simple pleasures",
+      "geek_out": "I geek out on…",
+      "unpopular_opinion": "My most unpopular opinion",
+      "always_carry": "I never leave home without…",
+      "talk_for_hours": "I could talk for hours about…",
+      "perfect_first_date": "My perfect first date",
+      "win_me_over": "The way to win me over",
+      "green_flags": "Green flags I look for",
+      "dating_me_is": "Dating me is like…",
+      "love_language": "My love language is…",
+      "ask_me_out": "The best way to ask me out",
+      "looking_for": "I'm looking for someone who…",
+      "dealbreaker": "A dealbreaker for me",
+      "home_is": "Home to me is…",
+      "dish_home": "The dish that tastes like home",
+      "love_culture": "What I love most about my culture",
+      "family_tradition": "A family tradition I'll always keep",
+      "song_home": "The song that takes me back home",
+      "teach_word": "A word from my language you should learn",
+      "parents_say": "My parents always say…",
+      "celebrate": "My favorite way to celebrate",
+      "last_googled": "The last thing I googled",
+      "two_truths": "Two truths and a lie",
+      "karaoke": "My go-to karaoke song",
+      "guilty_pleasure": "My guilty pleasure",
+      "irrational_fear": "My most irrational fear",
+      "useless_talent": "My most useless talent",
+      "dance_move": "My signature dance move",
+      "movie_quote": "A movie line I quote too often",
+      "life_goal": "A life goal of mine",
+      "proud_of": "I'm most proud of…",
+      "learning": "I'm currently learning…",
+      "five_years": "In five years, I see myself…",
+      "bucket_list": "Top of my bucket list",
+      "grateful_for": "I'm grateful for…",
+      "best_advice": "The best advice I've received",
+      "changed_mind": "Something that changed my mind",
+      "together_we_could": "Together, we could…",
+      "perfect_saturday": "Our perfect Saturday",
+      "road_trip": "A must-have on our road trip playlist",
+      "cook_for_you": "I'd cook this for you",
+      "weekend_away": "A weekend away with me looks like…",
+      "movie_night": "Movie night with me means…",
+      "adventure": "The adventure I want to share",
+      "lazy_sunday": "A lazy Sunday with me"
+    }
+  },
+  "aboutMe": {
+    "title": "More about me",
+    "hint": "All optional. Share only what you're comfortable with.",
+    "basics": "Basics",
+    "faith": "Faith",
+    "diet": "Diet",
+    "pronouns": "Pronouns",
+    "pronounsHint": "Pick up to {{max}}",
+    "hometown": "Hometown",
+    "hometownPlaceholder": "e.g. Kumasi, Ghana",
+    "starSign": "Star sign",
+    "starSignHint": "Worked out from your birthday.",
+    "from": "From {{place}}",
+    "empty": "Tap Edit to add. All of it is optional.",
+    "cardTitle": "A little more about {{name}}"
   }
 }

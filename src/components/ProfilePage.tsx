@@ -26,7 +26,11 @@ import { getCapitalCoordinates } from '@/utils/countryCapitals';
 import LifestyleSection from './profile/LifestyleSection';
 import WorkEducationSection from './profile/WorkEducationSection';
 import PersonalitySection from './profile/PersonalitySection';
-import FunQuestionsSection from './profile/FunQuestionsSection';
+import PromptsSection from './profile/PromptsSection';
+import AboutMeSection from './profile/AboutMeSection';
+import { getPromptAnswers, legacyColumnsFor, libraryAnswers, MAX_PROMPTS, type PromptAnswer } from '@/constants/prompts';
+import type { AboutMe } from '@/constants/aboutMe';
+import { withVibe } from '@/constants/vibe';
 import InterestsSection from './profile/InterestsSection';
 import FavoritesSection from './profile/FavoritesSection';
 import ProfileVibeSection from './profile/ProfileVibeSection';
@@ -166,6 +170,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
   const showWorkEducationSection = openSection === 'workEducation';
   const showPersonalitySection = openSection === 'personality';
   const showFunQuestionsSection = openSection === 'funQuestions';
+  const showAboutMeSection = openSection === 'aboutMe';
   const showInterestsSection = openSection === 'interests';
   const showFavoritesSection = openSection === 'favorites';
   const showAdinkraSection = openSection === 'adinkra';
@@ -671,6 +676,21 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
     if (isEditing) {
       setEditedProfile(prev => ({ ...prev, favorites }));
     }
+  };
+
+  // Prompts: the three original questions go back to their own columns, every other prompt into the hidden Vibe entry.
+  const handlePromptsChange = (answers: PromptAnswer[]) => {
+    if (!isEditing) return;
+    setEditedProfile(prev => ({
+      ...prev,
+      ...legacyColumnsFor(answers),
+      favorites: withVibe(parseFavorites(prev.favorites), { prompts: libraryAnswers(answers) }),
+    }));
+  };
+
+  const handleAboutChange = (about: AboutMe) => {
+    if (!isEditing) return;
+    setEditedProfile(prev => ({ ...prev, favorites: withVibe(parseFavorites(prev.favorites), { about }) }));
   };
 
   const handleAdinkraChange = (adinkra_symbols: string[]) => {
@@ -1492,7 +1512,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             />
           </CollapsibleSection>
           <CollapsibleSection
-            title="Advertisement"
+            title={sectionTitle('profile.advertisement', 'Advertisement')}
             isOpen={showAdvertisementSection}
             onToggle={() => toggleSection('advertisement')}
             id="section-advertisement"
@@ -1581,6 +1601,27 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             />
           </CollapsibleSection>
           <CollapsibleSection
+            title={sectionTitle('aboutMe.title', 'More about me')}
+            isOpen={showAboutMeSection}
+            onToggle={() => toggleSection('aboutMe')}
+            id="section-aboutMe"
+            accent={SECTION_ACCENTS.aboutMe}
+            icon={UserRound}
+            className="mt-3"
+            showEditButton
+            isEditing={isEditing}
+            isSaving={isSaving}
+            onEdit={() => setIsEditing(true)}
+            onSave={handleSave}
+            onCancel={handleCancel}
+          >
+            <AboutMeSection
+              editedProfile={editedProfile}
+              isEditing={isEditing}
+              onAboutChange={handleAboutChange}
+            />
+          </CollapsibleSection>
+          <CollapsibleSection
             title={t('profile.personality')}
             isOpen={showPersonalitySection}
             onToggle={() => toggleSection('personality')}
@@ -1605,7 +1646,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
           </CollapsibleSection>
 
           <CollapsibleSection
-            title="Languages"
+            title={sectionTitle('profile.languages', 'Languages')}
             isOpen={showLanguagesSection}
             onToggle={() => toggleSection('languages')}
             id="section-languages"
@@ -1627,7 +1668,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
           </CollapsibleSection>
 
           <CollapsibleSection
-            title="Pets"
+            title={sectionTitle('profile.pets', 'Pets')}
             isOpen={showPetsSection}
             onToggle={() => toggleSection('pets')}
             id="section-pets"
@@ -1649,7 +1690,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
           </CollapsibleSection>
 
           <CollapsibleSection
-            title="Social media"
+            title={sectionTitle('profile.socialMedia', 'Social media')}
             isOpen={showSocialMediaSection}
             onToggle={() => toggleSection('socialMedia')}
             id="section-socialMedia"
@@ -1670,13 +1711,14 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             />
           </CollapsibleSection>
           <CollapsibleSection
-            title={sectionTitle('profile.funQuestions', 'Fun prompts')}
+            title={sectionTitle('prompts.title', 'Prompts')}
             isOpen={showFunQuestionsSection}
             onToggle={() => toggleSection('funQuestions')}
             id="section-funQuestions"
             accent={SECTION_ACCENTS.funQuestions}
             icon={Lightbulb}
             className="mt-3"
+            headerRight={<span className="text-xs tabular-nums text-white/55">{getPromptAnswers(editedProfile).length}/{MAX_PROMPTS}</span>}
             showEditButton
             isEditing={isEditing}
             isSaving={isSaving}
@@ -1684,10 +1726,10 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             onSave={handleSave}
             onCancel={handleCancel}
           >
-            <FunQuestionsSection 
-              editedProfile={editedProfile} 
-              isEditing={isEditing} 
-              onInputChange={handleInputChange} 
+            <PromptsSection
+              editedProfile={editedProfile}
+              isEditing={isEditing}
+              onPromptsChange={handlePromptsChange}
             />
           </CollapsibleSection>
           <CollapsibleSection

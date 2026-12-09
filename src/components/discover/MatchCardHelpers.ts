@@ -9,6 +9,8 @@ import {
   PETS_OPTIONS,
   SOCIAL_MEDIA_OPTIONS,
   traitLabel,
+  lifestyleText,
+  type LifestyleKind,
 } from '@/constants/profileTraits';
 import { FAVORITE_CATEGORY_EMOJI, DEFAULT_FAVORITE_EMOJI, displayFavorites } from '@/constants/favorites';
 
@@ -142,14 +144,15 @@ export const buildHighlightPool = (match: PotentialMatch): string[] => {
   // Prefixed with an emoji (instead of a text label) so a bare "no"/"yes"/
   // "occasionally" answer still makes sense on its own in a chip, without
   // spending as many characters as a written-out label like "Exercise:" would.
-  const lifestyleFillers: [string, string | undefined][] = [
-    ['🏋️', match.exercise_level],
-    ['🍸', match.drinking],
-    ['🚬', match.smoking],
-    ['😴', match.sleeping_schedule],
+  const lifestyleFillers: [string, LifestyleKind, string | undefined][] = [
+    ['🏋️', 'exercise', match.exercise_level],
+    ['🍸', 'drinking', match.drinking],
+    ['🚬', 'smoking', match.smoking],
+    ['😴', 'sleep', match.sleeping_schedule],
   ];
-  for (const [emoji, filler] of lifestyleFillers) {
-    if (filler && filler !== 'not_specified') pool.push(`${emoji} ${filler}`);
+  for (const [emoji, kind, filler] of lifestyleFillers) {
+    // readable ("Early bird"), never the stored id ("early_bird")
+    if (filler && filler !== 'not_specified') pool.push(`${emoji} ${lifestyleText(kind, filler)}`);
   }
 
   // De-dupe while preserving first occurrence (e.g. same value surfacing via

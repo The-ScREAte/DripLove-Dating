@@ -1,7 +1,10 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { displayFavorites } from '@/constants/favorites';
-import { Home, Ruler, Briefcase, GraduationCap, User, Heart, Compass, Wine, Plus, Languages, Baby, MessageCircle, Gift, PawPrint, Share2, Sparkles, Star, Lightbulb, FileText } from 'lucide-react';
-import { FAMILY_PLANS_OPTIONS, SOCIAL_MEDIA_OPTIONS } from '@/constants/profileTraits';
+import { Home, Ruler, Briefcase, GraduationCap, User, UserRound, Heart, Compass, Wine, Plus, Languages, Baby, MessageCircle, Gift, PawPrint, Share2, Sparkles, Star, Lightbulb, FileText } from 'lucide-react';
+import { FAMILY_PLANS_OPTIONS, SOCIAL_MEDIA_OPTIONS, intentText, lifestyleText, traitLabel } from '@/constants/profileTraits';
+import { getPromptAnswers } from '@/constants/prompts';
+import { savedAbout } from '@/constants/aboutMe';
 import { formatHeightShort } from '@/utils/profileFormat';
 import { displayValue } from '../profile-card/profileCardUtils';
 import { SECTION_ACCENTS } from './sectionAccents';
@@ -11,18 +14,27 @@ interface ProfileBasicsChipsProps {
   onOpenSection: (section: string) => void;
 }
 
-const labelFor = (options: { value: string; label: string }[], value: string) =>
-  options.find((opt) => opt.value === value)?.label || value;
-
 const ProfileBasicsChips = ({ editedProfile, onOpenSection }: ProfileBasicsChipsProps) => {
-  const lifestyle = editedProfile.drinking || editedProfile.smoking || '';
+  const { t } = useTranslation();
+  const tr = (key: string, fallback: string) => t(key, fallback) as string;
+  // gender / looking-for are stored as ids ('female', 'both'); show them in the reader's language
+  const genderText = (value?: string | null) => (value ? tr(`profile.genderOptions.${value}`, displayValue(value)) : '');
+  const lifestyle = editedProfile.drinking
+    ? lifestyleText('drinking', editedProfile.drinking, tr)
+    : editedProfile.smoking
+      ? lifestyleText('smoking', editedProfile.smoking, tr)
+      : '';
+  const promptCount = getPromptAnswers(editedProfile).length;
+  const aboutCount = (() => {
+    const a = savedAbout(editedProfile.favorites);
+    return (a.faith ? 1 : 0) + (a.diet ? 1 : 0) + (a.pronouns?.length ? 1 : 0) + (a.hometown ? 1 : 0);
+  })();
   const languages: string[] = Array.isArray(editedProfile.languages) ? editedProfile.languages : [];
   const communicationStyle: string[] = Array.isArray(editedProfile.communication_style) ? editedProfile.communication_style : [];
   const loveStyle: string[] = Array.isArray(editedProfile.love_style) ? editedProfile.love_style : [];
   const pets: string[] = Array.isArray(editedProfile.pets) ? editedProfile.pets : [];
   const interests: string[] = Array.isArray(editedProfile.interests) ? editedProfile.interests : [];
   const favorites: unknown[] = displayFavorites(Array.isArray(editedProfile.favorites) ? editedProfile.favorites : []);
-  const hasFunQuestion = !!(editedProfile.fun_fact || editedProfile.perfect_first_date || editedProfile.last_googled);
 
   // label is '' when nothing's set yet - the chip then renders icon + a bare "+"
   // (an add-it prompt) instead of a placeholder word, keeping it tiny.
@@ -68,21 +80,21 @@ const ProfileBasicsChips = ({ editedProfile, onOpenSection }: ProfileBasicsChips
     {
       key: 'gender',
       icon: <User className="w-3.5 h-3.5" />,
-      label: editedProfile.gender || '',
+      label: genderText(editedProfile.gender),
       section: 'location',
       border: 'border-pink-500/50',
     },
     {
       key: 'lookingFor',
       icon: <Heart className="w-3.5 h-3.5" />,
-      label: editedProfile.preference || '',
+      label: genderText(editedProfile.preference),
       section: 'location',
       border: 'border-rose-500/50',
     },
     {
       key: 'intent',
       icon: <Compass className="w-3.5 h-3.5" />,
-      label: editedProfile.relationship_intent ? displayValue(editedProfile.relationship_intent) : '',
+      label: editedProfile.relationship_intent ? intentText(editedProfile.relationship_intent, tr) : '',
       section: 'lifestyle',
       border: 'border-cyan-500/50',
     },
@@ -103,7 +115,7 @@ const ProfileBasicsChips = ({ editedProfile, onOpenSection }: ProfileBasicsChips
     {
       key: 'familyPlans',
       icon: <Baby className="w-3.5 h-3.5" />,
-      label: editedProfile.family_plans ? labelFor(FAMILY_PLANS_OPTIONS, editedProfile.family_plans) : '',
+      label: editedProfile.family_plans ? traitLabel(FAMILY_PLANS_OPTIONS, editedProfile.family_plans, tr) : '',
       section: 'lifestyle',
       border: 'border-fuchsia-500/50',
     },
@@ -131,7 +143,7 @@ const ProfileBasicsChips = ({ editedProfile, onOpenSection }: ProfileBasicsChips
     {
       key: 'socialMedia',
       icon: <Share2 className="w-3.5 h-3.5" />,
-      label: editedProfile.social_media ? labelFor(SOCIAL_MEDIA_OPTIONS, editedProfile.social_media) : '',
+      label: editedProfile.social_media ? traitLabel(SOCIAL_MEDIA_OPTIONS, editedProfile.social_media, tr) : '',
       section: 'socialMedia',
       border: 'border-violet-500/50',
     },
@@ -154,9 +166,16 @@ const ProfileBasicsChips = ({ editedProfile, onOpenSection }: ProfileBasicsChips
     {
       key: 'funQuestions',
       icon: <Lightbulb className="w-3.5 h-3.5" />,
-      label: hasFunQuestion ? '✓' : '',
+      label: promptCount > 0 ? String(promptCount) : '',
       section: 'funQuestions',
       border: 'border-pink-400/50',
+    },
+    {
+      key: 'aboutMe',
+      icon: <UserRound className="w-3.5 h-3.5" />,
+      label: aboutCount > 0 ? String(aboutCount) : '',
+      section: 'aboutMe',
+      border: 'border-amber-400/50',
     },
   ];
 
@@ -171,7 +190,7 @@ const ProfileBasicsChips = ({ editedProfile, onOpenSection }: ProfileBasicsChips
       type="button"
       onClick={() => onOpenSection(chip.section)}
       style={{ height: 26, minHeight: 26, padding: '0 10px' }}
-      className="flex items-center gap-1.5 rounded-full bg-white/[0.06] text-white/85 text-[12px] leading-none whitespace-nowrap hover:bg-white/10 transition-colors capitalize shrink-0 [&_svg]:text-white/55"
+      className="flex items-center gap-1.5 rounded-full bg-white/[0.06] text-white/85 text-[12px] leading-none whitespace-nowrap hover:bg-white/10 transition-colors shrink-0 [&_svg]:text-white/55"
     >
       {/* Icon takes the colour of the section the chip opens, so chips and
           section headers read as one system. */}

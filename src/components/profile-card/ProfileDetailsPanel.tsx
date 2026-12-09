@@ -25,6 +25,9 @@ import {
   SOCIAL_MEDIA_OPTIONS,
 } from '@/constants/profileTraits';
 import { formatHeightLabel } from '@/utils/profileFormat';
+import { getPromptAnswers, promptQuestion } from '@/constants/prompts';
+import { optionLabel as aboutOptionLabel, savedAbout, zodiacLabel, zodiacOf, zodiacSign } from '@/constants/aboutMe';
+import { lifestyleText, traitLabel } from '@/constants/profileTraits';
 import { isPlayableMusicLink } from '@/utils/musicLink';
 import { MusicChip, MusicOpenLink } from '../music/MusicChip';
 import { CaptionPhotoCard } from './CaptionPhotoCard';
@@ -115,6 +118,7 @@ export const ProfileDetailsPanel: React.FC<ProfileDetailsPanelProps> = ({
   const label = (key: string, fallback: string) => t(`discover.matchCard.${key}`, fallback);
   const tr = (key: string, fallback: string, vars?: Record<string, unknown>) =>
     t(key, { defaultValue: fallback, ...(vars ?? {}) }) as string;
+  const tx = (key: string, fallback: string) => t(key, fallback) as string;
 
   const bio = profile.bio?.trim();
   const intent = relationshipIntentLabel(profile.relationship_intent, t as never);
@@ -124,10 +128,10 @@ export const ProfileDetailsPanel: React.FC<ProfileDetailsPanelProps> = ({
     !!locationLabel || !!intent || hasHeight || isSpecified(profile.family_plans) || !!profile.occupation?.trim() || !!profile.industry?.trim() || !!profile.education_level?.trim();
 
   const lifestyleRows = [
-    { emoji: '🚬', label: label('smoking', 'Smoking'), value: profile.smoking },
-    { emoji: '🍸', label: label('drinking', 'Drinking'), value: profile.drinking },
-    { emoji: '🏋️', label: label('exercise', 'Exercise'), value: profile.exercise_level },
-    { emoji: '😴', label: label('sleep', 'Sleep'), value: profile.sleeping_schedule },
+    { emoji: '🚬', label: label('smoking', 'Smoking'), value: profile.smoking, kind: 'smoking' as const },
+    { emoji: '🍸', label: label('drinking', 'Drinking'), value: profile.drinking, kind: 'drinking' as const },
+    { emoji: '🏋️', label: label('exercise', 'Exercise'), value: profile.exercise_level, kind: 'exercise' as const },
+    { emoji: '😴', label: label('sleep', 'Sleep'), value: profile.sleeping_schedule, kind: 'sleep' as const },
   ].filter((row) => isSpecified(row.value));
 
   const personalityRows = [
@@ -147,13 +151,20 @@ export const ProfileDetailsPanel: React.FC<ProfileDetailsPanelProps> = ({
   const pets = asList(profile.pets);
   const languages = asList(profile.languages);
 
-  const funQuestions = showFunQuestions
-    ? [
-        { key: 'funFact', fallback: 'Fun fact', value: profile.fun_fact },
-        { key: 'perfectDate', fallback: 'Perfect first date', value: profile.perfect_first_date },
-        { key: 'lastGoogled', fallback: 'Last thing I googled', value: profile.last_googled },
-      ].filter((q) => !!q.value?.trim())
-    : [];
+  // Prompts the person answered (the original three questions + the library), shown everywhere the details are.
+  const prompts = getPromptAnswers(profile);
+  void showFunQuestions;
+
+  // Basics: star sign comes from the birthday; faith, diet, pronouns and hometown are the person's own optional answers.
+  const about = savedAbout(profile.favorites);
+  const sign = zodiacSign(zodiacOf((profile as { date_of_birth?: string | null }).date_of_birth));
+  const basicsRows = [
+    about.hometown ? { emoji: '📍', label: tx('aboutMe.hometown', 'Hometown'), value: about.hometown } : null,
+    about.faith ? { emoji: '🙏', label: tx('aboutMe.faith', 'Faith'), value: aboutOptionLabel('faith', about.faith, tx) } : null,
+    about.diet ? { emoji: '🥗', label: tx('aboutMe.diet', 'Diet'), value: aboutOptionLabel('diet', about.diet, tx) } : null,
+    sign ? { emoji: sign.emoji, label: tx('aboutMe.starSign', 'Star sign'), value: zodiacLabel(sign.id, tx) } : null,
+    about.pronouns?.length ? { emoji: '💬', label: tx('aboutMe.pronouns', 'Pronouns'), value: about.pronouns.map((p) => aboutOptionLabel('pronouns', p)).join(', ') } : null,
+  ].filter((r): r is { emoji: string; label: string; value: string } => !!r);
 
   const photoAfter = (anchor: PhotoAnchor) =>
     secondPhotoAnchor === anchor && captionedPhotos[1] ? <CaptionPhotoCard photo={captionedPhotos[1]} /> : null;
@@ -183,7 +194,7 @@ export const ProfileDetailsPanel: React.FC<ProfileDetailsPanelProps> = ({
             {intent && <FactRow icon={<Heart />}>{intent}</FactRow>}
             {hasHeight && <FactRow icon={<Ruler />}>{formatHeightLabel(profile.height_cm as number)}</FactRow>}
             {isSpecified(profile.family_plans) && (
-              <FactRow icon={<Baby />}>{traitText(FAMILY_PLANS_OPTIONS, profile.family_plans)}</FactRow>
+              <FactRow icon={<Baby />}>{traitText(FAMILY_PLANS_OPTIONS, profile.family_plans, tx)}</FactRow>
             )}
             {profile.occupation?.trim() && <FactRow icon={<Briefcase />}>{profile.occupation}</FactRow>}
             {profile.industry?.trim() && <FactRow icon={<Building2 />}>{profile.industry}</FactRow>}
@@ -198,7 +209,7 @@ export const ProfileDetailsPanel: React.FC<ProfileDetailsPanelProps> = ({
         <ProfileSection title={label('lifestyle', 'Lifestyle')}>
           <RowList>
             {lifestyleRows.map((row) => (
-              <LabelValueRow key={row.label} emoji={row.emoji} label={row.label} value={displayValue(row.value as string)} />
+              <LabelValueRow key={row.label} emoji={row.emoji} label={row.label} value={lifestyleText(row.kind, row.value as string, tx)} />
             ))}
           </RowList>
         </ProfileSection>
@@ -218,22 +229,32 @@ export const ProfileDetailsPanel: React.FC<ProfileDetailsPanelProps> = ({
 
       {photoAfter('personality')}
 
-      {funQuestions.length > 0 && (
-        <ProfileSection title={label('funQuestions', 'Fun questions')}>
-          <div className="space-y-3">
-            {funQuestions.map((q) => (
-              <div key={q.key}>
-                <p className="text-[11.5px] font-medium uppercase tracking-[0.1em] text-white/50">{label(q.key, q.fallback)}</p>
-                <p dir="auto" className="mt-1 whitespace-pre-line break-words text-[15px] leading-snug text-white/[0.88]">{q.value}</p>
+      {prompts.length > 0 && (
+        <ProfileSection title={tx('prompts.title', 'Prompts')}>
+          <div className="space-y-3.5">
+            {prompts.map((q) => (
+              <div key={q.id}>
+                <p dir="auto" className="text-[11.5px] font-medium uppercase tracking-[0.1em] text-white/50">{promptQuestion(q.id, tx)}</p>
+                <p dir="auto" className="mt-1 whitespace-pre-line break-words text-[15px] leading-snug text-white/[0.88]">{q.answer}</p>
               </div>
             ))}
           </div>
         </ProfileSection>
       )}
 
+      {basicsRows.length > 0 && (
+        <ProfileSection title={tx('aboutMe.basics', 'Basics')}>
+          <RowList>
+            {basicsRows.map((row) => (
+              <LabelValueRow key={row.label} emoji={row.emoji} label={row.label} value={row.value} />
+            ))}
+          </RowList>
+        </ProfileSection>
+      )}
+
       {communication.length > 0 && (
         <ProfileSection title={label('communicationStyle', 'Communication Style')} icon={<MessageCircle />}>
-          <TraitChips items={communication.map((v) => traitText(COMMUNICATION_STYLE_OPTIONS, v))} />
+          <TraitChips items={communication.map((v) => traitText(COMMUNICATION_STYLE_OPTIONS, v, tx))} />
         </ProfileSection>
       )}
 
@@ -241,7 +262,7 @@ export const ProfileDetailsPanel: React.FC<ProfileDetailsPanelProps> = ({
 
       {love.length > 0 && (
         <ProfileSection title={label('loveStyle', 'Love Style')} icon={<Gift />}>
-          <TraitChips items={love.map((v) => traitText(LOVE_STYLE_OPTIONS, v))} />
+          <TraitChips items={love.map((v) => traitText(LOVE_STYLE_OPTIONS, v, tx))} />
         </ProfileSection>
       )}
 
@@ -289,7 +310,7 @@ export const ProfileDetailsPanel: React.FC<ProfileDetailsPanelProps> = ({
 
       {pets.length > 0 && (
         <ProfileSection title={label('pets', 'Pets')} icon={<PawPrint />}>
-          <TraitChips items={pets.map((v) => traitText(PETS_OPTIONS, v))} />
+          <TraitChips items={pets.map((v) => traitText(PETS_OPTIONS, v, tx))} />
         </ProfileSection>
       )}
 
@@ -308,7 +329,7 @@ export const ProfileDetailsPanel: React.FC<ProfileDetailsPanelProps> = ({
 
       {profile.social_media && (
         <ProfileSection title={label('socialMedia', 'Social Media')}>
-          <FactRow icon={<Share2 />}>{traitText(SOCIAL_MEDIA_OPTIONS, profile.social_media)}</FactRow>
+          <FactRow icon={<Share2 />}>{traitText(SOCIAL_MEDIA_OPTIONS, profile.social_media, tx)}</FactRow>
         </ProfileSection>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { getPromptAnswers } from '@/constants/prompts';
 
 // Define completion criteria and weights for profile
 interface CompletionCriteria {
@@ -132,7 +133,8 @@ export const calculateProfileCompletion = (
     completionCriteria.funQuestions.completed = !!(
       profile?.fun_fact?.trim() ||
       profile?.perfect_first_date?.trim() ||
-      profile?.last_googled?.trim()
+      profile?.last_googled?.trim() ||
+      getPromptAnswers(profile).length > 0
     );
 
     // Check Interests (at least 3 selected)

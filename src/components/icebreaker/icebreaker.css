@@ -46,12 +46,30 @@
   border: 0;
   border-top: 1px solid var(--ice-line);
   border-radius: 24px 24px 0 0;
-  max-height: 92vh;
-  max-height: 92dvh;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--keyboard-height, 0px));
+  /* The sheet sits ABOVE the keyboard (--ice-kb, measured by useKeyboardInset) and never grows taller than the room
+     left: header and message box keep their size, only the ideas list gives way and scrolls. */
+  --ice-kb: 0px;
+  bottom: var(--ice-kb);
+  max-height: calc(100vh - var(--ice-kb) - env(safe-area-inset-top, 0px) - 12px);
+  max-height: calc(100dvh - var(--ice-kb) - env(safe-area-inset-top, 0px) - 12px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  transition: bottom 220ms var(--dl-ease-out, cubic-bezier(0.22, 1, 0.36, 1)), max-height 220ms var(--dl-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
+/* with the keyboard up the home-indicator gap is the keyboard's, not ours */
+.ice-sheet.ice-sheet[data-keyboard='open'] { padding-bottom: 6px; }
+.ice-sheet .ice-compose { flex: 1 1 auto; min-height: 0; }
+.ice-sheet .ice-head, .ice-sheet .ice-field { flex: none; }
+.ice-sheet .ice-ideas { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.ice-sheet .ice-ideas-head { flex: none; }
+/* a short screen with the keyboard up has no room for the ideas: keep who it is for and the message box, nothing half cut */
+@media (max-height: 640px) {
+  .ice-sheet.ice-sheet[data-keyboard='open'] .ice-ideas,
+  .ice-sheet.ice-sheet[data-keyboard='open'] .ice-head-sub { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ice-sheet.ice-sheet { transition: none; } }
 /* Radix focuses the dialog content: no ring around the whole sheet (controls keep their own focus ring). */
 .ice-sheet.ice-sheet:focus, .ice-sheet.ice-sheet:focus-visible { outline: none; box-shadow: none; }
 .ice-grab { width: 36px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.2); margin: 8px auto 0; }
