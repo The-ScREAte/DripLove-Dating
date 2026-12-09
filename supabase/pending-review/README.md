@@ -46,4 +46,4 @@ After applying, move each file to `supabase/migrations/` without the `_for_revie
 
 ## Applied 2026-12-09
 `20261209000000_icebreaker_reply_is_a_match` was applied to production (verified: 5 copy rows, 0 answered hellos missing the replier's like) and now lives in `supabase/migrations/`.
-The queue-rules file (`20261209010000_...`) was submitted but the apply was declined, so nothing from it is live (checked: no `queue_hidden_ids`, no like-back trigger). It and the optional like-back push file are still waiting here.
+`20261209010000_queue_rules_one_source_of_truth` was applied later the same day and verified (queue_hidden_ids locked down, 5 builders patched, like-back trigger present); it now lives in `supabase/migrations/`. Only the optional like-back push file (`20261209020000_...`) is still waiting here.
