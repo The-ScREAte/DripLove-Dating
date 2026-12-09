@@ -97,6 +97,8 @@
   "devDependencies": {
     "@capacitor/cli": "^7.6.11",
     "@eslint/js": "^9.39.2",
+    "@lovable.dev/vite-plugin-dev-server-bridge": "^1.0.2",
+    "@lovable.dev/vite-plugin-hmr-gate": "^1.8.3",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@types/react-helmet": "^6.1.11",
