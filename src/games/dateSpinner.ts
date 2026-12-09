@@ -4,7 +4,8 @@
  * Every idea is a public, first-date-friendly plan with a "make it great" tip and a conversation starter that fits
  * the setting. Budget: 0 = free, 1 = low cost, 2 = a treat.
  */
-import { drawFresh, type Rng } from './random';
+import { drawUnseen, type Rng } from './random';
+import { MORE_IDEAS } from './content/dateSpinner.more';
 
 export type Vibe = 'chill' | 'active' | 'creative' | 'foodie';
 export type Budget = 0 | 1 | 2;
@@ -37,7 +38,7 @@ export const BUDGETS: { id: Budget; label: string }[] = [
 
 export const MAX_SAVED = 3;
 
-export const IDEAS: DateIdea[] = [
+const BASE_IDEAS: DateIdea[] = [
   // ---- chill ----
   { id: 'coffee-walk', title: 'Coffee and a walk', emoji: '☕', vibe: 'chill', budget: 1, invite: 'grab a coffee and go for a walk', why: 'Short, easy and low pressure. If it clicks, the walk can always get longer.', tip: 'Pick a café near a park or waterfront so the walk is half the fun.', starter: 'What\'s your go-to order, and what does it say about you?' },
   { id: 'sunset', title: 'Catch the sunset', emoji: '🌅', vibe: 'chill', budget: 0, invite: 'catch the sunset somewhere nice', why: 'Free, beautiful, and the view does half the talking.', tip: 'Choose a busy public spot and check the sunset time beforehand.', starter: 'Best sunset you\'ve ever seen. Where was it?' },
@@ -96,6 +97,9 @@ export const IDEAS: DateIdea[] = [
   { id: 'smoothie', title: 'Juice or smoothie bar', emoji: '🥤', vibe: 'foodie', budget: 0, invite: 'grab a smoothie', why: 'Quick, healthy and perfect for a first meet.', tip: 'Make it a quick first meet, then plan something longer if it clicks.', starter: 'What does your perfect Saturday look like?' },
 ];
 
+/** Every idea: the original ones above plus the newer ones in ./content/dateSpinner.more.ts. */
+export const IDEAS: DateIdea[] = [...BASE_IDEAS, ...MORE_IDEAS];
+
 export interface Filters { vibe: Vibe | 'any'; budget: Budget | 'any' }
 
 /** Ideas matching the filters. `budget` is a ceiling: "Low cost" also includes free ideas. */
@@ -105,13 +109,31 @@ export function filterIdeas(filters: Filters, ideas: readonly DateIdea[] = IDEAS
     && (filters.budget === 'any' || idea.budget <= filters.budget));
 }
 
-/** The next idea for a spin: never the one just shown, and avoids recent ones while the pool allows. */
-export function nextIdea(filters: Filters, recent: readonly string[], rng: Rng = Math.random): DateIdea | null {
+export interface Spin {
+  idea: DateIdea;
+  /** The seen list to save: ids spun since the last fresh shuffle, oldest first. */
+  seen: string[];
+  /** True when every idea in this mix had been spun and a new cycle began. */
+  fresh: boolean;
+}
+
+/**
+ * The next idea for a spin: one the player has not spun yet, never the one just shown. A filter that leaves fewer than
+ * two ideas widens to the whole vibe, then to everything. Null only if there are no ideas at all.
+ */
+export function spinIdea(filters: Filters, seen: readonly string[] = [], rng: Rng = Math.random): Spin | null {
   let pool = filterIdeas(filters);
   // A one-idea pool can only repeat itself: widen to the whole vibe (then everything) instead.
   if (pool.length < 2) pool = filterIdeas({ vibe: filters.vibe, budget: 'any' });
   if (pool.length < 2) pool = IDEAS;
-  return drawFresh(pool, recent, rng);
+  const drawn = drawUnseen(pool, 1, seen, rng);
+  const idea = drawn.picked[0];
+  return idea ? { idea, seen: drawn.seen, fresh: drawn.fresh } : null;
+}
+
+/** The next idea for a newest-first "recent" list (the older helper's shape). */
+export function nextIdea(filters: Filters, recent: readonly string[], rng: Rng = Math.random): DateIdea | null {
+  return spinIdea(filters, recent.slice().reverse(), rng)?.idea ?? null;
 }
 
 export function budgetLabel(b: Budget): string {

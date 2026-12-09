@@ -2064,5 +2064,45 @@
     "from": "From {{place}}",
     "empty": "Tap Edit to add. All of it is optional.",
     "cardTitle": "A little more about {{name}}"
+  },
+  "games": {
+    "freshShuffle": "You've been through every {{what}}. Here's a fresh shuffle.",
+    "clearTitle": "Clear your scores?",
+    "clearBody": "Clear your scores for this game? This can't be undone.",
+    "clearYes": "Clear scores",
+    "clearKeep": "Keep them",
+    "loadFailedTitle": "Couldn't load the game",
+    "loadFailedBody": "Check your connection and try again.",
+    "tryAgain": "Try again",
+    "newBest": "New best!",
+    "saved": "Saved to your scores on this device.",
+    "bestStreak": "Best streak: {{n}}",
+    "streakBonus": "Streak bonus +1",
+    "review": {
+      "title": "Review your answers",
+      "you": "You",
+      "best": "Best reply"
+    },
+    "shot": {
+      "helpTitle": "What would have helped",
+      "mood": {
+        "curious": {
+          "label": "Curious",
+          "hint": "Open to a chat. Show real interest."
+        },
+        "neutral": {
+          "label": "Easygoing",
+          "hint": "Be natural and specific."
+        },
+        "busy": {
+          "label": "Busy",
+          "hint": "Keep it short and direct."
+        },
+        "guarded": {
+          "label": "Guarded",
+          "hint": "Be specific, warm, and ask something real."
+        }
+      }
+    }
   }
 }

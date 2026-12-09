@@ -1,597 +1,378 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { useTranslation } from 'react-i18next';
+import { Check, ChevronDown, Flame, Trash2, Trophy, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Trophy, TrendingUp, Star, Trash2, Loader2, Home } from 'lucide-react';
+import { IconButton } from '@/components/ui/icon-button';
 import {
-  addResult,
-  clearResults,
-  getBestResults,
-  getLevelBests,
-  updateBestForLevel,
-  clearLevelBests,
-  type GameType,
+  addResult, clearLevelBests, clearResults, getBestResults, getLevelBests, updateBestForLevel, type GameType,
 } from '@/utils/gameStorage';
-import { saveFinalGameResultToDb, clearGameResultsFromDb } from '@/utils/gameResultsDb';
+import { clearGameResultsFromDb, saveFinalGameResultToDb } from '@/utils/gameResultsDb';
 import { useToast } from '@/hooks/use-toast';
 import { useAllowScreenshots } from '@/hooks/useAllowScreenshots';
-import { Scenario } from '@/data/games/types';
-import { getScenariosForLevel } from '@/data/games/scenarioLoader';
+import { loadScenarioBank } from '@/data/games/scenarioLoader';
+import type { Scenario } from '@/data/games/types';
+import { GameShell } from '@/components/games/GameShell';
+import { ConfirmClear, FreshNote, LevelCard, LoadError, SavedNote, TopScores } from '@/components/games/GameParts';
+import { revealAnswer, revealResult, tapLight, tapSelect } from '@/components/games/gameFeel';
+import { loadSeen, saveSeen } from '@/games/random';
+import {
+  LEVEL_NUMBERS, buildToastRound, isGoodToast, levelConfig, rateToast, scenarioKey, streakBonus, toastPercentage,
+} from '@/games/toast';
 
+const GAME = 'test-your-toast';
 const GAME_TYPE: GameType = 'test-your-toast';
+const LETTERS = ['A', 'B', 'C', 'D'];
+/** Levels without instant feedback move on by themselves after this long. */
+const ADVANCE_MS = 300;
 
-const levelConfig: Record<number, { name: string; difficulty: string; questionCount: number; }> = {
-  1: { name: 'Warm Up', difficulty: 'Easy', questionCount: 5 },
-  2: { name: 'Starter', difficulty: 'Medium', questionCount: 7 },
-  3: { name: 'Smooth', difficulty: 'Hard', questionCount: 8 },
-  4: { name: 'Cold Open', difficulty: 'Very Hard', questionCount: 10 },
-  5: { name: 'Toast Master', difficulty: 'Elite', questionCount: 10 },
-};
+interface Answer { scenario: Scenario; picked: number; correct: boolean }
 
-// --- RANDOMNESS UTILITIES ---
-const RECENT_KEY = 'driplove:recent-questions';
+interface Run {
+  level: number;
+  scenarios: Scenario[];
+  index: number;
+  picked: number | null;
+  answers: Answer[];
+  streak: number;
+  bestStreak: number;
+  bonus: number;
+  justBonus: boolean;
+  endedEarly: boolean;
+  fresh: boolean;
+  startedAtMs: number;
+}
 
-const pickRandomScenarios = (all: Scenario[], count: number): Scenario[] => {
-  const copy = [...all];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy.slice(0, count);
-};
+interface Outcome {
+  level: number;
+  correct: number;
+  total: number;
+  percentage: number;
+  bestStreak: number;
+  endedEarly: boolean;
+  newBest: boolean;
+  answers: Answer[];
+}
 
-const filterRecentlySeen = (all: Scenario[]): Scenario[] => {
-  const recent = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
-  return all.filter(q => !recent.includes(q.id));
-};
+type Phase = 'levels' | 'loading' | 'error' | 'play' | 'result';
 
-const markSeen = (ids: number[]) => {
-  const recent = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
-  const updated = [...new Set([...ids, ...recent])].slice(0, 50);
-  localStorage.setItem(RECENT_KEY, JSON.stringify(updated));
-};
-
-const shuffleOptions = (options: string[]): string[] => {
-  const copy = [...options];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
+const optionClass = (state: 'idle' | 'picked' | 'right' | 'wrong' | 'dim') => {
+  const base = 'flex w-full min-h-[56px] items-start gap-3 rounded-2xl border-2 px-3.5 py-3 text-left text-[15px] leading-relaxed transition-[transform,border-color,background-color] [transition-duration:var(--dl-dur-fast)] [transition-timing-function:var(--dl-ease-out)] active:scale-[0.98] motion-reduce:transition-none disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400';
+  const tone = {
+    idle: 'border-white/10 bg-white/[0.04] text-gray-100 [@media(hover:hover)]:hover:border-orange-400/60 [@media(hover:hover)]:hover:bg-orange-500/10',
+    picked: 'border-pink-500/70 bg-pink-500/15 text-white',
+    right: 'border-green-500/60 bg-green-500/10 text-green-100',
+    wrong: 'border-red-500/60 bg-red-500/10 text-red-100',
+    dim: 'border-white/10 bg-white/[0.03] text-gray-400',
+  }[state];
+  return `${base} ${tone}`;
 };
 
 const TestYourToast = () => {
-  const navigate = useNavigate();
-  const { toast } = useToast();
   useAllowScreenshots();
+  const navigate = useNavigate();
+  const { t } = useTranslation();
+  const { toast } = useToast();
 
-  const [selectedLevel, setSelectedLevel] = useState<number | null>(null);
-  const [scenarios, setScenarios] = useState<Scenario[]>([]);
-  const [loadingScenarios, setLoadingScenarios] = useState(false);
-  const [questionIndex, setQuestionIndex] = useState(0);
-  const [score, setScore] = useState(0);
-  const [selectedOption, setSelectedOption] = useState<number | null>(null);
-  const [showFeedback, setShowFeedback] = useState(false);
-  const [gameComplete, setGameComplete] = useState(false);
-  const [streak, setStreak] = useState(0);
-  const [startedAtMs, setStartedAtMs] = useState<number | null>(null);
-  const [gameOver, setGameOver] = useState(false);
-  const [answerHistory, setAnswerHistory] = useState<Array<{ correct: boolean; option: string }>>([]);
+  const [phase, setPhase] = useState<Phase>('levels');
+  const [run, setRun] = useState<Run | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [levelTried, setLevelTried] = useState(1);
   const [best3, setBest3] = useState(() => getBestResults(GAME_TYPE));
-  const [bestByLevel, setBestByLevel] = useState<Record<number, ReturnType<typeof getBestResults>[number]>>(
-    () => getLevelBests(GAME_TYPE)
-  );
-  const [savingResult, setSavingResult] = useState(false);
+  const [bestByLevel, setBestByLevel] = useState(() => getLevelBests(GAME_TYPE));
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
 
-  // Tracks the levels-3-5 auto-advance timer (see handleOptionSelect) so a
-  // level switch or unmount can cancel a still-pending one - otherwise a
-  // stale timeout closes over the OLD questionIndex/selectedLevel and, when
-  // it fires after the player has already started a new level, silently
-  // stomps the freshly-reset question index with a leftover +1 from the
-  // level they just left.
-  const autoAdvanceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    return () => {
-      if (autoAdvanceTimeoutRef.current) clearTimeout(autoAdvanceTimeoutRef.current);
-    };
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loadToken = useRef(0);
+  const feedbackRef = useRef<HTMLDivElement>(null);
+
+  const stopTimer = () => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+  };
+  useEffect(() => () => { stopTimer(); loadToken.current += 1; }, []);
+
+  const startLevel = useCallback(async (level: number) => {
+    stopTimer();
+    const token = ++loadToken.current;
+    setLevelTried(level);
+    setPhase('loading');
+    setReviewOpen(false);
+    try {
+      const bank = await loadScenarioBank();
+      if (token !== loadToken.current) return;
+      const seen = loadSeen(GAME, bank.map(scenarioKey));
+      const round = buildToastRound(bank, level, seen);
+      if (round.scenarios.length === 0) throw new Error('no scenarios');
+      saveSeen(GAME, round.seen);
+      setRun({
+        level, scenarios: round.scenarios, index: 0, picked: null, answers: [], streak: 0, bestStreak: 0, bonus: 0,
+        justBonus: false, endedEarly: false, fresh: round.fresh, startedAtMs: Date.now(),
+      });
+      setPhase('play');
+    } catch (error) {
+      if (token !== loadToken.current) return;
+      console.error('Failed to load scenarios:', error);
+      setPhase('error');
+    }
   }, []);
 
-  // Load scenarios when level is selected
-  useEffect(() => {
-    if (!selectedLevel) return;
-
-    // getScenariosForLevel does a real dynamic import() - if the player picks
-    // a level, backs out, and picks another before the first import resolves
-    // (easy on a slow connection), two loads are in flight at once. Without
-    // this flag, whichever resolves last wins even if it's the stale one,
-    // silently serving the wrong level's questions.
-    let cancelled = false;
-
-    const loadScenarios = async () => {
-      setLoadingScenarios(true);
-      try {
-        const pack = await getScenariosForLevel(selectedLevel);
-        const questionCount = levelConfig[selectedLevel]?.questionCount ?? 10;
-        // Filter out recently seen questions
-        const pool = filterRecentlySeen(pack.scenarios);
-        // Pick random scenarios from pool, fallback to all if pool is empty
-        const picked = pickRandomScenarios(pool.length ? pool : pack.scenarios, questionCount);
-        // Mark these as seen
-        markSeen(picked.map(q => q.id));
-        // Shuffle options for each scenario
-        const randomized = picked.map(s => {
-          const shuffled = shuffleOptions(s.options);
-          // Find new correctIndex
-          const correctText = s.options[s.correctIndex];
-          const newCorrectIndex = shuffled.findIndex(opt => opt === correctText);
-          return { ...s, options: shuffled, correctIndex: newCorrectIndex };
-        });
-        if (cancelled) return;
-        setScenarios(randomized);
-      } catch (error) {
-        if (cancelled) return;
-        console.error('Failed to load scenarios:', error);
-        toast({
-          title: "Couldn't load the game",
-          description: "Check your connection and try again.",
-          variant: "destructive",
-        });
-      } finally {
-        if (!cancelled) setLoadingScenarios(false);
-      }
-    };
-
-    loadScenarios();
-    return () => { cancelled = true; };
-  }, [selectedLevel, toast]);
-
-  const currentScenario = scenarios[questionIndex];
-  const correctDisplayedIndex = currentScenario?.correctIndex ?? -1;
-
-  const isCorrect = selectedOption === correctDisplayedIndex;
-
-  const startLevel = (level: number) => {
-    if (autoAdvanceTimeoutRef.current) {
-      clearTimeout(autoAdvanceTimeoutRef.current);
-      autoAdvanceTimeoutRef.current = null;
-    }
-    setSelectedLevel(level);
-    setQuestionIndex(0);
-    setScore(0);
-    setSelectedOption(null);
-    setShowFeedback(false);
-    setGameComplete(false);
-    setStreak(0);
-    setStartedAtMs(Date.now());
-    setGameOver(false);
-    setAnswerHistory([]);
-  };
-
-  const handleOptionSelect = (index: number) => {
-    // selectedOption !== null blocks re-entry for levels 3-5 too - those
-    // levels never set showFeedback, so without this a rapid double-tap in
-    // the 300ms auto-advance window below could double-count the streak/score
-    // and, worse, queue two independent auto-advance timers off two different
-    // (index, streak, score) snapshots.
-    if (showFeedback || selectedOption !== null || !currentScenario) return;
-
-    setSelectedOption(index);
-    const correct = index === correctDisplayedIndex;
-    const chosenOption = currentScenario.options[index] || '';
-
-    // Store answer for deferred feedback (levels 3-5)
-    setAnswerHistory([...answerHistory, { correct, option: chosenOption }]);
-
-    // Levels 1-2: show feedback immediately
-    const showImmediateFeedback = selectedLevel && selectedLevel <= 2;
-    if (showImmediateFeedback) {
-      setShowFeedback(true);
-    }
-
-    if (correct) {
-      const newStreak = streak + 1;
-      setStreak(newStreak);
-      // Streak bonus: 3 in a row = +1 bonus point
-      const bonusPoints = newStreak >= 3 && newStreak % 3 === 0 ? 1 : 0;
-      setScore(s => s + 1 + bonusPoints);
-      if (bonusPoints > 0 && showImmediateFeedback) {
-        toast({ title: 'Streak bonus', description: '+1 point', duration: 1500 });
-      }
-    } else {
-      setStreak(0);
-      // Sudden death mode for levels 4-5: 1 wrong = game over
-      if (selectedLevel && selectedLevel >= 4) {
-        setGameOver(true);
-        setGameComplete(true);
-      }
-    }
-
-    // For levels 3-5, auto-advance without showing feedback
-    if (!showImmediateFeedback) {
-      autoAdvanceTimeoutRef.current = setTimeout(() => {
-        autoAdvanceTimeoutRef.current = null;
-        if (correct || (selectedLevel && selectedLevel < 4)) {
-          handleNext();
-        }
-      }, 300);
-    }
-  };
-
-  const handleNext = async () => {
-    // savingResult only ever becomes true while finishing the last question,
-    // so this also blocks a rapid double-tap (or the levels-3-5 auto-advance
-    // timer racing a manual tap) from submitting the final result twice.
-    if (!selectedLevel || savingResult) return;
-
-    if (questionIndex < scenarios.length - 1) {
-      setQuestionIndex(questionIndex + 1);
-      setSelectedOption(null);
-      setShowFeedback(false);
-    } else {
-      setSavingResult(true);
-      setGameComplete(true);
-
+  const finish = useCallback((state: Run) => {
+    const correct = state.answers.filter((a) => a.correct).length;
+    const total = state.scenarios.length;
+    const percentage = toastPercentage(correct, total);
+    let newBest = false;
+    if (!state.endedEarly) {
+      // A finished round is saved exactly as before: best three, best per level, and one row for the account.
       const playedAt = new Date().toISOString();
-      const timeTakenSeconds = startedAtMs ? Math.max(1, Math.floor((Date.now() - startedAtMs) / 1000)) : undefined;
-      const percentage = scenarios.length > 0 ? (score / scenarios.length) * 100 : 0;
+      const timeTakenSeconds = Math.max(1, Math.floor((Date.now() - state.startedAtMs) / 1000));
+      const previous = getLevelBests(GAME_TYPE)[state.level]?.percentage;
+      newBest = previous === undefined || percentage > previous;
+      const result = { gameType: GAME_TYPE, level: state.level, percentage, score: correct + state.bonus, total, timeTakenSeconds, playedAt };
+      setBest3(addResult(result));
+      setBestByLevel(updateBestForLevel(result));
+      void saveFinalGameResultToDb({ gameType: GAME_TYPE, level: state.level, percentage, playedAt });
+    }
+    setOutcome({ level: state.level, correct, total, percentage, bestStreak: state.bestStreak, endedEarly: state.endedEarly, newBest, answers: state.answers });
+    setPhase('result');
+  }, []);
 
-      const merged = addResult({
-        gameType: GAME_TYPE,
-        level: selectedLevel,
-        percentage,
-        score,
-        total: scenarios.length,
-        timeTakenSeconds,
-        playedAt,
-      });
+  const advance = useCallback((state: Run) => {
+    stopTimer();
+    if (state.endedEarly || state.index + 1 >= state.scenarios.length) { finish(state); return; }
+    setRun({ ...state, index: state.index + 1, picked: null, justBonus: false });
+  }, [finish]);
 
-      const levelBest = updateBestForLevel({
-        gameType: GAME_TYPE,
-        level: selectedLevel,
-        percentage,
-        score,
-        total: scenarios.length,
-        timeTakenSeconds,
-        playedAt,
-      });
-
-      setBest3(merged);
-      setBestByLevel(levelBest);
-
-      try {
-        // Minimal DB write: just summary + date played
-        await saveFinalGameResultToDb({ gameType: GAME_TYPE, level: selectedLevel, percentage, playedAt });
-      } finally {
-        setSavingResult(false);
-      }
-
-      toast({
-        title: 'Score saved',
-        description: `Level ${selectedLevel} • ${percentage.toFixed(0)}%`,
-        duration: 2500,
-      });
+  const choose = (optionIndex: number) => {
+    if (!run || run.picked !== null) return;
+    const scenario = run.scenarios[run.index];
+    const cfg = levelConfig(run.level);
+    const correct = optionIndex === scenario.correctIndex;
+    const streak = correct ? run.streak + 1 : 0;
+    const bonus = correct ? streakBonus(streak) : 0;
+    const next: Run = {
+      ...run,
+      picked: optionIndex,
+      answers: [...run.answers, { scenario, picked: optionIndex, correct }],
+      streak,
+      bestStreak: Math.max(run.bestStreak, streak),
+      bonus: run.bonus + bonus,
+      justBonus: bonus > 0 && cfg.instantFeedback,
+      endedEarly: !correct && cfg.suddenDeath,
+    };
+    setRun(next);
+    if (cfg.instantFeedback) revealAnswer(correct);
+    else {
+      tapSelect();
+      timer.current = setTimeout(() => advance(next), ADVANCE_MS);
     }
   };
 
-  const handleRestart = () => {
-    setSelectedLevel(null);
-    setQuestionIndex(0);
-    setScore(0);
-    setSelectedOption(null);
-    setShowFeedback(false);
-    setGameComplete(false);
-    setStreak(0);
-    setStartedAtMs(null);
-  };
+  useEffect(() => {
+    if (phase === 'result' && outcome) revealResult(isGoodToast(outcome.correct, outcome.total, outcome.endedEarly));
+  }, [phase, outcome]);
 
-  const getScoreRating = () => {
-    const total = scenarios.length || 1;
-    const percentage = (score / total) * 100;
-    if (gameOver && selectedLevel && selectedLevel >= 4) {
-      return { title: "Sudden death", message: "One wrong answer ends the round. Have another go." };
+  useEffect(() => {
+    if (run && run.picked !== null) {
+      const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      feedbackRef.current?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
     }
-    if (percentage === 100) return { title: "Perfect run", message: "Flawless. You're a natural." };
-    if (percentage >= 80) return { title: "Smooth", message: "Great instincts. Keep it up." };
-    if (percentage >= 60) return { title: "Solid", message: "Good work. A little more and you're there." };
-    return { title: "Still learning", message: "Every round makes you sharper. Try again." };
-  };
+  }, [run]);
 
-  const handleClearResults = async () => {
+  const handleClear = async () => {
+    setConfirmClear(false);
     clearResults(GAME_TYPE);
     clearLevelBests(GAME_TYPE);
-    await clearGameResultsFromDb(GAME_TYPE);
     setBest3([]);
     setBestByLevel({});
+    await clearGameResultsFromDb(GAME_TYPE);
     toast({ title: 'Scores cleared', description: 'You can start fresh.', duration: 2000 });
   };
 
-  if (!selectedLevel) {
+  // ---------------------------------------------------------------------------------------------------- level list
+  if (phase === 'levels') {
     return (
-      <div className="h-screen bg-black flex flex-col">
-        <div className="bg-black border-b border-pink-500/30 shadow-sm sticky top-0 z-10" style={{ paddingTop: 'clamp(8px, env(safe-area-inset-top, 8px), 72px)' }}>
-          <div className="max-w-2xl mx-auto px-4 py-4">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate(-1)} title="Home">
-                  <Home className="w-5 h-5" />
-                </Button>
-                <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to games">
-                  <ArrowLeft className="w-5 h-5" />
-                </Button>
-                <div>
-                  <h1 className="text-lg font-bold bg-gradient-to-r from-pink-500 to-purple-600 bg-clip-text text-transparent">DripLove</h1>
-                  <p className="text-xs text-gray-300">Test Your Toast</p>
-                </div>
-              </div>
-              <Button variant="line" size="sm" className="text-white"
-                onClick={handleClearResults}
-              >
-                <Trash2 className="w-4 h-4" />
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto overflow-x-hidden pb-safe-offset-32 pb-8">
-          <div className="max-w-2xl mx-auto px-4 pt-2 pb-6 space-y-4">
-          <Card variant="surface">
-            <CardHeader>
-              <CardTitle className="text-white">Pick a level</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {Object.entries(levelConfig).map(([levelStr, config]) => {
-                const level = Number(levelStr);
-                const levelBest = bestByLevel[level];
-                return (
-                  <Button variant="line" size="md" className="text-white w-full h-auto min-h-[44px] p-4 items-start justify-between text-left whitespace-normal"
-                    key={level}
-                    onClick={() => startLevel(level)}
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mb-1">
-                        <span className="font-bold text-lg text-white">Level {level}</span>
-                        <span className="text-sm text-gray-300">- {config.name}</span>
-                        <div className="flex gap-0.5">
-                          {Array.from({ length: level }).map((_, i) => (
-                            <Star key={i} className="w-3 h-3 fill-yellow-400 text-yellow-400" />
-                          ))}
-                        </div>
-                      </div>
-                      <p className="text-sm text-gray-300">{config.difficulty} • {config.questionCount} questions{level >= 4 ? ' • Sudden death' : ''}</p>
-                    </div>
-                    <div className="text-right text-sm font-semibold text-white shrink-0 min-w-[48px]">
-                      {levelBest ? `${levelBest.percentage.toFixed(0)}%` : '—'}
-                      <div className="text-[11px] text-gray-400">Best</div>
-                    </div>
-                  </Button>
-                );
-              })}
-            </CardContent>
-          </Card>
-
-          {best3.length > 0 && (
-            <Card variant="surface">
-              <CardHeader>
-                <CardTitle className="text-white">Your top 3 on this device</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {best3.map((r, idx) => (
-                  <div key={`${r.playedAt}-${idx}`} className="flex items-center justify-between text-sm">
-                    <div className="text-gray-200">Level {r.level} • {r.percentage.toFixed(0)}%</div>
-                    <div className="text-gray-400">{new Date(r.playedAt).toLocaleDateString()}</div>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
-        </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (gameComplete) {
-    const rating = getScoreRating();
-    const totalQuestions = Math.max(1, scenarios.length);
-    const percentage = (score / totalQuestions) * 100;
-    const bestPct = bestByLevel[selectedLevel ?? -1]?.percentage;
-    const isNewBest = bestPct === undefined || percentage >= bestPct;
-    return (
-      <div className="h-screen bg-black flex flex-col">
-        <div className="bg-black border-b border-pink-500/30 shadow-sm sticky top-0 z-10" style={{ paddingTop: 'clamp(8px, env(safe-area-inset-top, 8px), 72px)' }}>
-          <div className="max-w-2xl mx-auto px-4 py-4">
-            <div className="flex items-center gap-3">
-            <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/')} title="Home">
-                <Home className="w-5 h-5" />
-              </Button>
-              <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to games">
-                <ArrowLeft className="w-5 h-5" />
-              </Button>
-              <div>
-                <h1 className="text-lg font-bold bg-gradient-to-r from-pink-500 to-purple-600 bg-clip-text text-transparent">DripLove</h1>
-                <p className="text-xs text-gray-300">Test Your Toast</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto overflow-x-hidden pb-safe-offset-32 pb-8">
-          <div className="max-w-2xl mx-auto px-4 pt-2 pb-8">
-          <Card variant="surface" className="text-center">
-            <CardContent className="pt-8 pb-8">
-              <Trophy className="w-20 h-20 mx-auto mb-6 text-yellow-400" />
-              <h2 className="text-3xl font-bold mb-2 text-white">{rating.title}</h2>
-              <p className="text-xl text-gray-300 mb-6">{rating.message}</p>
-
-              <div className="bg-black/60 border border-pink-500/20 rounded-lg p-6 mb-6">
-                <div className="text-5xl font-extrabold text-white mb-2">{percentage.toFixed(0)}%</div>
-                <p className="text-gray-300 mb-2">Level {selectedLevel} • {score} / {scenarios.length} correct</p>
-                <div className="text-sm text-gray-300">
-                  Best for this level: {bestPct !== undefined ? `${bestPct.toFixed(0)}%` : '—'} {isNewBest ? '🎉' : ''}
-                </div>
-              </div>
-
-              <div className="flex gap-3">
-                <Button variant="premium" size="md" className="flex-1"
-                  onClick={handleRestart}
-                >
-                  Try Another Set
-                </Button>
-                <Button variant="line" size="md" className="text-white flex-1"
-                  onClick={() => navigate('/games')}
-                >
-                  Back to Games
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="h-screen bg-black flex flex-col">
-      {/* Header */}
-      <div className="bg-black border-b border-pink-500/30 shadow-sm sticky top-0 z-10" style={{ paddingTop: 'clamp(8px, env(safe-area-inset-top, 8px), 72px)' }}>
-        <div className="max-w-2xl mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate(-1)} title="Home">
-                <Home className="w-5 h-5" />
-              </Button>
-              <Button variant="quiet" size="sm" className="text-white" onClick={() => navigate('/games')} title="Back to games">
-                <ArrowLeft className="w-5 h-5" />
-              </Button>
-              <div>
-                <h1 className="text-sm font-bold bg-gradient-to-r from-pink-500 to-purple-600 bg-clip-text text-transparent">DripLove</h1>
-                <p className="text-xs text-gray-300">Test Your Toast • Q{questionIndex + 1}/{scenarios.length}</p>
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="text-xs text-gray-400 mb-1">Best</div>
-              <div className="text-lg font-bold text-white">
-                {bestByLevel[selectedLevel ?? -1]?.percentage !== undefined
-                  ? `${bestByLevel[selectedLevel ?? -1]?.percentage.toFixed(0)}%`
-                  : '—'}
-              </div>
-              {streak > 1 && (
-                <div className="text-[11px] text-orange-400 font-semibold flex items-center gap-1 justify-end mt-1">
-                  <TrendingUp className="w-3 h-3" />
-                  {streak} streak
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Progress Bar */}
-      <div className="bg-black border-b border-pink-500/20">
-        <div className="max-w-2xl mx-auto px-4 py-2">
-          <div className="h-2 bg-white/10 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-yellow-400 to-orange-500 transition-all duration-300"
-              style={{ width: `${((questionIndex + 1) / Math.max(1, scenarios.length)) * 100}%` }}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Scrollable Game Content */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden pb-safe-offset-32 pb-8">
-        <div className="max-w-2xl mx-auto px-4 pt-2 pb-6">
-        {loadingScenarios ? (
-          <Card variant="surface" className="mb-6">
-            <CardContent className="flex items-center justify-center py-12">
-              <div className="flex flex-col items-center gap-3">
-                <Loader2 className="w-8 h-8 animate-spin text-orange-400" />
-                <p className="text-gray-300">Loading...</p>
-              </div>
-            </CardContent>
-          </Card>
-        ) : !currentScenario ? (
-          <Card variant="surface" className="mb-6">
-            <CardContent className="py-12 text-center text-gray-300">
-              Nothing to play right now. Please check back soon.
-            </CardContent>
-          </Card>
-        ) : (
-          <>
-            <Card variant="surface" className="mb-6">
-              <CardHeader>
-                <div className="inline-block px-3 py-1 bg-orange-500/20 text-orange-300 rounded-full text-sm font-semibold mb-3">
-                  {currentScenario.personality}
-                </div>
-                <CardTitle className="text-lg leading-relaxed text-white">{currentScenario.situation}</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {currentScenario.options.map((option, index) => {
-                  const isSelected = selectedOption === index;
-                  const isCorrectAnswer = index === correctDisplayedIndex;
-
-                  let buttonClass = "w-full text-left p-4 rounded-lg border-2 transition-all ";
-
-                  if (showFeedback) {
-                    if (isCorrectAnswer) {
-                      buttonClass += "border-green-500/60 bg-green-500/10 text-green-200 shadow-green-500/10 shadow-md";
-                    } else if (isSelected && !isCorrectAnswer) {
-                      buttonClass += "border-red-500/60 bg-red-500/10 text-red-200";
-                    } else {
-                      buttonClass += "border-white/10 bg-white/5 text-gray-400";
-                    }
-                  } else if (isSelected) {
-                    // Levels 3-5 have no color-coded feedback (answer is
-                    // revealed later), but the tap still needs a visible
-                    // "registered" state - otherwise the button looks
-                    // identical to unanswered and invites a second tap.
-                    buttonClass += "border-pink-500/60 bg-pink-500/10 text-white";
-                  } else {
-                    buttonClass += "border-pink-500/20 bg-black/40 text-gray-100 hover:border-orange-400 hover:bg-orange-500/10 cursor-pointer active:scale-98 transition-transform";
-                  }
-
-                  return (
-                    <button
-                      key={index}
-                      onClick={() => handleOptionSelect(index)}
-                  className={buttonClass}
-                  disabled={showFeedback || selectedOption !== null}
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="flex-shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center mt-0.5">
-                      {showFeedback && isCorrectAnswer && <span className="text-green-600 font-bold">✓</span>}
-                      {showFeedback && isSelected && !isCorrectAnswer && <span className="text-red-600 font-bold">✕</span>}
-                    </div>
-                    <span className="flex-1 leading-relaxed">{option}</span>
-                  </div>
-                </button>
+      <GameShell
+        title="Test Your Toast"
+        screenKey="levels"
+        action={
+          <IconButton aria-label="Clear my scores" title="Clear my scores" className="text-white" onClick={() => { tapLight(); setConfirmClear((v) => !v); }}>
+            <Trash2 />
+          </IconButton>
+        }
+      >
+        {confirmClear && <ConfirmClear onConfirm={handleClear} onCancel={() => setConfirmClear(false)} />}
+        <div className="dl-rise">
+          <h2 className="text-xl font-bold text-white">Pick a level</h2>
+          <p className="mt-1 mb-4 text-sm text-gray-400">Real chat moments. The higher the level, the trickier they get.</p>
+          <div className="space-y-3">
+            {LEVEL_NUMBERS.map((level) => {
+              const cfg = levelConfig(level);
+              return (
+                <LevelCard
+                  key={level}
+                  level={level}
+                  name={cfg.name}
+                  detail={`${cfg.difficulty} · ${cfg.questionCount} questions`}
+                  starClass="fill-yellow-400 text-yellow-400"
+                  badge={cfg.suddenDeath ? 'Sudden death' : undefined}
+                  best={bestByLevel[level]?.percentage}
+                  onClick={() => { tapLight(); void startLevel(level); }}
+                />
               );
             })}
-          </CardContent>
-        </Card>
+          </div>
+          <div className="mt-4"><TopScores results={best3} /></div>
+        </div>
+      </GameShell>
+    );
+  }
 
-        {/* Feedback Card */}
-        {showFeedback && (
-          <Card className={`mb-6 border-2 bg-neutral-900 ${isCorrect ? 'border-green-500/60' : 'border-orange-500/60'}`}>
-            <CardContent className="pt-6">
-              <p className="text-lg leading-relaxed mb-4 text-gray-100">
-                {isCorrect ? currentScenario.feedback.correct : currentScenario.feedback.incorrect}
-              </p>
-              <Button variant={isCorrect ? 'success' : 'primary'} size="lg" className="w-full"
-                onClick={handleNext}
-               
+  if (phase === 'loading') {
+    return (
+      <GameShell title="Test Your Toast" screenKey="loading">
+        <div className="dl-delayed flex flex-col items-center gap-3 py-16 text-gray-300" role="status">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-orange-400 border-t-transparent motion-reduce:animate-none" aria-hidden="true" />
+          <p>Loading...</p>
+        </div>
+      </GameShell>
+    );
+  }
+
+  if (phase === 'error') {
+    return (
+      <GameShell title="Test Your Toast" screenKey="error">
+        <LoadError onRetry={() => void startLevel(levelTried)} />
+        <div className="mt-3 flex justify-center">
+          <Button variant="quiet" size="md" className="text-gray-300" onClick={() => setPhase('levels')}>Choose another level</Button>
+        </div>
+      </GameShell>
+    );
+  }
+
+  // ------------------------------------------------------------------------------------------------------ result
+  if (phase === 'result' && outcome) {
+    const rating = rateToast(outcome.correct, outcome.total, outcome.endedEarly);
+    const bestPct = bestByLevel[outcome.level]?.percentage;
+    return (
+      <GameShell title="Test Your Toast" status="Your result" progress={1} progressClass="from-yellow-400 to-orange-500" screenKey="result">
+        <section className="dl-rise rounded-card border border-white/10 bg-surface p-5 text-center text-white shadow-dl-md sm:p-6">
+          <Trophy className="mx-auto mb-3 h-14 w-14 text-yellow-400" aria-hidden="true" />
+          <h2 className="text-2xl font-bold">{rating.title}</h2>
+          <p className="mt-1 text-gray-300">{rating.message}</p>
+          <div className="my-5 rounded-xl border border-pink-500/20 bg-black/50 p-5">
+            <div className="text-5xl font-extrabold tabular-nums">{outcome.percentage.toFixed(0)}%</div>
+            <p className="mt-1 text-sm text-gray-300">Level {outcome.level} · {outcome.correct} / {outcome.total} correct</p>
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-gray-400">
+              {outcome.bestStreak >= 2 && (
+                <span className="inline-flex items-center gap-1 text-orange-300"><Flame className="h-3.5 w-3.5" aria-hidden="true" />{t('games.bestStreak', 'Best streak: {{n}}', { n: outcome.bestStreak })}</span>
+              )}
+              <span>Best for this level: {bestPct !== undefined ? `${bestPct.toFixed(0)}%` : '-'}</span>
+            </div>
+            {!outcome.endedEarly && <SavedNote newBest={outcome.newBest} />}
+          </div>
+
+          {outcome.answers.length > 0 && (
+            <div className="mb-5 text-left">
+              <button
+                type="button"
+                aria-expanded={reviewOpen}
+                onClick={() => setReviewOpen((v) => !v)}
+                className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400"
               >
-                {questionIndex < scenarios.length - 1 ? 'Next question' : 'See results'}
-              </Button>
-            </CardContent>
-          </Card>
-        )}
-        </>
-        )}
+                {t('games.review.title', 'Review your answers')} ({outcome.answers.length})
+                <ChevronDown className={`h-4 w-4 transition-transform [transition-duration:var(--dl-dur-fast)] ${reviewOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+              </button>
+              {reviewOpen && (
+                <ul className="dl-rise mt-3 space-y-3">
+                  {outcome.answers.map((a, i) => (
+                    <li key={`${a.scenario.id}-${i}`} className="rounded-xl border border-white/10 bg-black/40 p-3 text-sm">
+                      <p className="font-semibold text-gray-100">{a.scenario.situation}</p>
+                      <p className={`mt-2 flex items-start gap-2 ${a.correct ? 'text-green-300' : 'text-red-300'}`}>
+                        {a.correct ? <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> : <X className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />}
+                        <span><span className="font-semibold">{t('games.review.you', 'You')}:</span> {a.scenario.options[a.picked]}</span>
+                      </p>
+                      {!a.correct && (
+                        <p className="mt-1.5 flex items-start gap-2 text-green-300">
+                          <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span><span className="font-semibold">{t('games.review.best', 'Best reply')}:</span> {a.scenario.options[a.scenario.correctIndex]}</span>
+                        </p>
+                      )}
+                      <p className="mt-2 text-xs leading-relaxed text-gray-400">{a.correct ? a.scenario.feedback.correct : a.scenario.feedback.incorrect}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          <Button variant="primary" size="lg" className="w-full" onClick={() => void startLevel(outcome.level)}>Play level {outcome.level} again</Button>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <Button variant="line" size="lg" className="px-3 text-white" onClick={() => setPhase('levels')}>Choose level</Button>
+            <Button variant="line" size="lg" className="px-3 text-white" onClick={() => navigate('/games')}>Back to games</Button>
+          </div>
+        </section>
+      </GameShell>
+    );
+  }
+
+  // -------------------------------------------------------------------------------------------------------- play
+  if (!run) return null;
+  const scenario = run.scenarios[run.index];
+  const cfg = levelConfig(run.level);
+  const answered = run.picked !== null;
+  const isCorrect = run.picked === scenario.correctIndex;
+  const isLast = run.index + 1 >= run.scenarios.length;
+
+  return (
+    <GameShell
+      title="Test Your Toast"
+      status={`${run.index + 1}/${run.scenarios.length}`}
+      progress={(run.index + (answered && cfg.instantFeedback ? 1 : 0)) / run.scenarios.length}
+      progressClass="from-yellow-400 to-orange-500"
+      screenKey={`play-${run.index}`}
+    >
+      {run.index === 0 && run.fresh && <FreshNote what="situation in this mix" />}
+      <div key={`${scenario.id}-${run.index}`} className="dl-rise">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="inline-block rounded-full bg-orange-500/20 px-3 py-1 text-sm font-semibold text-orange-300">{scenario.personality}</span>
+          {run.streak > 1 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-orange-300">
+              <Flame className="h-3.5 w-3.5" aria-hidden="true" />{run.streak}
+            </span>
+          )}
+          {cfg.suddenDeath && <span className="rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-gray-300">Sudden death</span>}
+        </div>
+        <h2 className="mb-4 text-lg font-semibold leading-relaxed text-white">{scenario.situation}</h2>
+        <div className="space-y-2.5">
+          {scenario.options.map((option, index) => {
+            const isRight = index === scenario.correctIndex;
+            const isPicked = run.picked === index;
+            let state: Parameters<typeof optionClass>[0] = 'idle';
+            if (answered && cfg.instantFeedback) state = isRight ? 'right' : isPicked ? 'wrong' : 'dim';
+            else if (isPicked) state = 'picked';
+            return (
+              <button key={index} type="button" disabled={answered} onClick={() => choose(index)} className={optionClass(state)}>
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-bold" aria-hidden="true">
+                  {answered && cfg.instantFeedback && isRight ? <Check className="h-3.5 w-3.5" /> : answered && cfg.instantFeedback && isPicked ? <X className="h-3.5 w-3.5" /> : LETTERS[index]}
+                </span>
+                <span className="flex-1">{option}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
-    </div>
+
+      {answered && cfg.instantFeedback && (
+        <div ref={feedbackRef} className={`dl-rise mt-4 scroll-mb-4 rounded-card border-2 bg-neutral-900 p-4 ${isCorrect ? 'border-green-500/60' : 'border-orange-500/60'}`}>
+          {run.justBonus && <p className="mb-1 text-xs font-bold uppercase tracking-wide text-yellow-300">{t('games.streakBonus', 'Streak bonus +1')}</p>}
+          <p className="text-base leading-relaxed text-gray-100">{isCorrect ? scenario.feedback.correct : scenario.feedback.incorrect}</p>
+          <Button variant={isCorrect ? 'success' : 'primary'} size="lg" className="mt-4 w-full" onClick={() => advance(run)}>
+            {isLast ? 'See results' : 'Next question'}
+          </Button>
+        </div>
+      )}
+    </GameShell>
   );
 };
 

@@ -1,4 +1,5 @@
 import type { FavoriteEntry } from '@/constants/favorites';
+import type { PromptAnswer } from '@/constants/prompts';
 
 export const initialFormData = {
   firstName: '',
@@ -46,6 +47,12 @@ export const initialFormData = {
   socialMedia: '',
   // Vibe (optional): stored in the existing favorites jsonb (see constants/vibe.ts)
   values: [] as string[],
+  // Prompts + "more about me" (optional): same hidden Vibe entry / original columns the Profile tab edits
+  prompts: [] as PromptAnswer[],
+  faith: '',
+  diet: '',
+  pronouns: [] as string[],
+  hometown: '',
   musicGenres: [] as string[],
   musicArtists: [] as string[],
   musicLink: '',

@@ -26,7 +26,8 @@
     "findYourPerfectMatch": "ابحث عن شريكك المثالي",
     "findYour": "ابحث عن",
     "perfectMatch": "شريكك المثالي 💖",
-    "clickToClose": "انقر للإغلاق"
+    "clickToClose": "انقر للإغلاق",
+    "notSet": "غير محدد"
   },
   "auth": {
     "signIn": "تسجيل الدخول",
@@ -105,7 +106,13 @@
     "passwordUpdated": "تم تحديث كلمة المرور. يمكنك الآن تسجيل الدخول.",
     "passwordHint": "6 أحرف على الأقل",
     "setNewPasswordTitle": "تعيين كلمة مرور جديدة",
-    "signInTakingLong": "يستغرق تسجيل الدخول وقتًا أطول من المتوقع. يرجى المحاولة مرة أخرى."
+    "signInTakingLong": "يستغرق تسجيل الدخول وقتًا أطول من المتوقع. يرجى المحاولة مرة أخرى.",
+    "backToSignIn": "العودة إلى تسجيل الدخول",
+    "orContinueWith": "أو تابع عبر",
+    "openingGoogleSignIn": "جارٍ فتح تسجيل الدخول بواسطة Google...",
+    "accountExists": "لديك حساب بهذا البريد الإلكتروني بالفعل. سجّل الدخول بدلاً من ذلك.",
+    "noConnection": "أنت غير متصل بالإنترنت",
+    "checkConnection": "تحقق من اتصالك وحاول مرة أخرى."
   },
   "profile": {
     "unsavedCrop": "قص غير محفوظ",
@@ -285,7 +292,36 @@
       "values": "ما يهمّك أكثر",
       "genres": "الموسيقى التي تحبها",
       "empty": "اضغط تعديل للإضافة - يساعدنا ذلك في إيجاد توافق أفضل."
-    }
+    },
+    "selectFavorites": "اختر المفضلات",
+    "matchingPreferences": "تفضيلات التطابق",
+    "locationPreferences": "الموقع",
+    "chooseFavorites": "اختر حتى 3 من المفضلات",
+    "updatesTitle": "تحديثات الملف الشخصي",
+    "loadingUpdates": "جارٍ تحميل التحديثات...",
+    "allCaughtUp": "اطلعت على كل شيء",
+    "noNewUpdates": "لا توجد تحديثات جديدة.",
+    "dobChangeNote": "تريد تغيير تاريخ ميلادك؟ تواصل مع الدعم.",
+    "unlockCountries": "فتح دول أخرى",
+    "unlockCountriesDescription": "اختر حتى 3 دول إضافية (Premium).",
+    "unlockCountriesInfo": "يتيح لك Premium اكتشاف أشخاص في حتى 3 دول إضافية.",
+    "selectedCountries": "المحددة",
+    "yourCountry": "بلدك",
+    "currentlyUnlocked": "المفتوحة حاليًا",
+    "manageCountries": "إدارة الدول",
+    "selectCountries": "اختيار الدول",
+    "countriesUnlocked": "تم فتح الدول",
+    "countriesUnlockedDescription": "سترى الآن أشخاصًا من هذه الدول في DripCheck.",
+    "errorSavingCountries": "تعذّر حفظ دولك. يرجى المحاولة مرة أخرى.",
+    "countriesLimitReached": "هذه 3 دول، وهو الحد الأقصى. أزل واحدة لاختيار أخرى.",
+    "approximateLocation": "موقع تقريبي",
+    "approximateLocationDescription": "لم نتمكن من تحديد مدينتك بدقة. ستظل ترى أشخاصًا في منطقتك.",
+    "locationRequired": "الموقع مطلوب",
+    "locationRequiredDescription": "أضف مدينتك لنعرض لك أشخاصًا قريبين.",
+    "languages": "اللغات",
+    "pets": "الحيوانات الأليفة",
+    "socialMedia": "وسائل التواصل الاجتماعي",
+    "advertisement": "إعلان"
   },
   "discover": {
     "discover": "DripCheck",
@@ -337,7 +373,8 @@
       "profileCompletionRequired": "",
       "profileCompletionMessage": "أضف 30٪ من المعلومات إلى ملفك الشخصي لمواصلة التمرير — من أجل العدالة.",
       "dailyLimitReached": "تم الوصول إلى الحد اليومي",
-      "dailyLimitMessage": "لقد وصلت إلى حد التمرير الخاص بك."
+      "dailyLimitMessage": "لقد وصلت إلى حد التمرير الخاص بك.",
+      "premiumDailyLimitMessage": "وصلت إلى حد التمرير اليوم. عد قريبًا لتجد أشخاصًا جددًا."
     },
     "actions": {
       "pass": "تخطي",
@@ -386,7 +423,8 @@
       "perfectDate": "الموعد الأول المثالي",
       "lastGoogled": "آخر ما بحثت عنه في جوجل",
       "topArtist": "الفنان المفضل: {{artists}}",
-      "topArtists": "الفنانون المفضلون: {{artists}}"
+      "topArtists": "الفنانون المفضلون: {{artists}}",
+      "lookingForCasual": "يبحث عن علاقة غير رسمية"
     },
     "modeForYou": "لك",
     "modeSignMatch": "Sign Match",
@@ -402,7 +440,16 @@
     "caption": {
       "sharedInterest": "كلاكما يحب {{interest}}",
       "youBothLike": "كلاكما يحب"
-    }
+    },
+    "upgradeForMoreCountries": "انتقل إلى Premium لتتعرّف على أشخاص في حتى 3 دول إضافية، مع تمريرات غير محدودة.",
+    "upgradeForMoreCountriesButton": "افتح المزيد من الدول",
+    "energyHint": "الأهداف نفسها وشخصية متقاربة. الأقرب أولاً",
+    "modeEnergy": "طاقتي",
+    "emptyEnergyTitle": "لا توجد تطابقات طاقة الآن",
+    "emptyEnergyDesc": "عد قريبًا. ينضم أشخاص جدد كل يوم.",
+    "energyNeedsProfileTitle": "أخبرنا عن طاقتك",
+    "energyNeedsProfileDesc": "حدّد هدفك وشخصيتك في ملفك الشخصي لتتعرّف على من يناسبك.",
+    "energyNeedsProfileCta": "تحديد شخصيتي"
   },
   "matches": {
     "matches": "التطابقات",
@@ -435,7 +482,24 @@
     "refreshing": "جاري التحديث...",
     "error": "خطأ",
     "failedToRefresh": "فشل تحديث الأشخاص الذين أعجبوا بك",
-    "noDetailsYet": "لم تتم مشاركة تفاصيل إضافية بعد."
+    "noDetailsYet": "لم تتم مشاركة تفاصيل إضافية بعد.",
+    "peopleCount_zero": "{{count}} أشخاص",
+    "peopleCount_one": "{{count}} شخص",
+    "peopleCount_two": "{{count}} شخصان",
+    "peopleCount_few": "{{count}} أشخاص",
+    "peopleCount_many": "{{count}} شخصًا",
+    "peopleCount_other": "{{count}} شخص",
+    "emptyTitle": "إعجاباتك ستظهر هنا",
+    "emptyBody": "كل تمريرة تلفت الأنظار إليك. ألقِ التحية على بضعة أشخاص اليوم وستصلك أولى الإعجابات قريبًا.",
+    "emptyCta": "ابدأ التمرير",
+    "emptySecondary": "تحسين ملفي الشخصي",
+    "teaserHint_zero": "{{count}} أشخاص أعجبوا بك. انتقل إلى Premium لتعرف من هم وتبادلهم الإعجاب.",
+    "teaserHint_one": "{{count}} شخص أعجب بك. انتقل إلى Premium لتعرف من هو وتبادله الإعجاب.",
+    "teaserHint_two": "{{count}} شخصان أعجبا بك. انتقل إلى Premium لتعرف من هما وتبادلهما الإعجاب.",
+    "teaserHint_few": "{{count}} أشخاص أعجبوا بك. انتقل إلى Premium لتعرف من هم وتبادلهم الإعجاب.",
+    "teaserHint_many": "{{count}} شخصًا أعجبوا بك. انتقل إلى Premium لتعرف من هم وتبادلهم الإعجاب.",
+    "teaserHint_other": "{{count}} شخص أعجبوا بك. انتقل إلى Premium لتعرف من هم وتبادلهم الإعجاب.",
+    "likedYouWhen": "أعجب بك {{when}}"
   },
   "chat": {
     "messages": "الرسائل",
@@ -529,7 +593,32 @@
     "typingAria": "{{name}} يكتب",
     "today": "اليوم",
     "copy": "نسخ",
-    "copied": "تم نسخ الرسالة"
+    "copied": "تم نسخ الرسالة",
+    "cannotSend": "لا يمكن إرسال هذه الرسالة",
+    "cannotMessagePerson": "لا يمكنك مراسلة هذا الشخص.",
+    "tooLong": "رسالة طويلة جدًا. اجعلها أقل من {{max}} حرفًا.",
+    "clearSearch": "مسح البحث",
+    "deleted": "تم حذف هذه الرسالة",
+    "headingYes": "نعم",
+    "headingNo": "لا",
+    "headingNoted": "شكرًا، تم تسجيل ذلك",
+    "answerNotSaved": "تعذّر حفظ إجابتك. يرجى المحاولة مرة أخرى.",
+    "activeNow": "نشط الآن",
+    "lastSeenMinutesAgo": "آخر ظهور قبل {{minutes}} د",
+    "lastSeenHoursAgo": "آخر ظهور قبل {{hours}} س",
+    "lastSeenDaysAgo": "آخر ظهور قبل {{days}} ي",
+    "lastSeenLongAgo": "غير متصل",
+    "deleteChat": "حذف المحادثة",
+    "deleteChatTitle": "حذف المحادثة؟",
+    "deleteChatConfirm": "سيؤدي هذا إلى إزالة محادثتك مع {{name}} وإلغاء التطابق بينكما. لا يمكن التراجع عن ذلك.",
+    "cancel": "إلغاء",
+    "chatDeleted": "تم حذف المحادثة",
+    "chatDeletedDescription": "تمت إزالة هذه المحادثة من قائمتك.",
+    "failedToDeleteChat": "تعذّر حذف المحادثة. يرجى المحاولة مرة أخرى.",
+    "thankYouYes": "هذا رائع",
+    "thankYouNo": "فهمت",
+    "keepTheConversationGoing": "واصل المحادثة وانظر إلى أين ستصل!",
+    "weWillCleanThingsUp": "لا تقلق. سنساعدك في العثور على من يناسبك."
   },
   "premium": {
     "goPremium": "الترقية إلى Premium",
@@ -579,6 +668,26 @@
       "allFutureFeatures": {
         "name": "جميع الميزات المستقبلية",
         "premium": "مشمول للأبد!"
+      },
+      "adFrequency": {
+        "name": "عدد الإعلانات",
+        "free": "كل 5 تمريرات",
+        "premium": "إعلانات أقل"
+      },
+      "unlockCountries": {
+        "name": "فتح دول أخرى",
+        "free": "بلدك فقط",
+        "premium": "حتى 3 دول إضافية"
+      },
+      "circleUp": {
+        "name": "Circle Up",
+        "free": "اقتراحات أساسية",
+        "premium": "اقتراحات أكثر"
+      },
+      "filteredSearch": {
+        "name": "البحث بالتصفية",
+        "free": "غير متاح",
+        "premium": "عوامل تصفية للعثور على من يناسبك"
       }
     },
     "upgradeButton": "الترقية إلى المميز الآن",
@@ -759,7 +868,9 @@
     "cancel": "إلغاء",
     "delete": "حذف",
     "tooOldTitle": "فات الأوان للحذف للجميع",
-    "tooOldDescription": "هذه الرسالة أقدم من 24 ساعة - لا يزال بإمكانك حذفها بالنسبة لك فقط."
+    "tooOldDescription": "هذه الرسالة أقدم من 24 ساعة - لا يزال بإمكانك حذفها بالنسبة لك فقط.",
+    "everyoneBody": "ستُزال لدى كليكما.",
+    "meBody": "ستُزال من عرضك أنت فقط."
   },
   "reportModal": {
     "title": "الإبلاغ عن الصورة",
@@ -786,7 +897,9 @@
     "success": "تم الإبلاغ! شكراً لك.",
     "blockSuccess": {
       "title": "تم الحظر!",
-      "message": "الآن اسحب بعيداً ولن يظهروا مرة أخرى."
+      "message": "الآن اسحب بعيداً ولن يظهروا مرة أخرى.",
+      "undo": "تراجع",
+      "undoing": "جارٍ التراجع..."
     }
   },
   "userProfileModal": {
@@ -800,7 +913,8 @@
       "workEducation": "العمل والتعليم",
       "personality": "الشخصية",
       "funFacts": "حقائق ممتعة",
-      "interests": "الاهتمامات"
+      "interests": "الاهتمامات",
+      "favorites": "المفضلات"
     },
     "lookingFor": {
       "interestedIn": "مهتم بـ:",
@@ -1067,7 +1181,29 @@
       "educationRequired": "المستوى التعليمي مطلوب",
       "needTwoApprovedPhotos": "تحتاج إلى صورتين موافق عليهما على الأقل لإكمال ملفك الشخصي",
       "reuploadPhotos": "يرجى إعادة تحميل صورتيك لإكمال ملفك الشخصي"
-    }
+    },
+    "uploadPhotos": "تحميل الصور",
+    "addPhotos": "أضف صورتين على الأقل",
+    "bio": "نبذة",
+    "bioPlaceholder": "أخبرنا عن نفسك...",
+    "lifestyle": "نمط الحياة",
+    "smoking": "التدخين",
+    "drinking": "الشرب",
+    "exercise": "التمرين",
+    "sleep": "جدول النوم",
+    "workEducation": "العمل والتعليم",
+    "personality": "الشخصية",
+    "introvertExtrovert": "انطوائي ← منفتح",
+    "plannerSpontaneous": "مخطط ← عفوي",
+    "organizedMessy": "منظم ← فوضوي",
+    "funFacts": "حقائق ممتعة",
+    "funFact": "معلومة طريفة عني",
+    "perfectDate": "موعدي الأول المثالي",
+    "lastGoogled": "آخر ما بحثت عنه في جوجل",
+    "interests": "الاهتمامات",
+    "selectInterests": "اختر اهتماماتك",
+    "saveProfile": "حفظ الملف الشخصي",
+    "skipForNow": "تخطَّ الآن"
   },
   "termsAcceptance": {
     "cardTitle": "شروط الخدمة",
@@ -1141,7 +1277,11 @@
     "levelUpToday": "عد غدًا للمستوى {{level}}.",
     "priorityHint": "حافظ على تتابعك لتحظى بالأولوية في التطابقات المميزة.",
     "continue": "متابعة",
-    "levelComplete": "🎉 اكتمل المستوى {{level}}!"
+    "levelComplete": "🎉 اكتمل المستوى {{level}}!",
+    "daysToNextLevel_zero": "{{count}} أيام للمستوى {{level}}",
+    "daysToNextLevel_two": "{{count}} يومان للمستوى {{level}}",
+    "daysToNextLevel_few": "{{count}} أيام للمستوى {{level}}",
+    "daysToNextLevel_many": "{{count}} يومًا للمستوى {{level}}"
   },
   "onboarding": {
     "progress": "تقدّم التسجيل",
@@ -1216,7 +1356,8 @@
       },
       "celebrate": {
         "title": "لقد دخلت!",
-        "hint": "هل تريد أن يتألق ملفك الشخصي؟"
+        "hint": "هل تريد أن يتألق ملفك الشخصي؟",
+        "hintRequired": "بضع لمسات أخيرة، وبعدها تنتظرك علاقات حقيقية."
       },
       "values": {
         "title": "ما الذي يهمّك أكثر؟",
@@ -1225,10 +1366,21 @@
       "music": {
         "title": "ماذا تسمع؟",
         "hint": "اختر نوعك الموسيقي - نطابق أيضاً حسب الذوق."
+      },
+      "prompts": {
+        "title": "أضف بداية للحوار",
+        "hint": "اختر سؤالًا وأجب عنه بكلماتك."
+      },
+      "about": {
+        "title": "قليل من التفاصيل عنك",
+        "hint": "كل ذلك اختياري. شارك ما تشاء فقط."
       }
     },
     "face": {
-      "done": "تم التحقق من الوجه"
+      "done": "تم التحقق من الوجه",
+      "verify": "تحقق",
+      "doneSubRegister": "سنحفظه عند إكمال التسجيل.",
+      "doneSubComplete": "سنحفظه عند إكمال ملفك الشخصي."
     },
     "photos": {
       "tipsLink": "نصائح الصور",
@@ -1237,7 +1389,17 @@
       "crop": "قص الصورة",
       "remove": "إزالة الصورة",
       "main": "الرئيسية",
-      "approved": "مقبولة"
+      "approved": "مقبولة",
+      "checkedAtEnd": "سنفحص هذه الصورة عند إنهائك",
+      "inReview": "بانتظار مراجعة سريعة",
+      "addOne": "إضافة صورة",
+      "suggested": {
+        "google": "من حسابك في Google",
+        "gravatar": "من Gravatar الخاص بك",
+        "sub": "أُضيفت كصورتك الرئيسية. احتفظ بها أو غيّرها.",
+        "change": "تغيير",
+        "remove": "إزالة"
+      }
     },
     "promo": {
       "toggle": "هل لديك رمز ترويجي؟"
@@ -1303,6 +1465,53 @@
       "link": "شارك أغنية أو قائمة تشغيل",
       "linkHelp": "تُشغَّل مباشرة على ملفك.",
       "linkInvalid": "الصق رابط Spotify أو Apple Music أو YouTube أو SoundCloud أو Deezer أو Audiomack أو TIDAL."
+    },
+    "dob": {
+      "day": "اليوم",
+      "month": "الشهر",
+      "year": "السنة"
+    },
+    "signs": {
+      "label": "العلامة الثقافية",
+      "about": "ما العلامات الثقافية؟",
+      "aboutText": "اختر الرمز الذي يشبهك أكثر. يظهر في ملفك الشخصي ويدعم Sign Match.",
+      "aboutGroup": "حول هذه العلامات",
+      "showMeanings": "إظهار معنى كل علامة",
+      "hideMeanings": "إخفاء المعاني",
+      "browse": "تصفّح علامات أخرى",
+      "picked": "تم اختيار {{count}}",
+      "chosen": "مختارة",
+      "pickOne": "اختر واحدة"
+    },
+    "guide": {
+      "title": "صور جيدة",
+      "subtitle": "صور واضحة وحديثة لك وحدك.",
+      "goodHeading": "افعل",
+      "avoidHeading": "تجنّب",
+      "neverHeading": "ممنوع",
+      "neverNote": "نفحص كل صورة ونزيل هذه الأنواع للحفاظ على أمان الجميع.",
+      "examplesNote": "صور توضيحية وليست لأعضاء حقيقيين.",
+      "cta": "حسنًا",
+      "peekTitle": "ما الصورة الجيدة؟",
+      "peekSub": "شاهد بعض الأمثلة",
+      "good": {
+        "clearFace": "وجه واضح",
+        "naturalSmile": "أنت وحدك",
+        "fullLength": "الجسم كاملًا",
+        "activity": "وأنت تفعل ما تحب"
+      },
+      "avoid": {
+        "hiddenFace": "وجه مخفي",
+        "group": "صور جماعية",
+        "filter": "الفلاتر",
+        "dark": "مظلمة أو غير واضحة",
+        "screenshot": "لقطات الشاشة والميمز"
+      },
+      "never": {
+        "nudity": "عري",
+        "children": "أطفال وحدهم",
+        "someoneElse": "صور شخص آخر"
+      }
     }
   },
   "circleUp": {
@@ -1326,7 +1535,8 @@
     "callEnded": "انتهت المكالمة",
     "callEndedBody": "شكرًا على التواصل.",
     "findNew": "ابحث عن شخص جديد",
-    "backToCircle": "العودة إلى Circle"
+    "backToCircle": "العودة إلى Circle",
+    "upgradeCta": "الترقية إلى Premium"
   },
   "rating": {
     "title": "هل تحب DripLove؟",
@@ -1345,7 +1555,20 @@
     "cat_photos": "الصور والتحقق",
     "cat_payments": "المدفوعات",
     "cat_bug": "الأخطاء والسرعة",
-    "cat_other": "أخرى"
+    "cat_other": "أخرى",
+    "thanksTitle": "شكرًا لتقييمك DripLove",
+    "thanksBody": "بفضلك يجد المزيد من الناس الحب الحقيقي.",
+    "cat_zero": "أخرى",
+    "cat_one": "أخرى",
+    "cat_two": "أخرى",
+    "cat_few": "أخرى",
+    "cat_many": "أخرى",
+    "checkinTitle": "هل تحب DripLove؟",
+    "checkinBody": "أخبرنا كيف تسير الأمور حتى الآن.",
+    "checkinYes": "نعم، أحبه",
+    "checkinNo": "ليس تمامًا",
+    "checkinWhyTitle": "شاركنا السبب",
+    "checkinWhySubtitle": "أخبرنا بما لا يعمل. رسالتك تصل مباشرة إلى فريقنا."
   },
   "permissions": {
     "title": {
@@ -1493,7 +1716,26 @@
     "many": "الكثير",
     "members": "أعضاء",
     "worldwideHint": "إجمالي التطبيق بالكامل",
-    "pickCountries": "اختر دولك"
+    "pickCountries": "اختر دولك",
+    "newPicksInDays": "اختيارات جديدة خلال {{count}} يوم",
+    "newPicksInHours": "اختيارات جديدة خلال {{count}} س",
+    "newPicksInMinutes": "اختيارات جديدة خلال {{count}} د",
+    "luckySwipeUsed": "استخدمت تمريرتك المحظوظة!",
+    "seeMoreTrial": "ابدأ تجربة مجانية لرؤية المزيد الآن",
+    "seeMorePremium": "انتقل إلى Premium لرؤية المزيد الآن",
+    "nobodyNew": "لا يوجد أحد جديد لعرضه الآن.",
+    "meetMoreTitle": "تعرّف على المزيد من الأشخاص",
+    "meetMoreBody": "انتقل إلى Premium لإضافة المزيد من الدول",
+    "refilling": "جارٍ التعبئة",
+    "moreComing": "المزيد قادم",
+    "seenEveryone": "لقد شاهدت الجميع حاليًا.",
+    "refillingBody": "اختيارات جديدة في الطريق",
+    "emptyPoolTitle": "لا أحد جديد بالقرب منك الآن",
+    "emptyPoolBody": "جرّب مسافة أوسع لتتعرّف على المزيد، أو عد قريبًا.",
+    "emptyPoolCta": "تغيير مسافتي",
+    "keepBrowsing": "واصل التصفح",
+    "backToCircle": "العودة إلى Circle",
+    "upgradeCta": "الترقية إلى Premium"
   },
   "icebreaker": {
     "errors": {
@@ -1538,7 +1780,9 @@
       "sentBody": "سنخبرك إذا ردّ {{name}}.",
       "sentTitle": "تم الإرسال!",
       "title": "كن أول من يقول مرحبًا",
-      "more": "المزيد من الأفكار"
+      "more": "المزيد من الأفكار",
+      "sentBodyPlain": "أمام {{name}} 24 ساعة للرد.",
+      "sub": "تبدأ محادثة. أمام {{name}} 24 ساعة للرد."
     },
     "someone": "شخص ما",
     "title": "اكسر الجليد",
@@ -1574,7 +1818,35 @@
       "smile": "ابتسامتك يصعب تجاهلها. ما القصة وراءها؟ ✨",
       "dance": "كن صريحًا: هل ترقص بشكل رائع أم تجيد التظاهر؟ 💃",
       "love": "كيف يبدو الموعد الأول المثالي بالنسبة لك؟ 💕"
-    }
+    },
+    "chatTimer": {
+      "toReply": "للرد",
+      "toReplyAria": "متبقٍ {{time}} للرد",
+      "waiting": "بانتظار الرد",
+      "waitingAria": "بانتظار الرد، متبقٍ {{time}}"
+    },
+    "inline": {
+      "label": "اكسر الجليد",
+      "hint": "كن أول من يقول مرحبًا",
+      "hints": [
+        "لا أحد يدري",
+        "جرّب حظك",
+        "بادر بالخطوة الأولى",
+        "تحية واحدة قد تغيّر كل شيء",
+        "هيا، قل مرحبًا"
+      ],
+      "openChat": "فتح المحادثة",
+      "sent": "تم إرسال التحية",
+      "renews": "فرص جديدة بعد {{time}}",
+      "usedUp": "استُخدمت كلها هذا الأسبوع"
+    },
+    "renewing": {
+      "title": "استخدمت كل الـ {{limit}} هذا الأسبوع",
+      "body": "{{limit}} تحيات جديدة بعد {{time}}.",
+      "bodyNoTime": "{{limit}} تحيات جديدة كل 7 أيام.",
+      "ok": "حسنًا"
+    },
+    "notAvailable": "غير متاح بعد. حاول لاحقًا."
   },
   "music": {
     "theyLove": "الموسيقى المفضلة",
@@ -1597,5 +1869,341 @@
     "retry": "حاول مرة أخرى",
     "cantPlay": "لا يمكن تشغيل هذا الرابط داخل التطبيق",
     "cantPlayHint": "افتحه في المتصفح أو في تطبيقه الخاص."
+  },
+  "season": {
+    "newyear": "عام جديد سعيد!",
+    "valentine": "عيد حب سعيد",
+    "easter": "عيد فصح مجيد",
+    "halloween": "هالوين سعيد",
+    "thanksgiving": "عيد شكر سعيد",
+    "christmas": "عيد ميلاد مجيد",
+    "newyearSub1": "ممتنون لكل شخص جعل هذا العام أدفأ.",
+    "newyearSub2": "شكرًا على جهدك وصدقك وأملك.",
+    "newyearSub3": "نتمنى أن يحمل لك هذا العام من يفهمك حقًا.",
+    "valentineSub1": "الحب يحتاج إلى شجاعة. نحن نقدّر جهدك.",
+    "valentineSub2": "هنا من أجل كل تحية، وكل موعد أول، وكل أمل.",
+    "valentineSub3": "مهما كان من تأمل في لقائه، نحن نشجعك.",
+    "easterSub1": "نتمنى لك الراحة والفرح ورفقة طيبة.",
+    "easterSub2": "ممتنون للعناية التي تمنحها لكل محادثة.",
+    "easterSub3": "بدايات جديدة، وأشخاص سعداء بوجودك.",
+    "halloweenSub1": "لا خدع هنا، فقط أشخاص حقيقيون يشجعونك.",
+    "halloweenSub2": "شكرًا لأنك على طبيعتك، بزي تنكري أو بدونه.",
+    "halloweenSub3": "موسم الرعب أجمل بصحبة طيبة.",
+    "thanksgivingSub1": "ممتنون لجهدك ولطفك.",
+    "thanksgivingSub2": "شكرًا لأنك تظهر على طبيعتك.",
+    "thanksgivingSub3": "هذا المجتمع أجمل بوجودك فيه.",
+    "christmasSub1": "شاكرون لك وللقلب الذي تحمله إلى هنا.",
+    "christmasSub2": "نتمنى لك الدفء والفرح وأشخاصًا يهتمون بك.",
+    "christmasSub3": "أنت من يجعل هذا المجتمع ما هو عليه.",
+    "defaultSub1": "يسعدنا وجودك هنا.",
+    "defaultSub2": "العلاقات الحقيقية تبدأ بأشخاص مثلك.",
+    "defaultSub3": "كل تحية مهمة، ونحن معك.",
+    "footer": "نحن هنا معك.",
+    "thanks": "شكرًا لك"
+  },
+  "boost": {
+    "button": {
+      "ready": "عزّز ملفك الشخصي",
+      "active": "التعزيز مفعّل",
+      "waiting": "التعزيز المجاني التالي بعد {{time}}",
+      "upsell": "عزّز في أي وقت مع Premium",
+      "activeLeft": "التعزيز مفعّل، متبقٍ {{time}}",
+      "minutes_zero": "{{count}} دقائق",
+      "minutes_one": "{{count}} دقيقة",
+      "minutes_two": "{{count}} دقيقتان",
+      "minutes_few": "{{count}} دقائق",
+      "minutes_many": "{{count}} دقيقة",
+      "minutes_other": "{{count}} دقيقة",
+      "hours_zero": "{{count}} ساعات",
+      "hours_one": "{{count}} ساعة",
+      "hours_two": "{{count}} ساعتان",
+      "hours_few": "{{count}} ساعات",
+      "hours_many": "{{count}} ساعة",
+      "hours_other": "{{count}} ساعة"
+    },
+    "launch": {
+      "title": "تم تفعيل التعزيز",
+      "sub": "أنت في صدارة DripCheck",
+      "working": "نعرضك أمام الأشخاص القريبين منك"
+    },
+    "sheet": {
+      "activeTitle": "ملفك معزَّز",
+      "activeBody": "يظهر ملفك أولاً في DripCheck حتى ينتهي المؤقت.",
+      "premiumAgain": "يمكنك التعزيز مجددًا عند انتهائه.",
+      "freeNext": "تعزيزك المجاني التالي غدًا. مع Premium، عزّز في أي وقت.",
+      "ok": "حسنًا",
+      "getPremium": "احصل على Premium",
+      "readyTitle": "عزّز ملفك الشخصي",
+      "readyBody": "يظهر ملفك أولاً في DripCheck لمدة {{minutes}} دقيقة.",
+      "tip": "نصيحة: يمرّر معظم الناس في المساء.",
+      "boostNow": "عزّز الآن",
+      "error": "تعذّر بدء التعزيز. يرجى المحاولة مرة أخرى.",
+      "waitTitle": "التعزيز المجاني التالي بعد {{time}}",
+      "waitTitleSoon": "تعزيزك المجاني جاهز تقريبًا",
+      "waitBody": "يحصل الأعضاء المجانيون على تعزيز واحد مدته {{free}} دقيقة يوميًا. يمكن لأعضاء Premium التعزيز لمدة {{premium}} دقيقة في أي وقت.",
+      "notNow": "ليس الآن",
+      "likes_zero": "{{count}} إعجابات",
+      "likes_one": "{{count}} إعجاب",
+      "likes_two": "{{count}} إعجابان",
+      "likes_few": "{{count}} إعجابات",
+      "likes_many": "{{count}} إعجابًا",
+      "likes_other": "{{count}} إعجاب",
+      "messages_zero": "{{count}} رسائل",
+      "messages_one": "{{count}} رسالة",
+      "messages_two": "{{count}} رسالتان",
+      "messages_few": "{{count}} رسائل",
+      "messages_many": "{{count}} رسالة",
+      "messages_other": "{{count}} رسالة",
+      "resultsBoth": "{{likes}} و{{messages}} حتى الآن",
+      "resultsOne": "{{what}} حتى الآن"
+    },
+    "win": {
+      "badge": "من تعزيزك",
+      "short": "تعزيز"
+    },
+    "toast": {
+      "likes_zero": "{{count}} إعجابات جديدة أثناء التعزيز",
+      "likes_one": "إعجاب جديد أثناء التعزيز",
+      "likes_two": "{{count}} إعجابان جديدان أثناء التعزيز",
+      "likes_few": "{{count}} إعجابات جديدة أثناء التعزيز",
+      "likes_many": "{{count}} إعجابًا جديدًا أثناء التعزيز",
+      "likes_other": "{{count}} إعجاب جديد أثناء التعزيز",
+      "messages_zero": "{{count}} رسائل جديدة أثناء التعزيز",
+      "messages_one": "رسالة جديدة أثناء التعزيز",
+      "messages_two": "{{count}} رسالتان جديدتان أثناء التعزيز",
+      "messages_few": "{{count}} رسائل جديدة أثناء التعزيز",
+      "messages_many": "{{count}} رسالة جديدة أثناء التعزيز",
+      "messages_other": "{{count}} رسالة جديدة أثناء التعزيز",
+      "both": "إعجابات ورسائل جديدة أثناء التعزيز",
+      "ended": "انتهى تعزيزك",
+      "endedBoth": "حصلت على إعجابات ورسائل جديدة.",
+      "endedLikes_zero": "حصلت على {{count}} إعجابات.",
+      "endedLikes_one": "حصلت على إعجاب واحد.",
+      "endedLikes_two": "حصلت على {{count}} إعجابين.",
+      "endedLikes_few": "حصلت على {{count}} إعجابات.",
+      "endedLikes_many": "حصلت على {{count}} إعجابًا.",
+      "endedLikes_other": "حصلت على {{count}} إعجاب.",
+      "endedMessages_zero": "حصلت على {{count}} رسائل.",
+      "endedMessages_one": "حصلت على رسالة واحدة.",
+      "endedMessages_two": "حصلت على {{count}} رسالتين.",
+      "endedMessages_few": "حصلت على {{count}} رسائل.",
+      "endedMessages_many": "حصلت على {{count}} رسالة.",
+      "endedMessages_other": "حصلت على {{count}} رسالة.",
+      "endedPremium": "عزّز مجددًا في أي وقت.",
+      "endedFree": "تعزيزك المجاني التالي غدًا."
+    },
+    "live": {
+      "endedTitle": "انتهى التعزيز",
+      "endedSubtitle": "ظهر ملفك أولاً لمدة {{count}} د"
+    }
+  },
+  "traits": {
+    "pets": {
+      "dog": "كلب",
+      "cat": "قطة",
+      "bird": "طائر",
+      "fish": "سمك",
+      "reptile": "زواحف",
+      "small_pet": "هامستر/أرنب",
+      "want_a_pet": "أرغب في حيوان أليف",
+      "no_pets": "بلا حيوانات أليفة",
+      "allergic": "لدي حساسية من الحيوانات الأليفة"
+    },
+    "loveStyle": {
+      "thoughtful_gestures": "اللفتات المراعية",
+      "receiving_gifts": "تلقي الهدايا",
+      "physical_touch": "اللمس الجسدي",
+      "compliments": "المجاملات",
+      "quality_time": "قضاء الوقت معًا"
+    },
+    "communication": {
+      "big_texter": "أحب المراسلة كثيرًا",
+      "phone_caller": "أحب المكالمات الهاتفية",
+      "video_chatter": "أحب مكالمات الفيديو",
+      "better_in_person": "أفضل اللقاء المباشر",
+      "bad_texter": "لا أجيد المراسلة"
+    },
+    "familyPlans": {
+      "want_children": "أريد أطفالًا",
+      "dont_want_children": "لا أريد أطفالًا",
+      "have_and_want_more": "لدي أطفال وأريد المزيد",
+      "have_and_dont_want_more": "لدي أطفال ولا أريد المزيد",
+      "not_sure": "لم أقرر بعد"
+    },
+    "socialMedia": {
+      "influencer": "من المؤثرين",
+      "socially_active": "نشاط كبير على وسائل التواصل",
+      "off_the_grid": "أبتعد عن وسائل التواصل",
+      "passive_scroller": "أتصفح دون تفاعل"
+    },
+    "faith": {
+      "christian": "المسيحية",
+      "muslim": "الإسلام",
+      "traditional": "المعتقدات التقليدية",
+      "spiritual": "روحانية دون تدين",
+      "hindu": "الهندوسية",
+      "buddhist": "البوذية",
+      "jewish": "اليهودية",
+      "agnostic": "اللاأدرية",
+      "atheist": "الإلحاد",
+      "other": "أخرى"
+    },
+    "diet": {
+      "omnivore": "أتناول كل شيء",
+      "vegetarian": "نظام نباتي",
+      "vegan": "نظام نباتي صرف",
+      "pescatarian": "السمك دون اللحوم",
+      "halal": "حلال",
+      "kosher": "كوشر",
+      "other": "أخرى"
+    },
+    "zodiac": {
+      "aries": "الحمل",
+      "taurus": "الثور",
+      "gemini": "الجوزاء",
+      "cancer": "السرطان",
+      "leo": "الأسد",
+      "virgo": "العذراء",
+      "libra": "الميزان",
+      "scorpio": "العقرب",
+      "sagittarius": "القوس",
+      "capricorn": "الجدي",
+      "aquarius": "الدلو",
+      "pisces": "الحوت"
+    }
+  },
+  "prompts": {
+    "title": "الأسئلة",
+    "hint": "اختر حتى {{max}} وأجب بكلماتك. تظهر في ملفك الشخصي وتمنح الآخرين ما يردّون عليه.",
+    "chosen": "تم اختيار {{count}} من {{max}}",
+    "add": "إضافة سؤال",
+    "addAnother": "إضافة سؤال آخر",
+    "change": "تغيير",
+    "changeLabel": "تغيير هذا السؤال",
+    "remove": "إزالة",
+    "removeLabel": "إزالة هذا السؤال",
+    "pickerTitle": "اختر سؤالًا",
+    "pickerHint": "اضغط على واحد ثم أجب بكلماتك.",
+    "categoriesLabel": "فئات الأسئلة",
+    "alreadyAdded": "مضاف",
+    "answerLabel": "إجابتك",
+    "answerPlaceholder": "اكتب إجابتك",
+    "needsAnswer": "أضف إجابة وإلا فلن يُحفظ هذا السؤال.",
+    "empty": "لا توجد أسئلة بعد. أضف سؤالًا ليجد الآخرون ما يردّون عليه.",
+    "limit": "هذه {{max}} أسئلة. أزل واحدًا لإضافة آخر.",
+    "categories": {
+      "me": "عني",
+      "dating": "مواعدتي",
+      "roots": "الجذور والثقافة",
+      "fun": "مرح وعشوائي",
+      "life": "الحياة والأهداف",
+      "together": "معًا يمكننا"
+    },
+    "items": {
+      "fun_fact": "معلومة طريفة عني",
+      "weirdly_good": "أجيد بشكل غريب…",
+      "friends_say": "يقول أصدقائي إنني…",
+      "simple_pleasures": "متعي البسيطة",
+      "geek_out": "أتحمّس جدًا لـ…",
+      "unpopular_opinion": "رأيي الأقل شعبية",
+      "always_carry": "لا أخرج من البيت من دون…",
+      "talk_for_hours": "أستطيع الحديث لساعات عن…",
+      "perfect_first_date": "موعدي الأول المثالي",
+      "win_me_over": "الطريقة لكسب قلبي",
+      "green_flags": "العلامات الخضراء التي أبحث عنها",
+      "dating_me_is": "مواعدتي تشبه…",
+      "love_language": "لغة الحب عندي هي…",
+      "ask_me_out": "أفضل طريقة لدعوتي إلى موعد",
+      "looking_for": "أبحث عن شخص…",
+      "dealbreaker": "أمر لا أتساهل فيه",
+      "home_is": "البيت بالنسبة لي هو…",
+      "dish_home": "الطبق الذي طعمه كطعم البيت",
+      "love_culture": "أكثر ما أحبه في ثقافتي",
+      "family_tradition": "تقليد عائلي سأحافظ عليه دائمًا",
+      "song_home": "الأغنية التي تعيدني إلى الوطن",
+      "teach_word": "كلمة من لغتي يجب أن تتعلمها",
+      "parents_say": "يقول والداي دائمًا…",
+      "celebrate": "طريقتي المفضلة للاحتفال",
+      "last_googled": "آخر ما بحثت عنه في جوجل",
+      "two_truths": "حقيقتان وكذبة",
+      "karaoke": "أغنيتي المعتادة في الكاريوكي",
+      "guilty_pleasure": "متعتي السرية",
+      "irrational_fear": "أكثر مخاوفي بلا منطق",
+      "useless_talent": "أكثر مواهبي عديمة الفائدة",
+      "dance_move": "حركة الرقص التي تميزني",
+      "movie_quote": "جملة من فيلم أكررها كثيرًا",
+      "life_goal": "هدف من أهداف حياتي",
+      "proud_of": "أكثر ما أفخر به…",
+      "learning": "أتعلم حاليًا…",
+      "five_years": "بعد خمس سنوات، أرى نفسي…",
+      "bucket_list": "على رأس قائمة أمنياتي",
+      "grateful_for": "أشعر بالامتنان لـ…",
+      "best_advice": "أفضل نصيحة تلقيتها",
+      "changed_mind": "شيء غيّر رأيي",
+      "together_we_could": "معًا، يمكننا…",
+      "perfect_saturday": "يوم السبت المثالي لنا",
+      "road_trip": "أغنية لا غنى عنها في قائمة رحلتنا البرية",
+      "cook_for_you": "سأطبخ لك هذا",
+      "weekend_away": "عطلة نهاية أسبوع معي تبدو…",
+      "movie_night": "ليلة الأفلام معي تعني…",
+      "adventure": "المغامرة التي أريد مشاركتها",
+      "lazy_sunday": "يوم أحد كسول معي"
+    }
+  },
+  "aboutMe": {
+    "title": "المزيد عني",
+    "hint": "كل ذلك اختياري. شارك ما ترتاح لمشاركته فقط.",
+    "basics": "الأساسيات",
+    "faith": "الإيمان",
+    "diet": "النظام الغذائي",
+    "pronouns": "الضمائر",
+    "pronounsHint": "اختر حتى {{max}}",
+    "hometown": "مسقط الرأس",
+    "hometownPlaceholder": "مثال: كوماسي، غانا",
+    "starSign": "البرج",
+    "starSignHint": "يُحسب من تاريخ ميلادك.",
+    "from": "من {{place}}",
+    "empty": "اضغط على تعديل للإضافة. كل ذلك اختياري.",
+    "cardTitle": "المزيد عن {{name}}"
+  },
+  "games": {
+    "freshShuffle": "لقد شاهدت كل شيء: {{what}}. إليك خلطة جديدة.",
+    "clearTitle": "هل تريد مسح نتائجك؟",
+    "clearBody": "هل تريد مسح نتائجك في هذه اللعبة؟ لا يمكن التراجع عن ذلك.",
+    "clearYes": "مسح النتائج",
+    "clearKeep": "الاحتفاظ بها",
+    "loadFailedTitle": "تعذّر تحميل اللعبة",
+    "loadFailedBody": "تحقق من اتصالك وحاول مرة أخرى.",
+    "tryAgain": "حاول مجددًا",
+    "newBest": "رقم قياسي جديد!",
+    "saved": "تم الحفظ في نتائجك على هذا الجهاز.",
+    "bestStreak": "أفضل سلسلة: {{n}}",
+    "streakBonus": "مكافأة السلسلة +1",
+    "review": {
+      "title": "راجع إجاباتك",
+      "you": "أنت",
+      "best": "أفضل رد"
+    },
+    "shot": {
+      "helpTitle": "ما كان سيساعد",
+      "mood": {
+        "curious": {
+          "label": "فضولي",
+          "hint": "منفتح على الحديث. أظهر اهتمامًا حقيقيًا."
+        },
+        "neutral": {
+          "label": "هادئ",
+          "hint": "كن طبيعيًا ومحددًا."
+        },
+        "busy": {
+          "label": "مشغول",
+          "hint": "اجعلها قصيرة ومباشرة."
+        },
+        "guarded": {
+          "label": "متحفّظ",
+          "hint": "كن محددًا ودافئًا واسأل سؤالًا حقيقيًا."
+        }
+      }
+    }
   }
 }

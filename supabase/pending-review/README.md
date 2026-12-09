@@ -42,3 +42,8 @@ Three files, **in this order**, each run as ONE batch (SQL editor "Run", `supaba
 Tested 2026-12-09 on a local replica (PostgreSQL 17.4) holding byte-identical copies of the live function bodies and ACLs: every check passed, the files are idempotent, and the replica could not show real concurrency, `pg_net` delivery or RLS. Run each file's VERIFY queries afterwards, then do a real test with two TEST accounts.
 Apply file 2 **before** `supabase/migrations_staged/20261201000000_profiles_column_privacy.sql`: that file renames the same RPCs, so the queue patch would abort.
 After applying, move each file to `supabase/migrations/` without the `_for_review` suffix.
+
+
+## Applied 2026-12-09
+`20261209000000_icebreaker_reply_is_a_match` was applied to production (verified: 5 copy rows, 0 answered hellos missing the replier's like) and now lives in `supabase/migrations/`.
+The queue-rules file (`20261209010000_...`) was submitted but the apply was declined, so nothing from it is live (checked: no `queue_hidden_ids`, no like-back trigger). It and the optional like-back push file are still waiting here.

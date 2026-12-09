@@ -5,7 +5,8 @@
  * exactly four times and the result can't be skewed by the question mix. Each side is a fresh statement for its
  * language, drawn without repeats inside the round and avoiding the previous round where the pool allows.
  */
-import { pickFresh, shuffle, type Rng } from './random';
+import { drawGroups, shuffle, type Rng } from './random';
+import { MORE_ASKS, MORE_TEXTS } from './content/loveLanguages.more';
 
 export type LoveLanguage = 'words' | 'time' | 'acts' | 'gifts' | 'touch';
 export const LANGUAGES: LoveLanguage[] = ['words', 'time', 'acts', 'gifts', 'touch'];
@@ -15,7 +16,7 @@ export interface Statement { id: string; lang: LoveLanguage; text: string }
 const s = (lang: LoveLanguage, texts: string[]): Statement[] =>
   texts.map((text, i) => ({ id: `${lang}${i + 1}`, lang, text }));
 
-export const STATEMENTS: Statement[] = [
+const BASE_STATEMENTS: Statement[] = [
   ...s('words', [
     'They text after the date to say how much they enjoyed it.',
     'They tell you exactly what they admire about you.',
@@ -68,13 +69,46 @@ export const STATEMENTS: Statement[] = [
   ]),
 ];
 
+/**
+ * The original statements plus the newer ones from ./content/loveLanguages.more.ts. The newer ones continue each
+ * language's numbering (words9, time9 ...), so every id stays stable.
+ */
+export const STATEMENTS: Statement[] = [
+  ...BASE_STATEMENTS,
+  ...LANGUAGES.flatMap((lang) => {
+    const have = BASE_STATEMENTS.filter((x) => x.lang === lang).length;
+    return MORE_TEXTS[lang].map((text, i) => ({ id: `${lang}${have + i + 1}`, lang, text }));
+  }),
+];
+
 export interface Question { id: string; a: Statement; b: Statement }
 
-/** All 10 language pairs, each with a fresh statement per side, in random order and random sides. */
-export function buildRound(recent: readonly string[] = [], rng: Rng = Math.random): Question[] {
+export interface LoveDraw {
+  questions: Question[];
+  /** A question to ask a match, picked from the ones not used lately. */
+  ask: string;
+  /** The seen list to save: ids shown since the last fresh shuffle, oldest first. */
+  seen: string[];
+  /** True when some language ran out of unseen statements (or the questions did) and a new cycle began. */
+  fresh: boolean;
+}
+
+/** The "ask a match" questions as drawable items (ids are positions in ASK_A_MATCH, which only ever grows). */
+const askItems = () => ASK_A_MATCH.map((text, i) => ({ id: `ask${i + 1}`, text }));
+
+/**
+ * All 10 language pairs, each with a statement per side the player has not seen yet, in random order and random sides;
+ * plus one question to ask a match.
+ */
+export function buildLoveRound(seen: readonly string[] = [], rng: Rng = Math.random): LoveDraw {
   // Each language appears in 4 of the 10 pairs - draw 4 distinct statements per language up front.
+  const groups = [
+    ...LANGUAGES.map((lang) => ({ pool: STATEMENTS.filter((x) => x.lang === lang), count: LANGUAGES.length - 1 })),
+    { pool: askItems(), count: 1 },
+  ];
+  const drawn = drawGroups(groups, seen, rng);
   const per = new Map<LoveLanguage, Statement[]>();
-  for (const lang of LANGUAGES) per.set(lang, pickFresh(STATEMENTS.filter((x) => x.lang === lang), LANGUAGES.length - 1, recent, rng));
+  LANGUAGES.forEach((lang, i) => per.set(lang, drawn.picked[i] as Statement[]));
   const pairs: Question[] = [];
   for (let i = 0; i < LANGUAGES.length; i++) {
     for (let j = i + 1; j < LANGUAGES.length; j++) {
@@ -84,7 +118,13 @@ export function buildRound(recent: readonly string[] = [], rng: Rng = Math.rando
       pairs.push({ id: `${first.id}-${second.id}`, a: first, b: second });
     }
   }
-  return shuffle(pairs, rng);
+  const ask = (drawn.picked[LANGUAGES.length][0] as { text: string } | undefined)?.text ?? ASK_A_MATCH[0];
+  return { questions: shuffle(pairs, rng), ask, seen: drawn.seen, fresh: drawn.fresh };
+}
+
+/** A round of questions for a newest-first "recent" list (the older helper's shape). */
+export function buildRound(recent: readonly string[] = [], rng: Rng = Math.random): Question[] {
+  return buildLoveRound(recent.slice().reverse(), rng).questions;
 }
 
 export interface Ranked { lang: LoveLanguage; count: number; share: number }
@@ -163,9 +203,11 @@ export const INFO: Record<LoveLanguage, LanguageInfo> = {
 };
 
 /** Questions that reveal a match's love language in a normal chat. */
-export const ASK_A_MATCH: string[] = [
+const BASE_ASKS: string[] = [
   'What\'s the nicest thing someone has done for you lately?',
   'How do you like to be cheered up after a long day?',
   'What makes you feel most appreciated by the people close to you?',
   'What\'s a small gesture that would totally make your week?',
 ];
+
+export const ASK_A_MATCH: string[] = [...BASE_ASKS, ...MORE_ASKS];

@@ -19,10 +19,12 @@ interface GameShellProps {
   progressClass?: string;
   /** Changing this scrolls the body back to the top (new screen / next question). */
   screenKey?: string | number;
+  /** Optional control on the right of the header (for example a clear-scores button). */
+  action?: React.ReactNode;
   children: React.ReactNode;
 }
 
-export const GameShell = ({ title, status, progress, progressClass = 'from-pink-500 to-purple-600', screenKey, children }: GameShellProps) => {
+export const GameShell = ({ title, status, progress, progressClass = 'from-pink-500 to-purple-600', screenKey, action, children }: GameShellProps) => {
   const navigate = useNavigate();
   const bodyRef = useRef<HTMLDivElement>(null);
 
@@ -34,7 +36,7 @@ export const GameShell = ({ title, status, progress, progressClass = 'from-pink-
   const fill = Math.max(0, Math.min(1, progress ?? 0));
 
   return (
-    <div className="h-screen bg-black flex flex-col">
+    <div className="h-screen w-full bg-black flex flex-col">
       <header className="bg-black border-b border-pink-500/30 shadow-sm z-10" style={{ paddingTop: 'clamp(8px, env(safe-area-inset-top, 8px), 72px)' }}>
         <div className="max-w-2xl mx-auto px-3 sm:px-4 py-2.5">
           <div className="flex items-center gap-1.5 sm:gap-2">
@@ -49,12 +51,13 @@ export const GameShell = ({ title, status, progress, progressClass = 'from-pink-
               <h1 className="text-sm text-gray-200 font-medium truncate leading-tight">{title}</h1>
             </div>
             {status ? <div className="shrink-0 text-xs font-semibold text-gray-300 tabular-nums">{status}</div> : null}
+            {action ? <div className="shrink-0">{action}</div> : null}
           </div>
         </div>
         <div className="max-w-2xl mx-auto px-4 pb-2" aria-hidden={!showProgress}>
-          <div className={`h-1.5 rounded-full overflow-hidden transition-opacity duration-200 ${showProgress ? 'bg-white/10 opacity-100' : 'opacity-0'}`}>
+          <div className={`h-1.5 rounded-full overflow-hidden transition-opacity [transition-duration:var(--dl-dur)] ${showProgress ? 'bg-white/10 opacity-100' : 'opacity-0'}`}>
             <div
-              className={`h-full w-full origin-left rounded-full bg-gradient-to-r ${progressClass} transition-transform duration-300 ease-out motion-reduce:transition-none`}
+              className={`h-full w-full origin-left rounded-full bg-gradient-to-r ${progressClass} transition-transform [transition-duration:var(--dl-dur-slow)] [transition-timing-function:var(--dl-ease-out)] motion-reduce:transition-none`}
               style={{ transform: `scaleX(${fill})` }}
             />
           </div>
@@ -88,7 +91,7 @@ export const EndActions = ({ onPlayAgain, playAgainLabel = 'Play again', childre
 
 /** Intro card used by every game's start screen. */
 export const IntroCard = ({ emoji, title, lines, children }: { emoji: string; title: string; lines: string[]; children?: React.ReactNode }) => (
-  <section className="dl-fade-in rounded-card border border-white/10 bg-surface p-5 sm:p-6 text-white shadow-dl-md">
+  <section className="dl-rise rounded-card border border-white/10 bg-surface p-5 sm:p-6 text-white shadow-dl-md">
     <div className="text-5xl mb-3" aria-hidden="true">{emoji}</div>
     <h2 className="text-2xl font-bold mb-2">{title}</h2>
     <ul className="space-y-1.5 mb-5">

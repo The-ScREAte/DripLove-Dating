@@ -38,6 +38,8 @@ export type StepId =
   | 'celebrate'
   // ---- bonus mini-flow: every screen is skippable ----
   | 'bio'
+  | 'prompts' // up to 3 profile prompts, answered in the person's own words
+  | 'about' // faith, diet, pronouns, hometown
   | 'details'
   | 'lifestyle'
   | 'interests'

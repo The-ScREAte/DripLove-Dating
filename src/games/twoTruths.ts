@@ -5,7 +5,8 @@
  * the bio, so careful readers can spot it - the same habit that makes for great openers in real chats. After each
  * guess the player sees a follow-up question worth asking about one of the truths.
  */
-import { pickFresh, shuffle, type Rng } from './random';
+import { drawUnseen, shuffle, type Rng } from './random';
+import { MORE_SETS, MORE_TIPS } from './content/twoTruths.more';
 
 export interface TruthSet {
   id: string;
@@ -20,7 +21,7 @@ export interface TruthSet {
 
 export const ROUND_SIZE = 6;
 
-export const SETS: TruthSet[] = [
+const BASE_SETS: TruthSet[] = [
   { id: 'ama', name: 'Ama', age: 26, bio: 'Nurse on night shifts. Coffee is basically my personality.', truths: ['I once helped deliver a baby in a hospital lift.', 'I\'ve run two half-marathons.'], lie: 'I can\'t stand the taste of coffee.', clue: 'Her bio says coffee is basically her personality.', followUp: 'Wait, a baby in a lift? How did that even happen?' },
   { id: 'kofi', name: 'Kofi', age: 29, bio: 'Software engineer. Terrified of heights. My mum\'s jollof is undefeated.', truths: ['I\'ve been to nine countries.', 'I won a cooking contest with my mum\'s jollof recipe.'], lie: 'I went bungee jumping at Victoria Falls last year.', clue: 'He\'s terrified of heights.', followUp: 'What\'s the secret to the jollof, or is it classified?' },
   { id: 'chioma', name: 'Chioma', age: 24, bio: 'Law student. Allergic to cats, obsessed with dogs.', truths: ['I made the final of a moot court competition.', 'I can quote every Nollywood classic from the 2000s.'], lie: 'I\'ve adopted two rescue cats.', clue: 'She\'s allergic to cats.', followUp: 'Okay, top three Nollywood classics. No pressure.' },
@@ -55,14 +56,32 @@ export const SETS: TruthSet[] = [
   { id: 'emeka', name: 'Emeka', age: 33, bio: 'Doctor. Never owned a car. I cycle everywhere.', truths: ['I cycle 20 km to work.', 'I\'ve played saxophone in church since I was 12.'], lie: 'I spent my first salary on a sports car.', clue: 'He\'s never owned a car.', followUp: 'What\'s your go-to song on the sax?' },
 ];
 
+/** Every profile: the original ones above plus the newer ones in ./content/twoTruths.more.ts. */
+export const SETS: TruthSet[] = [...BASE_SETS, ...MORE_SETS];
+
 export interface RoundItem { set: TruthSet; statements: string[]; lieIndex: number }
 
-/** ROUND_SIZE fresh profiles, each with its three statements in random order. */
-export function buildRound(recent: readonly string[] = [], rng: Rng = Math.random): RoundItem[] {
-  return pickFresh(SETS, ROUND_SIZE, recent, rng).map((set) => {
+export interface RoundDraw {
+  round: RoundItem[];
+  /** The seen list to save: ids shown since the last fresh shuffle, oldest first. */
+  seen: string[];
+  /** True when every profile had been shown and a new cycle began. */
+  fresh: boolean;
+}
+
+/** ROUND_SIZE profiles the player has not seen yet, each with its three statements in random order. */
+export function buildRoundFromSeen(seen: readonly string[] = [], rng: Rng = Math.random): RoundDraw {
+  const drawn = drawUnseen(SETS, ROUND_SIZE, seen, rng);
+  const round = drawn.picked.map((set) => {
     const statements = shuffle([set.truths[0], set.truths[1], set.lie], rng);
     return { set, statements, lieIndex: statements.indexOf(set.lie) };
   });
+  return { round, seen: drawn.seen, fresh: drawn.fresh };
+}
+
+/** A round for a newest-first "recent" list (the older helper's shape). */
+export function buildRound(recent: readonly string[] = [], rng: Rng = Math.random): RoundItem[] {
+  return buildRoundFromSeen(recent.slice().reverse(), rng).round;
 }
 
 export interface Rating { title: string; message: string }
@@ -76,7 +95,7 @@ export function rateScore(correct: number, total: number): Rating {
 }
 
 /** Lessons shown under each reveal, about writing a prompt people want to reply to. */
-export const TIPS: string[] = [
+const BASE_TIPS: string[] = [
   'Specific beats general. "I\'ve run two half-marathons" says more than "I like fitness".',
   'A great prompt invites a question. If nobody could ask "wait, how?", add a detail.',
   'Numbers make things real: 300 guests, 40 books, nine countries.',
@@ -86,6 +105,8 @@ export const TIPS: string[] = [
   'Mix it up: one adventure, one skill, one funny fact.',
   'Read their bio before you reply. Mentioning a detail shows you actually looked.',
 ];
+
+export const TIPS: string[] = [...BASE_TIPS, ...MORE_TIPS];
 
 // ---------------- "Write your own" helper ----------------
 

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseFavorites } from '@/constants/favorites';
 import { getVibe, MAX_ARTISTS } from '@/constants/vibe';
+import { getPromptAnswers } from '@/constants/prompts';
+import { savedAbout } from '@/constants/aboutMe';
 import type { User } from '@supabase/supabase-js';
 import { useTranslation } from 'react-i18next';
 import { supabase } from '@/integrations/supabase/client';
@@ -287,6 +289,11 @@ const OnboardingWizard = ({
             musicGenres: getVibe(profile.favorites).genres,
             musicArtists: getVibe(profile.favorites).artists.slice(0, MAX_ARTISTS),
             musicLink: parseFavorites(profile.favorites).find((f) => f.category === 'Music' && f.link)?.link ?? '',
+            prompts: getPromptAnswers(profile),
+            faith: savedAbout(profile.favorites).faith ?? '',
+            diet: savedAbout(profile.favorites).diet ?? '',
+            pronouns: savedAbout(profile.favorites).pronouns ?? [],
+            hometown: savedAbout(profile.favorites).hometown ?? '',
           }
         : null;
 

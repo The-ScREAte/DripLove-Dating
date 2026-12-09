@@ -1,5 +1,5 @@
 import React from 'react';
-import { Briefcase, Camera, Coffee, Gem, Heart, HeartHandshake, Mail, MapPin, Music2, PenLine, Ruler, Sparkles, Star, User } from 'lucide-react';
+import { Briefcase, Camera, Coffee, Gem, Heart, HeartHandshake, Mail, MapPin, Music2, PenLine, Ruler, Sparkles, Star, User, MessageCircleHeart, UserRound } from 'lucide-react';
 
 /* ------------------------------------------------------------------ *
  * App-made illustrations for the onboarding demos. Inline SVG only, so
@@ -130,6 +130,8 @@ const HERO_ICONS = {
   signs: Star,
   photos: Camera,
   bio: PenLine,
+  prompts: MessageCircleHeart,
+  about: UserRound,
   details: Ruler,
   lifestyle: Coffee,
   interests: Sparkles,

@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle, ChevronDown, Heart, Link as LinkIcon, Music2, Clock, Eye, EyeOff, Gift, Lock, Mail, Pencil, Plus, ShieldCheck, User, X } from 'lucide-react';
+import { MapPin as MapPinIcon, AlertTriangle, CheckCircle, ChevronDown, Heart, Link as LinkIcon, Music2, Clock, Eye, EyeOff, Gift, Lock, Mail, Pencil, Plus, ShieldCheck, User, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Capacitor } from '@capacitor/core';
 import { Button } from '@/components/ui/button';
@@ -19,7 +19,9 @@ import { ChipGroup, ChoiceGroup, Field, MultiChips, PasswordMeter } from './Onbo
 import { DriftingHearts, FaceDemo } from './Illustrations';
 import { PREDEFINED_INTERESTS } from '@/components/InterestsEditor';
 import { LANGUAGE_OPTIONS } from '@/constants/languages';
-import { COMMUNICATION_STYLE_OPTIONS, FAMILY_PLANS_OPTIONS, LOVE_STYLE_OPTIONS, PETS_OPTIONS, SOCIAL_MEDIA_OPTIONS } from '@/constants/profileTraits';
+import { COMMUNICATION_STYLE_OPTIONS, FAMILY_PLANS_OPTIONS, LOVE_STYLE_OPTIONS, PETS_OPTIONS, SOCIAL_MEDIA_OPTIONS, localizeOptions } from '@/constants/profileTraits';
+import PromptEditor from '@/components/prompts/PromptEditor';
+import { DIET_OPTIONS, FAITH_OPTIONS, MAX_HOMETOWN, MAX_PRONOUNS, PRONOUN_OPTIONS, optionLabel as aboutOptionLabel, sanitizeHometown } from '@/constants/aboutMe';
 import { formatHeightLabel } from '@/utils/profileFormat';
 import { useBackClose } from '@/utils/backStack';
 import { sanitizeBio } from '@/utils/inputSanitization';
@@ -836,7 +838,7 @@ export const LifestyleView = ({ formData, setFormData }: StepViewProps) => {
       />
       <MultiChips
         label={t('onboarding.lifestyle.pets')}
-        options={PETS_OPTIONS}
+        options={localizeOptions(PETS_OPTIONS, (k, d) => t(k, d))}
         selected={formData.pets}
         onToggle={(v) => setFormData((prev) => ({ ...prev, pets: toggleIn(prev.pets, v) }))}
       />
@@ -845,7 +847,7 @@ export const LifestyleView = ({ formData, setFormData }: StepViewProps) => {
         label={t('onboarding.lifestyle.social')}
         value={formData.socialMedia}
         onChange={pick('socialMedia')}
-        options={SOCIAL_MEDIA_OPTIONS}
+        options={localizeOptions(SOCIAL_MEDIA_OPTIONS, (k, d) => t(k, d))}
       />
     </div>
   );
@@ -963,13 +965,13 @@ export const LoveView = ({ formData, setFormData }: StepViewProps) => {
     <div className="space-y-7">
       <MultiChips
         label={t('onboarding.love.loveStyle')}
-        options={LOVE_STYLE_OPTIONS}
+        options={localizeOptions(LOVE_STYLE_OPTIONS, (k, d) => t(k, d))}
         selected={formData.loveStyle}
         onToggle={(v) => setFormData((prev) => ({ ...prev, loveStyle: toggleIn(prev.loveStyle, v) }))}
       />
       <MultiChips
         label={t('onboarding.love.communication')}
-        options={COMMUNICATION_STYLE_OPTIONS}
+        options={localizeOptions(COMMUNICATION_STYLE_OPTIONS, (k, d) => t(k, d))}
         selected={formData.communicationStyle}
         onToggle={(v) => setFormData((prev) => ({ ...prev, communicationStyle: toggleIn(prev.communicationStyle, v) }))}
       />
@@ -977,8 +979,62 @@ export const LoveView = ({ formData, setFormData }: StepViewProps) => {
         name="familyPlans"
         label={t('onboarding.love.family')}
         value={formData.familyPlans}
-        options={FAMILY_PLANS_OPTIONS}
+        options={localizeOptions(FAMILY_PLANS_OPTIONS, (k, d) => t(k, d))}
         onChange={(v) => setFormData((prev) => ({ ...prev, familyPlans: prev.familyPlans === v ? '' : v }))}
+      />
+    </div>
+  );
+};
+
+/* ------------------- optional: prompts (conversation starters) ------------------- */
+export const PromptsView = ({ formData, setFormData }: StepViewProps) => (
+  <div className="space-y-4">
+    <PromptEditor answers={formData.prompts} onChange={(prompts) => setFormData((prev) => ({ ...prev, prompts }))} />
+  </div>
+);
+
+/* ------------------- optional: faith, diet, pronouns, hometown ------------------- */
+export const AboutView = ({ formData, setFormData }: StepViewProps) => {
+  const { t } = useTranslation();
+  const tr = (key: string, fallback: string) => t(key, fallback);
+  const pickOne = (key: 'faith' | 'diet') => (v: string) => setFormData((prev) => ({ ...prev, [key]: prev[key] === v ? '' : v }));
+  return (
+    <div className="space-y-7">
+      <Field
+        id="hometown"
+        name="hometown"
+        label={t('aboutMe.hometown', 'Hometown')}
+        optional
+        icon={<MapPinIcon />}
+        autoComplete="off"
+        autoCapitalize="words"
+        enterKeyHint="next"
+        maxLength={MAX_HOMETOWN}
+        placeholder={t('aboutMe.hometownPlaceholder', 'e.g. Kumasi, Ghana')}
+        value={formData.hometown}
+        onChange={(e) => setFormData((prev) => ({ ...prev, hometown: sanitizeHometown(e.target.value) }))}
+      />
+      <ChipGroup
+        name="faith"
+        label={t('aboutMe.faith', 'Faith')}
+        value={formData.faith}
+        options={FAITH_OPTIONS.map((o) => ({ value: o.id, label: aboutOptionLabel('faith', o.id, tr) }))}
+        onChange={pickOne('faith')}
+      />
+      <ChipGroup
+        name="diet"
+        label={t('aboutMe.diet', 'Diet')}
+        value={formData.diet}
+        options={DIET_OPTIONS.map((o) => ({ value: o.id, label: aboutOptionLabel('diet', o.id, tr) }))}
+        onChange={pickOne('diet')}
+      />
+      <MultiChips
+        label={`${t('aboutMe.pronouns', 'Pronouns')} · ${t('aboutMe.pronounsHint', { max: MAX_PRONOUNS, defaultValue: 'Pick up to {{max}}' })}`}
+        options={PRONOUN_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
+        selected={formData.pronouns}
+        max={MAX_PRONOUNS}
+        heart={false}
+        onToggle={(v) => setFormData((prev) => ({ ...prev, pronouns: toggleIn(prev.pronouns, v, MAX_PRONOUNS) }))}
       />
     </div>
   );
@@ -995,6 +1051,8 @@ export const STEP_VIEWS = {
   photos: PhotosView,
   celebrate: CelebrateView,
   bio: BioView,
+  prompts: PromptsView,
+  about: AboutView,
   details: DetailsView,
   lifestyle: LifestyleView,
   interests: InterestsView,

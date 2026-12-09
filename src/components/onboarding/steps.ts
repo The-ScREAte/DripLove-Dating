@@ -41,7 +41,7 @@ export function emailTypoFix(email: string): string | null {
 /** "Your vibe": interests + what matters most are required (they feed matching); music is optional. */
 export const VIBE_STEPS: StepId[] = ['interests', 'values', 'music'];
 /** The rest of the always-skippable extras in the bonus mini-flow. */
-export const BONUS_STEPS: StepId[] = ['bio', 'details', 'lifestyle', 'love'];
+export const BONUS_STEPS: StepId[] = ['bio', 'prompts', 'details', 'about', 'lifestyle', 'love'];
 
 /**
  * The ordered steps for a flow:  required screens -> 'celebrate' -> bonus screens.
@@ -162,7 +162,9 @@ export function isRequired(step: StepId, mode: OnboardingMode): boolean {
       return true;
     case 'celebrate':
     case 'bio':
+    case 'prompts':
     case 'details':
+    case 'about':
     case 'lifestyle':
     case 'music':
     case 'love':
@@ -257,7 +259,9 @@ export function validateStep(step: StepId, ctx: StepContext): StepErrors {
     }
     case 'celebrate':
     case 'bio':
+    case 'prompts':
     case 'details':
+    case 'about':
     case 'lifestyle':
     case 'music':
       // The only check: a share link must be one we can actually play (the person can still Skip).

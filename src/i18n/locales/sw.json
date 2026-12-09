@@ -26,7 +26,8 @@
     "findYourPerfectMatch": "Pata Mwenzi Wako Kamili",
     "findYour": "Pata",
     "perfectMatch": "Mwenzi Wako Kamili 💖",
-    "clickToClose": "Bonyeza kufunga"
+    "clickToClose": "Bonyeza kufunga",
+    "notSet": "Haijawekwa"
   },
   "auth": {
     "signIn": "Ingia",
@@ -105,7 +106,13 @@
     "passwordUpdated": "Nenosiri limesasishwa. Sasa unaweza kuingia.",
     "passwordHint": "Angalau herufi 6",
     "setNewPasswordTitle": "Weka nenosiri jipya",
-    "signInTakingLong": "Kuingia kunachukua muda mrefu kuliko ilivyotarajiwa. Tafadhali jaribu tena."
+    "signInTakingLong": "Kuingia kunachukua muda mrefu kuliko ilivyotarajiwa. Tafadhali jaribu tena.",
+    "backToSignIn": "Rudi kwenye Kuingia",
+    "orContinueWith": "Au endelea na",
+    "openingGoogleSignIn": "Inafungua kuingia kwa Google...",
+    "accountExists": "Tayari una akaunti yenye barua pepe hii. Ingia badala yake.",
+    "noConnection": "Huna mtandao",
+    "checkConnection": "Angalia muunganisho wako kisha ujaribu tena."
   },
   "profile": {
     "unsavedCrop": "Ukataji haujahifadhiwa",
@@ -285,7 +292,36 @@
       "values": "Yanayokujali zaidi",
       "genres": "Muziki unaoupenda",
       "empty": "Gusa Hariri kuongeza - hutusaidia kupata mechi bora."
-    }
+    },
+    "selectFavorites": "Chagua Unavyovipenda Zaidi",
+    "matchingPreferences": "Mapendeleo ya Mechi",
+    "locationPreferences": "Mahali",
+    "chooseFavorites": "Chagua hadi 3 unavyovipenda zaidi",
+    "updatesTitle": "Masasisho ya Wasifu",
+    "loadingUpdates": "Inapakia masasisho...",
+    "allCaughtUp": "Umeona yote",
+    "noNewUpdates": "Hakuna masasisho mapya.",
+    "dobChangeNote": "Unahitaji kubadilisha siku yako ya kuzaliwa? Wasiliana na usaidizi.",
+    "unlockCountries": "Fungua Nchi",
+    "unlockCountriesDescription": "Chagua hadi nchi 3 za ziada (Premium).",
+    "unlockCountriesInfo": "Premium hukuwezesha kuona watu katika hadi nchi 3 za ziada.",
+    "selectedCountries": "Zilizochaguliwa",
+    "yourCountry": "Nchi yako",
+    "currentlyUnlocked": "Zilizofunguliwa sasa",
+    "manageCountries": "Simamia Nchi",
+    "selectCountries": "Chagua Nchi",
+    "countriesUnlocked": "Nchi zimefunguliwa",
+    "countriesUnlockedDescription": "Sasa utaona watu kutoka nchi hizi kwenye DripCheck.",
+    "errorSavingCountries": "Hatukuweza kuhifadhi nchi zako. Tafadhali jaribu tena.",
+    "countriesLimitReached": "Hizo ni nchi 3, kiwango cha juu unachoweza kuongeza. Ondoa moja ili kuchagua nyingine.",
+    "approximateLocation": "Mahali Kadirio",
+    "approximateLocationDescription": "Hatukuweza kupata jiji lako kamili. Bado utaona watu wa eneo lako.",
+    "locationRequired": "Mahali Panahitajika",
+    "locationRequiredDescription": "Ongeza jiji lako ili tukuonyeshe watu walio karibu.",
+    "languages": "Lugha",
+    "pets": "Wanyama kipenzi",
+    "socialMedia": "Mitandao ya kijamii",
+    "advertisement": "Tangazo"
   },
   "discover": {
     "discover": "DripCheck",
@@ -337,7 +373,8 @@
       "profileCompletionRequired": "",
       "profileCompletionMessage": "Ongeza taarifa 30% zaidi kwenye wasifu wako ili kuendelea kupapasa — kwa ajili ya usawa.",
       "dailyLimitReached": "Kikomo cha Kila Siku Kimefikiwa",
-      "dailyLimitMessage": "Umefikia kikomo chako cha kupapasa."
+      "dailyLimitMessage": "Umefikia kikomo chako cha kupapasa.",
+      "premiumDailyLimitMessage": "Umefikia kikomo cha swipe cha leo. Rudi hivi karibuni kuona watu wapya."
     },
     "actions": {
       "pass": "Ruka",
@@ -386,7 +423,8 @@
       "perfectDate": "Miadi kamili ya kwanza",
       "lastGoogled": "Nilichotafuta mwisho kwenye Google",
       "topArtist": "Msanii anayependwa zaidi: {{artists}}",
-      "topArtists": "Wasanii wanaopendwa zaidi: {{artists}}"
+      "topArtists": "Wasanii wanaopendwa zaidi: {{artists}}",
+      "lookingForCasual": "Anatafuta uhusiano wa kawaida"
     },
     "modeForYou": "Kwako",
     "modeSignMatch": "Sign Match",
@@ -402,7 +440,16 @@
     "caption": {
       "sharedInterest": "Nyote wawili mnapenda {{interest}}",
       "youBothLike": "Nyote wawili mnapenda"
-    }
+    },
+    "upgradeForMoreCountries": "Pata Premium ukutane na watu katika hadi nchi 3 zaidi, ukiwa na swipe zisizo na kikomo.",
+    "upgradeForMoreCountriesButton": "Fungua Nchi Zaidi",
+    "energyHint": "Malengo sawa, haiba inayofanana. Walio karibu zaidi kwanza",
+    "modeEnergy": "Nishati Yangu",
+    "emptyEnergyTitle": "Hakuna mechi za nishati yako kwa sasa",
+    "emptyEnergyDesc": "Rudi hivi karibuni. Watu wapya hujiunga kila siku.",
+    "energyNeedsProfileTitle": "Tuambie nishati yako",
+    "energyNeedsProfileDesc": "Weka lengo lako na haiba yako kwenye wasifu ili ukutane na watu wanaoendana nawe.",
+    "energyNeedsProfileCta": "Weka haiba yangu"
   },
   "matches": {
     "matches": "Mechi",
@@ -435,7 +482,16 @@
     "refreshing": "Inaonyesha upya...",
     "error": "Hitilafu",
     "failedToRefresh": "Imeshindwa kuonyesha upya watu waliokupenda",
-    "noDetailsYet": "Hakuna maelezo zaidi bado."
+    "noDetailsYet": "Hakuna maelezo zaidi bado.",
+    "peopleCount_one": "Mtu {{count}}",
+    "peopleCount_other": "Watu {{count}}",
+    "emptyTitle": "Waliokupenda wataonekana hapa",
+    "emptyBody": "Kila swipe hukufanya uonekane. Salimia watu wachache leo na wa kwanza kukupenda hawatachelewa.",
+    "emptyCta": "Anza kuswipe",
+    "emptySecondary": "Boresha wasifu wangu",
+    "teaserHint_one": "Mtu {{count}} amekupenda. Pata Premium kuona ni nani na kumpenda pia.",
+    "teaserHint_other": "Watu {{count}} wamekupenda. Pata Premium kuona ni nani na kuwapenda pia.",
+    "likedYouWhen": "Alikupenda {{when}}"
   },
   "chat": {
     "messages": "Ujumbe",
@@ -529,7 +585,32 @@
     "typingAria": "{{name}} anaandika",
     "today": "Leo",
     "copy": "Nakili",
-    "copied": "Ujumbe umenakiliwa"
+    "copied": "Ujumbe umenakiliwa",
+    "cannotSend": "Haiwezi kutuma ujumbe huu",
+    "cannotMessagePerson": "Huwezi kumtumia mtu huyu ujumbe.",
+    "tooLong": "Ni ujumbe mrefu. Usizidi herufi {{max}}.",
+    "clearSearch": "Futa utafutaji",
+    "deleted": "Ujumbe huu umefutwa",
+    "headingYes": "Ndiyo",
+    "headingNo": "Hapana",
+    "headingNoted": "Asante, tumepokea",
+    "answerNotSaved": "Hatukuweza kuhifadhi jibu lako. Tafadhali jaribu tena.",
+    "activeNow": "Yupo sasa hivi",
+    "lastSeenMinutesAgo": "Alionekana dakika {{minutes}} zilizopita",
+    "lastSeenHoursAgo": "Alionekana saa {{hours}} zilizopita",
+    "lastSeenDaysAgo": "Alionekana siku {{days}} zilizopita",
+    "lastSeenLongAgo": "Nje ya Mkondo",
+    "deleteChat": "Futa Gumzo",
+    "deleteChatTitle": "Futa Gumzo?",
+    "deleteChatConfirm": "Hii itaondoa gumzo lako na {{name}} na kuondoa mechi kati yenu. Huwezi kutendua hili.",
+    "cancel": "Ghairi",
+    "chatDeleted": "Gumzo limefutwa",
+    "chatDeletedDescription": "Gumzo hili limeondolewa kwenye orodha yako.",
+    "failedToDeleteChat": "Hatukuweza kufuta gumzo. Tafadhali jaribu tena.",
+    "thankYouYes": "Safi sana",
+    "thankYouNo": "Tumeelewa",
+    "keepTheConversationGoing": "Endeleeni na mazungumzo mwone yanakoelekea!",
+    "weWillCleanThingsUp": "Usijali. Tutakusaidia kupata mtu anayekufaa."
   },
   "premium": {
     "goPremium": "Pata Premium",
@@ -579,6 +660,26 @@
       "allFutureFeatures": {
         "name": "Vipengele Vyote vya Baadaye",
         "premium": "Vimejumuishwa milele!"
+      },
+      "adFrequency": {
+        "name": "Mara za Matangazo",
+        "free": "Kila swipe 5",
+        "premium": "Matangazo machache"
+      },
+      "unlockCountries": {
+        "name": "Fungua Nchi",
+        "free": "Nchi yako pekee",
+        "premium": "Hadi nchi 3 za ziada"
+      },
+      "circleUp": {
+        "name": "Circle Up",
+        "free": "Mapendekezo ya msingi",
+        "premium": "Mapendekezo zaidi"
+      },
+      "filteredSearch": {
+        "name": "Utafutaji wa Vichujio",
+        "free": "Haipatikani",
+        "premium": "Vichujio vya kupata aina yako"
       }
     },
     "upgradeButton": "Boresha Hadi Premium Sasa",
@@ -759,7 +860,9 @@
     "cancel": "Ghairi",
     "delete": "Futa",
     "tooOldTitle": "Imechelewa kufuta kwa wote",
-    "tooOldDescription": "Ujumbe huu una zaidi ya masaa 24 - bado unaweza kuufuta kwa ajili yako tu."
+    "tooOldDescription": "Ujumbe huu una zaidi ya masaa 24 - bado unaweza kuufuta kwa ajili yako tu.",
+    "everyoneBody": "Itaondolewa kwa nyote wawili.",
+    "meBody": "Itaondolewa kwenye skrini yako pekee."
   },
   "reportModal": {
     "title": "Ripoti Picha",
@@ -786,7 +889,9 @@
     "success": "Imeripotiwa! Asante.",
     "blockSuccess": {
       "title": "Imezuiwa!",
-      "message": "Sasa piga kwa kuswipe na hawataonekana tena."
+      "message": "Sasa piga kwa kuswipe na hawataonekana tena.",
+      "undo": "Tendua",
+      "undoing": "Inatendua..."
     }
   },
   "userProfileModal": {
@@ -800,7 +905,8 @@
       "workEducation": "Kazi na Elimu",
       "personality": "Utu",
       "funFacts": "Ukweli wa Kufurahisha",
-      "interests": "Mapendeleo"
+      "interests": "Mapendeleo",
+      "favorites": "Wanavyovipenda Zaidi"
     },
     "lookingFor": {
       "interestedIn": "Anavutiwa na:",
@@ -1067,7 +1173,29 @@
       "educationRequired": "Kiwango cha elimu kinahitajika",
       "needTwoApprovedPhotos": "Unahitaji angalau picha 2 zilizoidhinishwa kukamilisha wasifu wako",
       "reuploadPhotos": "Tafadhali pakia tena picha zako 2 kukamilisha wasifu wako"
-    }
+    },
+    "uploadPhotos": "Pakia Picha",
+    "addPhotos": "Ongeza angalau picha 2",
+    "bio": "Wasifu mfupi",
+    "bioPlaceholder": "Tuambie kuhusu wewe...",
+    "lifestyle": "Mtindo wa Maisha",
+    "smoking": "Kuvuta Sigara",
+    "drinking": "Kunywa",
+    "exercise": "Mazoezi",
+    "sleep": "Ratiba ya Kulala",
+    "workEducation": "Kazi na Elimu",
+    "personality": "Tabia",
+    "introvertExtrovert": "Mtu wa ndani → Mtu wa nje",
+    "plannerSpontaneous": "Mpangaji → Wa ghafla",
+    "organizedMessy": "Mwenye mpangilio → Asiye na mpangilio",
+    "funFacts": "Ukweli wa Kufurahisha",
+    "funFact": "Ukweli wa kufurahisha kunihusu",
+    "perfectDate": "Miadi yangu kamili ya kwanza",
+    "lastGoogled": "Kitu cha mwisho nilichotafuta kwenye Google",
+    "interests": "Mapendeleo",
+    "selectInterests": "Chagua mapendeleo yako",
+    "saveProfile": "Hifadhi Wasifu",
+    "skipForNow": "Ruka kwa sasa"
   },
   "termsAcceptance": {
     "cardTitle": "Masharti ya Huduma",
@@ -1216,7 +1344,8 @@
       },
       "celebrate": {
         "title": "Umeingia!",
-        "hint": "Unataka wasifu wako ung'ae?"
+        "hint": "Unataka wasifu wako ung'ae?",
+        "hintRequired": "Mambo machache ya mwisho, kisha miunganiko ya kweli inakusubiri."
       },
       "values": {
         "title": "Nini kinakujali zaidi?",
@@ -1225,10 +1354,21 @@
       "music": {
         "title": "Unasikiliza nini?",
         "hint": "Chagua muziki wako - tunalinganisha pia kwa ladha."
+      },
+      "prompts": {
+        "title": "Ongeza swali la kuanzisha mazungumzo",
+        "hint": "Chagua swali kisha ulijibu kwa maneno yako mwenyewe."
+      },
+      "about": {
+        "title": "Kidogo zaidi kukuhusu",
+        "hint": "Yote ni hiari. Shiriki unachopenda tu."
       }
     },
     "face": {
-      "done": "Uso umethibitishwa"
+      "done": "Uso umethibitishwa",
+      "verify": "Thibitisha",
+      "doneSubRegister": "Tutaihifadhi ukimaliza kujisajili.",
+      "doneSubComplete": "Tutaihifadhi ukimaliza wasifu wako."
     },
     "photos": {
       "tipsLink": "Vidokezo vya picha",
@@ -1237,7 +1377,17 @@
       "crop": "Kata picha",
       "remove": "Ondoa picha",
       "main": "Kuu",
-      "approved": "Imekubaliwa"
+      "approved": "Imekubaliwa",
+      "checkedAtEnd": "Tutakagua picha hii ukimaliza",
+      "inReview": "Inasubiri ukaguzi wa haraka",
+      "addOne": "Ongeza picha",
+      "suggested": {
+        "google": "Kutoka akaunti yako ya Google",
+        "gravatar": "Kutoka Gravatar yako",
+        "sub": "Imewekwa kama picha yako kuu. Iache au ibadilishe.",
+        "change": "Badilisha",
+        "remove": "Ondoa"
+      }
     },
     "promo": {
       "toggle": "Una msimbo wa ofa?"
@@ -1303,6 +1453,53 @@
       "link": "Shiriki wimbo au orodha",
       "linkHelp": "Huchezwa moja kwa moja kwenye wasifu wako.",
       "linkInvalid": "Bandika kiungo cha Spotify, Apple Music, YouTube, SoundCloud, Deezer, Audiomack au TIDAL."
+    },
+    "dob": {
+      "day": "Siku",
+      "month": "Mwezi",
+      "year": "Mwaka"
+    },
+    "signs": {
+      "label": "Alama ya kitamaduni",
+      "about": "Alama za kitamaduni ni nini?",
+      "aboutText": "Chagua alama moja inayokuwakilisha zaidi. Huonekana kwenye wasifu wako na huwezesha Sign Match.",
+      "aboutGroup": "Kuhusu alama hizi",
+      "showMeanings": "Onyesha maana ya kila alama",
+      "hideMeanings": "Ficha maana",
+      "browse": "Tazama alama nyingine",
+      "picked": "{{count}} zimechaguliwa",
+      "chosen": "Imechaguliwa",
+      "pickOne": "Chagua moja"
+    },
+    "guide": {
+      "title": "Picha nzuri",
+      "subtitle": "Picha wazi, za hivi karibuni, zako peke yako.",
+      "goodHeading": "Fanya",
+      "avoidHeading": "Epuka",
+      "neverHeading": "Kamwe",
+      "neverNote": "Tunakagua kila picha na kuondoa hizi ili kumweka kila mtu salama.",
+      "examplesNote": "Picha za mfano, si wanachama halisi.",
+      "cta": "Sawa",
+      "peekTitle": "Picha nzuri ni ipi?",
+      "peekSub": "Tazama mifano michache",
+      "good": {
+        "clearFace": "Uso wazi",
+        "naturalSmile": "Wewe peke yako",
+        "fullLength": "Mwili mzima",
+        "activity": "Ukifanya unachopenda"
+      },
+      "avoid": {
+        "hiddenFace": "Uso uliofichwa",
+        "group": "Picha za kikundi",
+        "filter": "Vichujio",
+        "dark": "Giza sana au haieleweki",
+        "screenshot": "Picha za skrini na meme"
+      },
+      "never": {
+        "nudity": "Uchi",
+        "children": "Watoto peke yao",
+        "someoneElse": "Picha za mtu mwingine"
+      }
     }
   },
   "circleUp": {
@@ -1326,7 +1523,8 @@
     "callEnded": "Simu imeisha",
     "callEndedBody": "Asante kwa kuunganika.",
     "findNew": "Tafuta mtu mpya",
-    "backToCircle": "Rudi kwenye Circle"
+    "backToCircle": "Rudi kwenye Circle",
+    "upgradeCta": "Boresha hadi Premium"
   },
   "rating": {
     "title": "Unapenda DripLove?",
@@ -1345,7 +1543,15 @@
     "cat_photos": "Picha na uthibitisho",
     "cat_payments": "Malipo",
     "cat_bug": "Hitilafu na kasi",
-    "cat_other": "Nyingine"
+    "cat_other": "Nyingine",
+    "thanksTitle": "Asante kwa kukadiria DripLove",
+    "thanksBody": "Unasaidia watu zaidi kupata mapenzi ya kweli.",
+    "checkinTitle": "Unafurahia DripLove?",
+    "checkinBody": "Tuambie inavyokwenda hadi sasa.",
+    "checkinYes": "Ndiyo, naipenda",
+    "checkinNo": "Sio sana",
+    "checkinWhyTitle": "Tushirikishe sababu",
+    "checkinWhySubtitle": "Tuambie nini hakifanyi kazi. Ujumbe wako unaenda moja kwa moja kwa timu yetu."
   },
   "permissions": {
     "title": {
@@ -1493,7 +1699,26 @@
     "many": "Wengi",
     "members": "wanachama",
     "worldwideHint": "Jumla ya programu nzima",
-    "pickCountries": "Chagua nchi zako"
+    "pickCountries": "Chagua nchi zako",
+    "newPicksInDays": "Chaguo mpya baada ya siku {{count}}",
+    "newPicksInHours": "Chaguo mpya baada ya saa {{count}}",
+    "newPicksInMinutes": "Chaguo mpya baada ya dakika {{count}}",
+    "luckySwipeUsed": "Umetumia swipe yako ya bahati!",
+    "seeMoreTrial": "Anza jaribio la bure ili kuona zaidi sasa",
+    "seeMorePremium": "Pata Premium ili kuona zaidi sasa",
+    "nobodyNew": "Hakuna mtu mpya wa kuonyesha kwa sasa.",
+    "meetMoreTitle": "Kutana na watu zaidi",
+    "meetMoreBody": "Pata Premium ili kuongeza nchi zaidi",
+    "refilling": "Inajazwa upya",
+    "moreComing": "Zaidi zinakuja",
+    "seenEveryone": "Umewaona wote kwa sasa.",
+    "refillingBody": "Chaguo mpya ziko njiani",
+    "emptyPoolTitle": "Hakuna mtu mpya karibu nawe kwa sasa",
+    "emptyPoolBody": "Jaribu umbali mkubwa zaidi ili kukutana na watu zaidi, au rudi hivi karibuni.",
+    "emptyPoolCta": "Badilisha umbali wangu",
+    "keepBrowsing": "Endelea kuvinjari",
+    "backToCircle": "Rudi kwenye Circle",
+    "upgradeCta": "Boresha hadi Premium"
   },
   "icebreaker": {
     "errors": {
@@ -1538,7 +1763,9 @@
       "sentBody": "Tutakujulisha {{name}} akijibu.",
       "sentTitle": "Imetumwa!",
       "title": "Kuwa wa kwanza kusema hujambo",
-      "more": "Mawazo zaidi"
+      "more": "Mawazo zaidi",
+      "sentBodyPlain": "{{name}} ana saa 24 za kujibu.",
+      "sub": "Hii huanzisha gumzo. {{name}} ana saa 24 za kujibu."
     },
     "someone": "Mtu",
     "title": "Anzisha mazungumzo",
@@ -1570,7 +1797,35 @@
       "smile": "Tabasamu lako ni gumu kupuuza. Kuna hadithi gani nyuma yake? ✨",
       "dance": "Kuwa mkweli: unacheza vizuri au unajifanya vizuri? 💃",
       "love": "Miadi kamilifu ya kwanza ingekuwaje kwako? 💕"
-    }
+    },
+    "chatTimer": {
+      "toReply": "kujibu",
+      "toReplyAria": "Muda uliobaki wa kujibu: {{time}}",
+      "waiting": "Inasubiri jibu",
+      "waitingAria": "Inasubiri jibu, muda uliobaki: {{time}}"
+    },
+    "inline": {
+      "label": "Vunja ukimya",
+      "hint": "Kuwa wa kwanza kusema hujambo",
+      "hints": [
+        "Hujui, huenda ikawa!",
+        "Jaribu bahati yako",
+        "Chukua hatua ya kwanza",
+        "Hujambo moja linaweza kubadilisha kila kitu",
+        "Endelea, sema hujambo"
+      ],
+      "openChat": "Fungua gumzo",
+      "sent": "Hujambo imetumwa",
+      "renews": "Nafasi mpya baada ya {{time}}",
+      "usedUp": "Zote zimetumika wiki hii"
+    },
+    "renewing": {
+      "title": "Zote {{limit}} zimetumika wiki hii",
+      "body": "Nafasi {{limit}} mpya za kusema hujambo baada ya {{time}}.",
+      "bodyNoTime": "Nafasi {{limit}} mpya za kusema hujambo kila siku 7.",
+      "ok": "Nimeelewa"
+    },
+    "notAvailable": "Bado haipatikani. Jaribu tena baadaye."
   },
   "music": {
     "theyLove": "Muziki anaoupenda",
@@ -1593,5 +1848,309 @@
     "retry": "Jaribu tena",
     "cantPlay": "Kiungo hiki hakiwezi kuchezwa ndani ya programu",
     "cantPlayHint": "Kifungue kwenye kivinjari chako au programu yake yenyewe."
+  },
+  "season": {
+    "newyear": "Heri ya Mwaka Mpya!",
+    "valentine": "Heri ya Siku ya Wapendanao",
+    "easter": "Heri ya Pasaka",
+    "halloween": "Heri ya Halloween",
+    "thanksgiving": "Heri ya Siku ya Shukrani",
+    "christmas": "Krismasi Njema",
+    "newyearSub1": "Tunashukuru kwa kila mtu aliyefanya mwaka huu uwe na joto zaidi.",
+    "newyearSub2": "Asante kwa juhudi zako, uaminifu wako na matumaini yako.",
+    "newyearSub3": "Mwaka huu ukuletee mtu anayekuelewa kweli.",
+    "valentineSub1": "Mapenzi yanahitaji ujasiri. Tunaona juhudi zako.",
+    "valentineSub2": "Tuko hapa kwa kila salamu, kila miadi ya kwanza, kila matumaini.",
+    "valentineSub3": "Yeyote unayemtumainia, tunakuombea mafanikio.",
+    "easterSub1": "Tunakutakia pumziko, furaha na marafiki wema.",
+    "easterSub2": "Tunashukuru kwa uangalifu unaoleta kwenye kila mazungumzo.",
+    "easterSub3": "Mwanzo mpya, na watu wanaofurahi kuwa nawe.",
+    "halloweenSub1": "Hakuna hila hapa, ni watu wa kweli tu wanaokutakia mema.",
+    "halloweenSub2": "Asante kwa kuwa wewe mwenyewe, ukiwa na vazi au bila.",
+    "halloweenSub3": "Msimu wa kutisha ni mtamu zaidi ukiwa na watu wazuri.",
+    "thanksgivingSub1": "Tunashukuru kwa juhudi zako na wema wako.",
+    "thanksgivingSub2": "Asante kwa kuja kama ulivyo.",
+    "thanksgivingSub3": "Jumuiya hii ni bora zaidi ukiwa ndani yake.",
+    "christmasSub1": "Tunashukuru kwa ajili yako na moyo unaouleta hapa.",
+    "christmasSub2": "Tunakutakia joto, furaha na watu wanaokujali.",
+    "christmasSub3": "Wewe ndiye unayeifanya jumuiya hii kuwa ilivyo.",
+    "defaultSub1": "Tunafurahi uko hapa.",
+    "defaultSub2": "Miunganiko ya kweli huanza na watu kama wewe.",
+    "defaultSub3": "Kila salamu ina maana, na tuko pamoja nawe.",
+    "footer": "Tuko pamoja nawe.",
+    "thanks": "Asante"
+  },
+  "boost": {
+    "button": {
+      "ready": "Boost wasifu wako",
+      "active": "Boost imewashwa",
+      "waiting": "Boost ya bure inayofuata baada ya {{time}}",
+      "upsell": "Fanya Boost wakati wowote ukiwa na Premium",
+      "activeLeft": "Boost imewashwa, imebaki {{time}}",
+      "minutes_one": "dakika {{count}}",
+      "minutes_other": "dakika {{count}}",
+      "hours_one": "saa {{count}}",
+      "hours_other": "saa {{count}}"
+    },
+    "launch": {
+      "title": "Boost imewashwa",
+      "sub": "Uko mbele kwenye DripCheck",
+      "working": "Tunakuonyesha kwa watu walio karibu"
+    },
+    "sheet": {
+      "activeTitle": "Una Boost",
+      "activeBody": "Unaonekana kwanza kwenye DripCheck hadi kipima muda kiishe.",
+      "premiumAgain": "Unaweza kufanya Boost tena inapoisha.",
+      "freeNext": "Boost yako ya bure inayofuata ni kesho. Ukiwa na Premium, fanya Boost wakati wowote.",
+      "ok": "Nimeelewa",
+      "getPremium": "Pata Premium",
+      "readyTitle": "Boost wasifu wako",
+      "readyBody": "Onekana kwanza kwenye DripCheck kwa dakika {{minutes}}.",
+      "tip": "Kidokezo: watu wengi huswipe jioni.",
+      "boostNow": "Boost sasa",
+      "error": "Hatukuweza kuanzisha Boost yako. Tafadhali jaribu tena.",
+      "waitTitle": "Boost ya bure inayofuata baada ya {{time}}",
+      "waitTitleSoon": "Boost yako ya bure iko karibu tayari",
+      "waitBody": "Wanachama wa bure hupata Boost moja ya dakika {{free}} kwa siku. Wanachama wa Premium wanaweza kufanya Boost ya dakika {{premium}} wakati wowote.",
+      "notNow": "Si sasa",
+      "likes_one": "kupendwa mara {{count}}",
+      "likes_other": "kupendwa mara {{count}}",
+      "messages_one": "ujumbe {{count}}",
+      "messages_other": "jumbe {{count}}",
+      "resultsBoth": "{{likes}} na {{messages}} hadi sasa",
+      "resultsOne": "{{what}} hadi sasa"
+    },
+    "win": {
+      "badge": "Kutoka kwa Boost yako",
+      "short": "Boost"
+    },
+    "toast": {
+      "likes_one": "Umependwa wakati wa Boost yako",
+      "likes_other": "Umependwa mara {{count}} wakati wa Boost yako",
+      "messages_one": "Ujumbe mpya wakati wa Boost yako",
+      "messages_other": "Jumbe {{count}} mpya wakati wa Boost yako",
+      "both": "Kupendwa na jumbe mpya wakati wa Boost yako",
+      "ended": "Boost yako imeisha",
+      "endedBoth": "Umepata kupendwa na jumbe mpya.",
+      "endedLikes_one": "Umependwa mara 1.",
+      "endedLikes_other": "Umependwa mara {{count}}.",
+      "endedMessages_one": "Umepata ujumbe 1.",
+      "endedMessages_other": "Umepata jumbe {{count}}.",
+      "endedPremium": "Fanya Boost tena wakati wowote.",
+      "endedFree": "Boost yako ya bure inayofuata ni kesho."
+    },
+    "live": {
+      "endedTitle": "Boost imeisha",
+      "endedSubtitle": "Ulionekana kwanza kwa dakika {{count}}"
+    }
+  },
+  "traits": {
+    "pets": {
+      "dog": "Mbwa",
+      "cat": "Paka",
+      "bird": "Ndege",
+      "fish": "Samaki",
+      "reptile": "Mtambaazi",
+      "small_pet": "Hamster/Sungura",
+      "want_a_pet": "Nataka mnyama kipenzi",
+      "no_pets": "Sina wanyama kipenzi",
+      "allergic": "Nina mzio wa wanyama kipenzi"
+    },
+    "loveStyle": {
+      "thoughtful_gestures": "Vitendo vya kujali",
+      "receiving_gifts": "Kupokea zawadi",
+      "physical_touch": "Mguso wa kimwili",
+      "compliments": "Maneno ya sifa",
+      "quality_time": "Kutumia muda pamoja"
+    },
+    "communication": {
+      "big_texter": "Natuma jumbe nyingi",
+      "phone_caller": "Napenda kupiga simu",
+      "video_chatter": "Napenda simu za video",
+      "better_in_person": "Bora zaidi ana kwa ana",
+      "bad_texter": "Si mzuri wa kutuma jumbe"
+    },
+    "familyPlans": {
+      "want_children": "Nataka watoto",
+      "dont_want_children": "Sitaki watoto",
+      "have_and_want_more": "Nina watoto na nataka zaidi",
+      "have_and_dont_want_more": "Nina watoto na sitaki zaidi",
+      "not_sure": "Bado sina uhakika"
+    },
+    "socialMedia": {
+      "influencer": "Hadhi ya influencer",
+      "socially_active": "Hai mitandaoni",
+      "off_the_grid": "Nje ya mitandao",
+      "passive_scroller": "Natazama tu, sichapishi"
+    },
+    "faith": {
+      "christian": "Mkristo",
+      "muslim": "Mwislamu",
+      "traditional": "Imani za kijadi",
+      "spiritual": "Wa kiroho, si wa kidini",
+      "hindu": "Mhindu",
+      "buddhist": "Mbudha",
+      "jewish": "Myahudi",
+      "agnostic": "Agnostiki",
+      "atheist": "Asiyeamini Mungu",
+      "other": "Nyingine"
+    },
+    "diet": {
+      "omnivore": "Mlaji wa kila kitu",
+      "vegetarian": "Mlaji wa mboga",
+      "vegan": "Vegan",
+      "pescatarian": "Mlaji wa samaki na mboga",
+      "halal": "Halali",
+      "kosher": "Kosher",
+      "other": "Nyingine"
+    },
+    "zodiac": {
+      "aries": "Kondoo",
+      "taurus": "Fahali",
+      "gemini": "Mapacha",
+      "cancer": "Kaa",
+      "leo": "Simba",
+      "virgo": "Mwanamwali",
+      "libra": "Mizani",
+      "scorpio": "Nge",
+      "sagittarius": "Mshale",
+      "capricorn": "Mbuzi wa baharini",
+      "aquarius": "Mbeba maji",
+      "pisces": "Samaki"
+    }
+  },
+  "prompts": {
+    "title": "Maswali ya wasifu",
+    "hint": "Chagua hadi {{max}} kisha yajibu kwa maneno yako mwenyewe. Yataonekana kwenye wasifu wako na kuwapa watu kitu cha kujibu.",
+    "chosen": "{{count}} kati ya {{max}} zimechaguliwa",
+    "add": "Ongeza swali",
+    "addAnother": "Ongeza swali lingine",
+    "change": "Badilisha",
+    "changeLabel": "Badilisha swali hili",
+    "remove": "Ondoa",
+    "removeLabel": "Ondoa swali hili",
+    "pickerTitle": "Chagua swali",
+    "pickerHint": "Gusa moja, kisha lijibu kwa maneno yako mwenyewe.",
+    "categoriesLabel": "Aina za maswali",
+    "alreadyAdded": "Limeongezwa",
+    "answerLabel": "Jibu lako",
+    "answerPlaceholder": "Andika jibu lako",
+    "needsAnswer": "Ongeza jibu la sivyo swali hili halitahifadhiwa.",
+    "empty": "Bado hakuna maswali. Ongeza moja ili watu wawe na kitu cha kujibu.",
+    "limit": "Hayo ni maswali {{max}}. Ondoa moja ili kuongeza lingine.",
+    "categories": {
+      "me": "Kunihusu",
+      "dating": "Kuchumbiana nami",
+      "roots": "Asili na utamaduni",
+      "fun": "Furaha na vituko",
+      "life": "Maisha na malengo",
+      "together": "Pamoja tungeweza"
+    },
+    "items": {
+      "fun_fact": "Ukweli wa kufurahisha kunihusu",
+      "weirdly_good": "Nina ujuzi wa ajabu wa…",
+      "friends_say": "Marafiki zangu wanasema mimi ni…",
+      "simple_pleasures": "Mambo madogo yanayonifurahisha",
+      "geek_out": "Nazama sana kwenye…",
+      "unpopular_opinion": "Maoni yangu yasiyopendwa zaidi",
+      "always_carry": "Siwezi kutoka nyumbani bila…",
+      "talk_for_hours": "Naweza kuzungumza kwa saa nyingi kuhusu…",
+      "perfect_first_date": "Miadi yangu kamili ya kwanza",
+      "win_me_over": "Njia ya kuuteka moyo wangu",
+      "green_flags": "Dalili njema ninazotafuta",
+      "dating_me_is": "Kuchumbiana nami ni kama…",
+      "love_language": "Lugha yangu ya mapenzi ni…",
+      "ask_me_out": "Njia bora ya kunialika kwenye miadi",
+      "looking_for": "Natafuta mtu ambaye…",
+      "dealbreaker": "Jambo ambalo siwezi kulivumilia",
+      "home_is": "Kwangu, nyumbani ni…",
+      "dish_home": "Chakula chenye ladha ya nyumbani",
+      "love_culture": "Ninachopenda zaidi kuhusu utamaduni wangu",
+      "family_tradition": "Desturi ya familia ambayo sitaiacha kamwe",
+      "song_home": "Wimbo unaonirudisha nyumbani",
+      "teach_word": "Neno la lugha yangu unalopaswa kujifunza",
+      "parents_say": "Wazazi wangu husema kila mara…",
+      "celebrate": "Njia ninayopenda zaidi ya kusherehekea",
+      "last_googled": "Kitu cha mwisho nilichotafuta kwenye Google",
+      "two_truths": "Mambo mawili ya kweli na uongo mmoja",
+      "karaoke": "Wimbo ninaochagua kila mara kwenye karaoke",
+      "guilty_pleasure": "Raha yangu ya siri",
+      "irrational_fear": "Hofu yangu isiyo na mantiki zaidi",
+      "useless_talent": "Kipaji changu kisicho na faida zaidi",
+      "dance_move": "Staili yangu ya kucheza ninayojulikana nayo",
+      "movie_quote": "Mstari wa filamu ninaourudia mara nyingi mno",
+      "life_goal": "Lengo langu la maisha",
+      "proud_of": "Ninajivunia zaidi…",
+      "learning": "Kwa sasa ninajifunza…",
+      "five_years": "Baada ya miaka mitano, ninajiona…",
+      "bucket_list": "Cha kwanza kwenye orodha yangu ya ndoto",
+      "grateful_for": "Ninashukuru kwa…",
+      "best_advice": "Ushauri bora zaidi niliowahi kupewa",
+      "changed_mind": "Kitu kilichonifanya nibadili mawazo",
+      "together_we_could": "Pamoja, tungeweza…",
+      "perfect_saturday": "Jumamosi yetu kamili",
+      "road_trip": "Wimbo usiokosekana kwenye playlist ya safari yetu ya barabarani",
+      "cook_for_you": "Chakula ambacho ningekupikia",
+      "weekend_away": "Wikendi ya kusafiri nami inaonekana kama…",
+      "movie_night": "Usiku wa filamu nami humaanisha…",
+      "adventure": "Tukio la kusisimua ninalotaka kushiriki nawe",
+      "lazy_sunday": "Jumapili ya kupumzika nami"
+    }
+  },
+  "aboutMe": {
+    "title": "Zaidi kunihusu",
+    "hint": "Yote ni hiari. Shiriki tu yale unayojisikia vizuri kushiriki.",
+    "basics": "Mambo ya msingi",
+    "faith": "Imani",
+    "diet": "Lishe",
+    "pronouns": "Viwakilishi",
+    "pronounsHint": "Chagua hadi {{max}}",
+    "hometown": "Mji wa nyumbani",
+    "hometownPlaceholder": "mf. Kumasi, Ghana",
+    "starSign": "Nyota",
+    "starSignHint": "Hukokotolewa kutoka tarehe yako ya kuzaliwa.",
+    "from": "Anatoka {{place}}",
+    "empty": "Gusa Hariri ili kuongeza. Yote ni hiari.",
+    "cardTitle": "Kidogo zaidi kuhusu {{name}}"
+  },
+  "games": {
+    "freshShuffle": "Umeona kila kitu: {{what}}. Hii hapa mchanganyiko mpya.",
+    "clearTitle": "Futa alama zako?",
+    "clearBody": "Futa alama zako za mchezo huu? Hii haiwezi kutenduliwa.",
+    "clearYes": "Futa alama",
+    "clearKeep": "Ziache",
+    "loadFailedTitle": "Imeshindwa kupakia mchezo",
+    "loadFailedBody": "Angalia mtandao wako kisha ujaribu tena.",
+    "tryAgain": "Jaribu tena",
+    "newBest": "Rekodi mpya!",
+    "saved": "Imehifadhiwa kwenye alama zako kwenye kifaa hiki.",
+    "bestStreak": "Mfululizo bora: {{n}}",
+    "streakBonus": "Bonasi ya mfululizo +1",
+    "review": {
+      "title": "Pitia majibu yako",
+      "you": "Wewe",
+      "best": "Jibu bora"
+    },
+    "shot": {
+      "helpTitle": "Kilichoweza kusaidia",
+      "mood": {
+        "curious": {
+          "label": "Mwenye udadisi",
+          "hint": "Yuko tayari kuzungumza. Onyesha nia ya kweli."
+        },
+        "neutral": {
+          "label": "Mtulivu",
+          "hint": "Kuwa wa kawaida na mahususi."
+        },
+        "busy": {
+          "label": "Ana shughuli",
+          "hint": "Fupi na moja kwa moja."
+        },
+        "guarded": {
+          "label": "Mwangalifu",
+          "hint": "Kuwa mahususi, mchangamfu na uliza swali la kweli."
+        }
+      }
+    }
   }
 }

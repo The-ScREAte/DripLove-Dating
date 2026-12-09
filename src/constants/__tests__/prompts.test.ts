@@ -182,3 +182,23 @@ describe('prompts inside the favorites list', () => {
     expect(VIBE_CATEGORY).toBe('Vibe');
   });
 });
+
+describe('sign-up saves prompts and about-me through the same paths as the Profile tab', () => {
+  it('writes the three original questions to their columns and the rest to the Vibe entry; a skip writes nothing', async () => {
+    const { buildOptionalProfileFields, buildFavorites } = await import('@/components/onboarding/optionalFields');
+    const { initialFormData } = await import('../formData');
+    expect(buildOptionalProfileFields({ ...initialFormData })).toEqual({});
+    const out = buildOptionalProfileFields({
+      ...initialFormData,
+      prompts: [{ id: 'fun_fact', answer: 'I can juggle' }, { id: 'karaoke', answer: 'Sweet Mother' }, { id: 'geek_out', answer: '' }],
+      faith: 'muslim',
+      pronouns: ['she_her'],
+      hometown: ' Tamale ',
+    });
+    expect(out.fun_fact).toBe('I can juggle');
+    expect(out.last_googled).toBe('');
+    const fav = buildFavorites({ ...initialFormData, prompts: [{ id: 'karaoke', answer: 'Sweet Mother' }], faith: 'muslim', hometown: ' Tamale ' }) ?? [];
+    expect(savedLibraryPrompts(fav)).toEqual([{ id: 'karaoke', answer: 'Sweet Mother' }]);
+    expect(fav.find((f) => f.category === VIBE_CATEGORY)?.about).toEqual({ faith: 'muslim', hometown: 'Tamale' });
+  });
+});

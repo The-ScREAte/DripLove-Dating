@@ -1,63 +1,19 @@
-import { ScenarioPack } from './types';
+import type { Scenario } from './types';
 
-const PACK_COUNT = 6;
-const STORAGE_KEY = 'driplove:games:test-your-toast:pack-cycle:v2';
+let bank: Promise<Scenario[]> | null = null;
 
-// Seeded shuffle for deterministic randomization
-const seededShuffle = <T,>(array: T[], seed: number): T[] => {
-  const arr = [...array];
-  let s = seed;
-  for (let i = arr.length - 1; i > 0; i--) {
-    s = (s * 9301 + 49297) % 233280;
-    const j = Math.floor((s / 233280) * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
+/**
+ * Every Test Your Toast scenario, loaded once as a single lazy chunk. A failed load (offline, a flaky connection) is not
+ * remembered, so the next call tries the network again instead of replaying the failure.
+ */
+export const loadScenarioBank = (): Promise<Scenario[]> => {
+  if (!bank) {
+    bank = import('./scenarios')
+      .then((m) => m.ALL_PACKS.flatMap((pack) => pack.scenarios))
+      .catch((error: unknown) => {
+        bank = null;
+        throw error;
+      });
   }
-  return arr;
+  return bank;
 };
-
-// Get and increment pack index for level
-const getAndBumpPackIndex = (level: number): number => {
-  const stored = localStorage.getItem(STORAGE_KEY);
-  const data = stored ? JSON.parse(stored) : {};
-  const currentIndex = data[`level${level}`] || 0;
-  const nextIndex = (currentIndex + 1) % PACK_COUNT;
-  data[`level${level}`] = nextIndex;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  return currentIndex;
-};
-
-// Lazy load scenario pack
-const loadScenarioPack = async (packIndex: number): Promise<ScenarioPack> => {
-  const packNumber = (packIndex % PACK_COUNT) + 1;
-  const module = await import(`./scenarios/testYourToast.pack${packNumber}.ts`);
-  return module[`pack${packNumber}`];
-};
-
-// Get scenarios for level with shuffled options
-export const getScenariosForLevel = async (level: number): Promise<ScenarioPack> => {
-  const packIndex = getAndBumpPackIndex(level);
-  const pack = await loadScenarioPack(packIndex);
-  
-  // Shuffle option order for each scenario
-  const shuffledScenarios = pack.scenarios.map(scenario => {
-    const seed = scenario.id * 1000 + level * 100 + packIndex;
-    const shuffledOptions = seededShuffle(scenario.options, seed);
-    
-    // Find new correct index after shuffle
-    const correctOption = scenario.options[scenario.correctIndex];
-    const newCorrectIndex = shuffledOptions.indexOf(correctOption);
-    
-    return {
-      ...scenario,
-      options: shuffledOptions,
-      correctIndex: newCorrectIndex,
-    };
-  });
-  
-  return {
-    ...pack,
-    scenarios: shuffledScenarios,
-  };
-};
-
-// Clear pack rotation (useful for testing)

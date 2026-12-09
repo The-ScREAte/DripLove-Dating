@@ -65,7 +65,7 @@ describe('getSteps: required flow -> celebrate -> bonus flow', () => {
     expect(getSteps('register', false)).toEqual([
       'account', 'you', 'looking', 'location', 'signs', 'face', 'photos',
       'celebrate',
-      'interests', 'values', 'music', 'work', 'bio', 'details', 'lifestyle', 'love',
+      'interests', 'values', 'music', 'work', 'bio', 'prompts', 'details', 'about', 'lifestyle', 'love',
     ]);
   });
   it('complete-profile: the same screens as sign-up, minus the account', () => {
@@ -143,7 +143,7 @@ describe('required rules per flow (kept exactly as the two original forms had th
       expect(isRequired(s, 'register')).toBe(true);
       expect(isRequired(s, 'complete')).toBe(true);
     }
-    for (const s of ['celebrate', 'bio', 'details', 'lifestyle', 'music', 'love'] as const) {
+    for (const s of ['celebrate', 'bio', 'prompts', 'details', 'about', 'lifestyle', 'music', 'love'] as const) {
       expect(isRequired(s, 'register')).toBe(false);
       expect(validateStep(s, ctx({ formData: initialFormData }))).toEqual({});
     }

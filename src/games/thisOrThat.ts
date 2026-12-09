@@ -8,7 +8,8 @@
  *   talk:   deep talk (+)    vs  playful banter (-)
  *   pace:   planner (+)      vs  go with the flow (-)
  */
-import { pickFresh, shuffle, type Rng } from './random';
+import { drawGroups, shuffle, type Rng } from './random';
+import { MORE_PAIRS } from './content/thisOrThat.more';
 
 export type Axis = 'energy' | 'talk' | 'pace';
 export const AXES: Axis[] = ['energy', 'talk', 'pace'];
@@ -19,7 +20,7 @@ export interface Pair { id: string; axis: Axis; prompt: string; plus: Choice; mi
 export const PER_AXIS = 4;
 export const ROUND_SIZE = PER_AXIS * AXES.length;
 
-export const PAIRS: Pair[] = [
+const BASE_PAIRS: Pair[] = [
   // ---- energy: out & about (+) vs cozy (-) ----
   { id: 'e1', axis: 'energy', prompt: 'First date', plus: { label: 'Rooftop bar', emoji: '🌃' }, minus: { label: 'Cozy café', emoji: '☕' } },
   { id: 'e2', axis: 'energy', prompt: 'Friday night', plus: { label: 'Live music', emoji: '🎸' }, minus: { label: 'Movie night in', emoji: '🍿' } },
@@ -69,12 +70,33 @@ export const PAIRS: Pair[] = [
   { id: 'p14', axis: 'pace', prompt: 'Holiday', plus: { label: 'Every day planned', emoji: '🗒️' }, minus: { label: 'No plans at all', emoji: '🏝️' } },
 ];
 
+/** Every pair: the original ones above plus the newer ones in ./content/thisOrThat.more.ts. */
+export const PAIRS: Pair[] = [...BASE_PAIRS, ...MORE_PAIRS];
+
 export interface RoundItem { pair: Pair; plusFirst: boolean }
 
-/** One round: PER_AXIS fresh pairs per axis, shuffled together, each with its sides in random order. */
+export interface RoundDraw {
+  round: RoundItem[];
+  /** The seen list to save: ids shown since the last fresh shuffle, oldest first. */
+  seen: string[];
+  /** True when every pair of some axis had been shown and a new cycle began. */
+  fresh: boolean;
+}
+
+/**
+ * One round: PER_AXIS pairs per axis the player has not seen yet (until an axis runs out), shuffled together, each with
+ * its sides in random order.
+ */
+export function buildRoundFromSeen(seen: readonly string[] = [], rng: Rng = Math.random): RoundDraw {
+  const groups = AXES.map((axis) => ({ pool: PAIRS.filter((p) => p.axis === axis), count: PER_AXIS }));
+  const drawn = drawGroups(groups, seen, rng);
+  const round = shuffle(drawn.picked.flat(), rng).map((pair) => ({ pair, plusFirst: rng() < 0.5 }));
+  return { round, seen: drawn.seen, fresh: drawn.fresh };
+}
+
+/** A round for a newest-first "recent" list (the older helper's shape). */
 export function buildRound(recent: readonly string[] = [], rng: Rng = Math.random): RoundItem[] {
-  const picked = AXES.flatMap((axis) => pickFresh(PAIRS.filter((p) => p.axis === axis), PER_AXIS, recent, rng));
-  return shuffle(picked, rng).map((pair) => ({ pair, plusFirst: rng() < 0.5 }));
+  return buildRoundFromSeen(recent.slice().reverse(), rng).round;
 }
 
 /** One answer: which side of the pair was chosen. */

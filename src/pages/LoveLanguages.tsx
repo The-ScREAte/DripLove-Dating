@@ -1,11 +1,13 @@
-import React, { useReducer } from 'react';
+import React, { useEffect, useReducer } from 'react';
 import { Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAllowScreenshots } from '@/hooks/useAllowScreenshots';
 import { GameShell, EndActions, IntroCard } from '@/components/games/GameShell';
-import { loadRecent, rememberRecent, saveRecent } from '@/games/random';
+import { FreshNote } from '@/components/games/GameParts';
+import { revealResult, tapSelect } from '@/components/games/gameFeel';
+import { loadSeen, saveSeen } from '@/games/random';
 import {
-  ASK_A_MATCH, INFO, buildRound, scoreLanguages,
+  ASK_A_MATCH, INFO, STATEMENTS, buildLoveRound, scoreLanguages,
   type LoveLanguage, type Question, type Statement,
 } from '@/games/loveLanguages';
 
@@ -13,25 +15,26 @@ const GAME = 'love-languages';
 
 type State =
   | { phase: 'intro' }
-  | { phase: 'play'; questions: Question[]; index: number; picks: LoveLanguage[]; ask: string }
+  | { phase: 'play'; questions: Question[]; index: number; picks: LoveLanguage[]; ask: string; fresh: boolean }
   | { phase: 'result'; picks: LoveLanguage[]; ask: string };
 
 type Action =
-  | { type: 'start'; questions: Question[]; ask: string }
+  | { type: 'start'; questions: Question[]; ask: string; fresh: boolean }
   | { type: 'pick'; lang: LoveLanguage }
   | { type: 'back' };
 
+/** A new round of statements the player has not seen yet; what was shown is saved so it does not come back too soon. */
 const newRound = () => {
-  const recent = loadRecent(GAME);
-  const questions = buildRound(recent);
-  saveRecent(GAME, rememberRecent(recent, questions.flatMap((q) => [q.a.id, q.b.id])));
-  return { questions, ask: ASK_A_MATCH[Math.floor(Math.random() * ASK_A_MATCH.length)] };
+  const ids = [...STATEMENTS.map((x) => x.id), ...ASK_A_MATCH.map((_, i) => `ask${i + 1}`)];
+  const draw = buildLoveRound(loadSeen(GAME, ids));
+  saveSeen(GAME, draw.seen);
+  return { questions: draw.questions, ask: draw.ask, fresh: draw.fresh };
 };
 
 const reducer = (state: State, action: Action): State => {
   switch (action.type) {
     case 'start':
-      return { phase: 'play', questions: action.questions, index: 0, picks: [], ask: action.ask };
+      return { phase: 'play', questions: action.questions, index: 0, picks: [], ask: action.ask, fresh: action.fresh };
     case 'pick': {
       if (state.phase !== 'play' || !state.questions[state.index]) return state;
       const picks = [...state.picks.slice(0, state.index), action.lang];
@@ -51,7 +54,7 @@ const Option = ({ statement, onPick, selected }: { statement: Statement; onPick:
     type="button"
     onClick={onPick}
     aria-pressed={selected}
-    className={`w-full min-h-[84px] rounded-2xl border-2 px-4 py-4 text-left text-[15px] sm:text-base leading-relaxed text-white transition-[transform,border-color,background-color] duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 ${
+    className={`w-full min-h-[84px] rounded-2xl border-2 px-4 py-4 text-left text-[15px] sm:text-base leading-relaxed text-white transition-[transform,border-color,background-color] [transition-duration:var(--dl-dur-fast)] [transition-timing-function:var(--dl-ease-out)] active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 ${
       selected ? 'border-pink-500 bg-pink-500/15' : 'border-white/10 bg-white/[0.04] [@media(hover:hover)]:hover:border-pink-500/60 [@media(hover:hover)]:hover:bg-pink-500/10'
     }`}
   >
@@ -62,6 +65,9 @@ const Option = ({ statement, onPick, selected }: { statement: Statement; onPick:
 const LoveLanguages = () => {
   useAllowScreenshots();
   const [state, dispatch] = useReducer(reducer, { phase: 'intro' });
+  useEffect(() => {
+    if (state.phase === 'result') revealResult(true);
+  }, [state.phase]);
   const start = () => dispatch({ type: 'start', ...newRound() });
 
   if (state.phase === 'intro') {
@@ -93,15 +99,16 @@ const LoveLanguages = () => {
         progressClass="from-rose-400 to-pink-600"
         screenKey="play"
       >
-        <div key={q.id} className="dl-fade-in">
+        {state.index === 0 && state.fresh && <FreshNote what="statement" />}
+        <div key={q.id} className="dl-rise">
           <h2 className="text-center text-xl font-bold text-white mb-1">Which would mean more?</h2>
           <p className="text-center text-sm text-gray-400 mb-5">Imagine someone you're dating does this.</p>
           <div className="space-y-3">
-            <Option statement={q.a} selected={picked === q.a.lang} onPick={() => dispatch({ type: 'pick', lang: q.a.lang })} />
+            <Option statement={q.a} selected={picked === q.a.lang} onPick={() => { tapSelect(); dispatch({ type: 'pick', lang: q.a.lang }); }} />
             <div className="flex items-center gap-3 text-[11px] font-bold text-gray-500" aria-hidden="true">
               <span className="h-px flex-1 bg-white/10" />OR<span className="h-px flex-1 bg-white/10" />
             </div>
-            <Option statement={q.b} selected={picked === q.b.lang} onPick={() => dispatch({ type: 'pick', lang: q.b.lang })} />
+            <Option statement={q.b} selected={picked === q.b.lang} onPick={() => { tapSelect(); dispatch({ type: 'pick', lang: q.b.lang }); }} />
           </div>
         </div>
         <div className="mt-6 flex justify-center">
@@ -127,7 +134,7 @@ const LoveLanguages = () => {
 
   return (
     <GameShell title="Love Languages" status="Your result" progress={1} progressClass="from-rose-400 to-pink-600" screenKey="result">
-      <section className="dl-fade-in rounded-card border border-white/10 bg-surface p-5 sm:p-6 text-white shadow-dl-md">
+      <section className="dl-rise rounded-card border border-white/10 bg-surface p-5 sm:p-6 text-white shadow-dl-md">
         <p className="text-xs font-semibold uppercase tracking-wider text-pink-300">{blend ? 'Your love languages' : 'Your love language'}</p>
         <div className="mt-2 flex items-center gap-3">
           <span className="text-5xl leading-none" aria-hidden="true">{info.emoji}</span>
@@ -156,7 +163,7 @@ const LoveLanguages = () => {
         </div>
       </section>
 
-      <section className="dl-fade-in mt-4 rounded-card border border-white/10 bg-surface p-5 sm:p-6 text-sm text-white">
+      <section className="dl-rise mt-4 rounded-card border border-white/10 bg-surface p-5 sm:p-6 text-sm text-white">
         <dl className="space-y-4">
           <div>
             <dt className="font-semibold text-pink-300">On a date</dt>

@@ -26,7 +26,8 @@
     "findYourPerfectMatch": "Trouvez Votre Partenaire Parfait",
     "findYour": "Trouvez Votre",
     "perfectMatch": "Partenaire Parfait 💖",
-    "clickToClose": "Cliquez pour fermer"
+    "clickToClose": "Cliquez pour fermer",
+    "notSet": "Non renseigné"
   },
   "auth": {
     "signIn": "Se connecter",
@@ -109,7 +110,9 @@
     "passwordUpdated": "Mot de passe mis à jour. Vous pouvez vous connecter.",
     "passwordHint": "6 caractères minimum",
     "setNewPasswordTitle": "Choisissez un nouveau mot de passe",
-    "signInTakingLong": "La connexion prend plus de temps que prévu. Veuillez réessayer."
+    "signInTakingLong": "La connexion prend plus de temps que prévu. Veuillez réessayer.",
+    "noConnection": "Vous êtes hors ligne",
+    "checkConnection": "Vérifiez votre connexion et réessayez."
   },
   "profile": {
     "unsavedCrop": "Recadrage non enregistré",
@@ -289,7 +292,36 @@
       "values": "Ce qui compte le plus pour vous",
       "genres": "La musique que vous aimez",
       "empty": "Touchez Modifier pour ajouter - cela nous aide à mieux vous associer."
-    }
+    },
+    "selectFavorites": "Choisir vos favoris",
+    "matchingPreferences": "Préférences de match",
+    "locationPreferences": "Localisation",
+    "chooseFavorites": "Choisissez jusqu'à 3 favoris",
+    "updatesTitle": "Mises à jour du profil",
+    "loadingUpdates": "Chargement des mises à jour...",
+    "allCaughtUp": "Vous êtes à jour",
+    "noNewUpdates": "Aucune nouvelle mise à jour.",
+    "dobChangeNote": "Besoin de modifier votre date de naissance ? Contactez le support.",
+    "unlockCountries": "Débloquer des pays",
+    "unlockCountriesDescription": "Choisissez jusqu'à 3 pays supplémentaires (Premium).",
+    "unlockCountriesInfo": "Premium vous permet de découvrir des personnes dans 3 pays supplémentaires au maximum.",
+    "selectedCountries": "Sélectionnés",
+    "yourCountry": "Votre pays",
+    "currentlyUnlocked": "Actuellement débloqués",
+    "manageCountries": "Gérer les pays",
+    "selectCountries": "Choisir des pays",
+    "countriesUnlocked": "Pays débloqués",
+    "countriesUnlockedDescription": "Vous verrez désormais des personnes de ces pays dans DripCheck.",
+    "errorSavingCountries": "Impossible d'enregistrer vos pays. Veuillez réessayer.",
+    "countriesLimitReached": "Vous avez atteint 3 pays, le maximum. Retirez-en un pour en choisir un autre.",
+    "approximateLocation": "Localisation approximative",
+    "approximateLocationDescription": "Nous n'avons pas trouvé votre ville exacte. Vous verrez quand même des personnes autour de vous.",
+    "locationRequired": "Localisation requise",
+    "locationRequiredDescription": "Ajoutez votre ville pour que nous puissions vous montrer des personnes près de vous.",
+    "languages": "Langues",
+    "pets": "Animaux",
+    "socialMedia": "Réseaux sociaux",
+    "advertisement": "Publicité"
   },
   "discover": {
     "title": "DripCheck",
@@ -341,7 +373,8 @@
       "profileCompletionRequired": "",
       "profileCompletionMessage": "Ajoutez 30% d'informations supplémentaires à votre profil pour continuer à swiper — par souci d'équité.",
       "dailyLimitReached": "Limite quotidienne atteinte",
-      "dailyLimitMessage": "Vous avez atteint votre limite de swipes."
+      "dailyLimitMessage": "Vous avez atteint votre limite de swipes.",
+      "premiumDailyLimitMessage": "Vous avez atteint la limite de swipes du jour. Revenez bientôt pour découvrir de nouvelles personnes."
     },
     "actions": {
       "pass": "Passer",
@@ -390,7 +423,8 @@
       "perfectDate": "Premier rendez-vous idéal",
       "lastGoogled": "Ma dernière recherche Google",
       "topArtist": "Artiste préféré : {{artists}}",
-      "topArtists": "Artistes préférés : {{artists}}"
+      "topArtists": "Artistes préférés : {{artists}}",
+      "lookingForCasual": "Cherche quelque chose de décontracté"
     },
     "modeForYou": "Pour vous",
     "modeSignMatch": "Sign Match",
@@ -406,7 +440,16 @@
     "caption": {
       "sharedInterest": "Vous aimez tous les deux {{interest}}",
       "youBothLike": "Vous aimez tous les deux"
-    }
+    },
+    "upgradeForMoreCountries": "Passez à Premium pour rencontrer des personnes dans 3 autres pays au maximum, avec des swipes illimités.",
+    "upgradeForMoreCountriesButton": "Débloquer plus de pays",
+    "energyHint": "Mêmes objectifs, personnalité similaire. Les plus proches d'abord",
+    "modeEnergy": "Mon énergie",
+    "emptyEnergyTitle": "Aucun match d'énergie pour le moment",
+    "emptyEnergyDesc": "Revenez bientôt. De nouvelles personnes nous rejoignent chaque jour.",
+    "energyNeedsProfileTitle": "Dites-nous votre énergie",
+    "energyNeedsProfileDesc": "Indiquez votre objectif et votre personnalité sur votre profil pour rencontrer des personnes qui vous correspondent.",
+    "energyNeedsProfileCta": "Définir ma personnalité"
   },
   "matches": {
     "title": "Correspondances",
@@ -439,7 +482,16 @@
     "refreshing": "Actualisation...",
     "error": "Erreur",
     "failedToRefresh": "Échec de l'actualisation des personnes qui vous ont aimé",
-    "noDetailsYet": "Aucun autre détail partagé pour le moment."
+    "noDetailsYet": "Aucun autre détail partagé pour le moment.",
+    "peopleCount_one": "{{count}} personne",
+    "peopleCount_other": "{{count}} personnes",
+    "emptyTitle": "Vos likes arriveront ici",
+    "emptyBody": "Chaque swipe vous rend visible. Dites bonjour à quelques personnes aujourd'hui et vos premiers likes ne se feront pas attendre.",
+    "emptyCta": "Commencer à swiper",
+    "emptySecondary": "Peaufiner mon profil",
+    "teaserHint_one": "{{count}} personne vous aime. Passez à Premium pour voir de qui il s'agit et l'aimer en retour.",
+    "teaserHint_other": "{{count}} personnes vous aiment. Passez à Premium pour voir de qui il s'agit et les aimer en retour.",
+    "likedYouWhen": "Vous a aimé {{when}}"
   },
   "chat": {
     "title": "Chat",
@@ -533,7 +585,32 @@
     "typingAria": "{{name}} écrit",
     "today": "Aujourd’hui",
     "copy": "Copier",
-    "copied": "Message copié"
+    "copied": "Message copié",
+    "cannotSend": "Impossible d'envoyer ce message",
+    "cannotMessagePerson": "Vous ne pouvez pas envoyer de message à cette personne.",
+    "tooLong": "C'est un peu long. Limitez-vous à {{max}} caractères.",
+    "clearSearch": "Effacer la recherche",
+    "deleted": "Ce message a été supprimé",
+    "headingYes": "Oui",
+    "headingNo": "Non",
+    "headingNoted": "Merci, c'est noté",
+    "answerNotSaved": "Impossible d'enregistrer votre réponse. Veuillez réessayer.",
+    "activeNow": "Actif maintenant",
+    "lastSeenMinutesAgo": "Actif il y a {{minutes}} min",
+    "lastSeenHoursAgo": "Actif il y a {{hours}} h",
+    "lastSeenDaysAgo": "Actif il y a {{days}} j",
+    "lastSeenLongAgo": "Hors ligne",
+    "deleteChat": "Supprimer la conversation",
+    "deleteChatTitle": "Supprimer la conversation ?",
+    "deleteChatConfirm": "Cela supprime votre conversation avec {{name}} et annule le match entre vous. Cette action est irréversible.",
+    "cancel": "Annuler",
+    "chatDeleted": "Conversation supprimée",
+    "chatDeletedDescription": "Cette conversation a été retirée de votre liste.",
+    "failedToDeleteChat": "Impossible de supprimer la conversation. Veuillez réessayer.",
+    "thankYouYes": "J'adore",
+    "thankYouNo": "Compris",
+    "keepTheConversationGoing": "Continuez la conversation et voyez où elle vous mène !",
+    "weWillCleanThingsUp": "Pas de souci. Nous vous aiderons à trouver quelqu'un qui vous correspond."
   },
   "premium": {
     "upgrade": "Améliorer",
@@ -582,6 +659,26 @@
       "allFutureFeatures": {
         "name": "Toutes les fonctionnalités futures",
         "premium": "Inclus pour toujours !"
+      },
+      "adFrequency": {
+        "name": "Fréquence des publicités",
+        "free": "Tous les 5 swipes",
+        "premium": "Moins de publicités"
+      },
+      "unlockCountries": {
+        "name": "Débloquer des pays",
+        "free": "Votre pays uniquement",
+        "premium": "Jusqu'à 3 pays supplémentaires"
+      },
+      "circleUp": {
+        "name": "Circle Up",
+        "free": "Suggestions de base",
+        "premium": "Plus de suggestions"
+      },
+      "filteredSearch": {
+        "name": "Recherche filtrée",
+        "free": "Non disponible",
+        "premium": "Filtres pour trouver votre type"
       }
     },
     "upgradeButton": "Passer au Premium maintenant",
@@ -631,7 +728,8 @@
       "until": "Votre Premium reste actif jusqu'au {{date}}.",
       "update": "Mettre à jour le paiement",
       "later": "Plus tard"
-    }
+    },
+    "goPremium": "Passer à Premium"
   },
   "notifications": {
     "notifications": "Notifications",
@@ -762,7 +860,9 @@
     "cancel": "Annuler",
     "delete": "Supprimer",
     "tooOldTitle": "Trop tard pour supprimer pour tous",
-    "tooOldDescription": "Ce message a plus de 24 heures - vous pouvez encore le supprimer pour vous seul."
+    "tooOldDescription": "Ce message a plus de 24 heures - vous pouvez encore le supprimer pour vous seul.",
+    "everyoneBody": "Il sera supprimé pour vous deux.",
+    "meBody": "Il sera supprimé uniquement de votre côté."
   },
   "reportModal": {
     "title": "Signaler l'image",
@@ -789,7 +889,9 @@
     "success": "Signalé ! Merci.",
     "blockSuccess": {
       "title": "Bloqué !",
-      "message": "Maintenant, balayez et ils ne s'afficheront plus."
+      "message": "Maintenant, balayez et ils ne s'afficheront plus.",
+      "undo": "Annuler",
+      "undoing": "Annulation..."
     }
   },
   "userProfileModal": {
@@ -803,7 +905,8 @@
       "workEducation": "Travail et éducation",
       "personality": "Personnalité",
       "funFacts": "Anecdotes amusantes",
-      "interests": "Intérêts"
+      "interests": "Intérêts",
+      "favorites": "Favoris"
     },
     "lookingFor": {
       "interestedIn": "Intéressé par :",
@@ -1234,7 +1337,8 @@
       },
       "celebrate": {
         "title": "Vous y êtes !",
-        "hint": "Envie de faire briller votre profil ?"
+        "hint": "Envie de faire briller votre profil ?",
+        "hintRequired": "Quelques dernières touches, et de vraies connexions vous attendent."
       },
       "values": {
         "title": "Qu’est-ce qui compte le plus pour vous ?",
@@ -1243,10 +1347,21 @@
       "music": {
         "title": "Que écoutez-vous ?",
         "hint": "Choisissez votre style - nous associons aussi par goûts musicaux."
+      },
+      "prompts": {
+        "title": "Ajoutez une amorce de conversation",
+        "hint": "Choisissez une amorce et répondez avec vos propres mots."
+      },
+      "about": {
+        "title": "Un peu plus sur vous",
+        "hint": "Tout est facultatif. Partagez seulement ce que vous voulez."
       }
     },
     "face": {
-      "done": "Visage vérifié"
+      "done": "Visage vérifié",
+      "verify": "Vérifier",
+      "doneSubRegister": "Nous l'enregistrerons quand vous aurez terminé votre inscription.",
+      "doneSubComplete": "Nous l'enregistrerons quand vous aurez terminé votre profil."
     },
     "photos": {
       "tipsLink": "Conseils photo",
@@ -1255,7 +1370,17 @@
       "crop": "Recadrer la photo",
       "remove": "Supprimer la photo",
       "main": "Principale",
-      "approved": "Approuvée"
+      "approved": "Approuvée",
+      "checkedAtEnd": "Nous vérifierons cette photo quand vous aurez terminé",
+      "inReview": "En attente d'un examen rapide",
+      "addOne": "Ajouter une photo",
+      "suggested": {
+        "google": "Depuis votre compte Google",
+        "gravatar": "Depuis votre Gravatar",
+        "sub": "Ajoutée comme photo principale. Gardez-la ou changez-la.",
+        "change": "Changer",
+        "remove": "Retirer"
+      }
     },
     "promo": {
       "toggle": "Vous avez un code promo ?"
@@ -1321,6 +1446,53 @@
       "link": "Partagez un titre ou une playlist",
       "linkHelp": "Il se lit directement sur votre profil.",
       "linkInvalid": "Collez un lien Spotify, Apple Music, YouTube, SoundCloud, Deezer, Audiomack ou TIDAL."
+    },
+    "dob": {
+      "day": "Jour",
+      "month": "Mois",
+      "year": "Année"
+    },
+    "signs": {
+      "label": "Signe culturel",
+      "about": "Que sont les signes culturels ?",
+      "aboutText": "Choisissez le symbole qui vous ressemble le plus. Il s'affiche sur votre profil et alimente Sign Match.",
+      "aboutGroup": "À propos de ces signes",
+      "showMeanings": "Afficher la signification de chaque signe",
+      "hideMeanings": "Masquer les significations",
+      "browse": "Parcourir d'autres signes",
+      "picked": "{{count}} choisi(s)",
+      "chosen": "Choisi",
+      "pickOne": "Choisissez-en un"
+    },
+    "guide": {
+      "title": "De bonnes photos",
+      "subtitle": "Des photos nettes et récentes, avec vous uniquement.",
+      "goodHeading": "À faire",
+      "avoidHeading": "À éviter",
+      "neverHeading": "Jamais",
+      "neverNote": "Nous vérifions chaque photo et retirons ces contenus pour assurer la sécurité de tous.",
+      "examplesNote": "Photos d'exemple, pas de vrais membres.",
+      "cta": "D'accord",
+      "peekTitle": "Qu'est-ce qu'une bonne photo ?",
+      "peekSub": "Voir quelques exemples",
+      "good": {
+        "clearFace": "Visage bien visible",
+        "naturalSmile": "Juste vous",
+        "fullLength": "En pied",
+        "activity": "Faire ce que vous aimez"
+      },
+      "avoid": {
+        "hiddenFace": "Visage caché",
+        "group": "Photos de groupe",
+        "filter": "Filtres",
+        "dark": "Trop sombre ou floue",
+        "screenshot": "Captures d'écran et mèmes"
+      },
+      "never": {
+        "nudity": "Nudité",
+        "children": "Enfants seuls",
+        "someoneElse": "Photos d'une autre personne"
+      }
     }
   },
   "circleUp": {
@@ -1344,7 +1516,8 @@
     "callEnded": "Appel terminé",
     "callEndedBody": "Merci de vous être connectés.",
     "findNew": "Trouver quelqu’un d’autre",
-    "backToCircle": "Retour à Circle"
+    "backToCircle": "Retour à Circle",
+    "upgradeCta": "Passer à Premium"
   },
   "rating": {
     "title": "Vous aimez DripLove ?",
@@ -1363,7 +1536,15 @@
     "cat_photos": "Photos et vérification",
     "cat_payments": "Paiements",
     "cat_bug": "Bugs et vitesse",
-    "cat_other": "Autre"
+    "cat_other": "Autre",
+    "thanksTitle": "Merci d'avoir noté DripLove",
+    "thanksBody": "Vous aidez plus de personnes à trouver le véritable amour.",
+    "checkinTitle": "Vous aimez DripLove ?",
+    "checkinBody": "Dites-nous comment ça se passe jusqu'ici.",
+    "checkinYes": "Oui, j'adore",
+    "checkinNo": "Pas vraiment",
+    "checkinWhyTitle": "Dites-nous pourquoi",
+    "checkinWhySubtitle": "Dites-nous ce qui ne va pas. Votre message arrive directement à notre équipe."
   },
   "permissions": {
     "title": {
@@ -1511,7 +1692,26 @@
     "many": "Beaucoup",
     "members": "membres",
     "worldwideHint": "Totaux de toute l'application",
-    "pickCountries": "Choisissez vos pays"
+    "pickCountries": "Choisissez vos pays",
+    "newPicksInDays": "Nouvelles sélections dans {{count}} jour(s)",
+    "newPicksInHours": "Nouvelles sélections dans {{count}} h",
+    "newPicksInMinutes": "Nouvelles sélections dans {{count}} min",
+    "luckySwipeUsed": "Vous avez utilisé votre swipe chanceux !",
+    "seeMoreTrial": "Commencez un essai gratuit pour en voir plus dès maintenant",
+    "seeMorePremium": "Passez à Premium pour en voir plus dès maintenant",
+    "nobodyNew": "Personne de nouveau à afficher pour l'instant.",
+    "meetMoreTitle": "Rencontrez plus de personnes",
+    "meetMoreBody": "Passez à Premium pour ajouter d'autres pays",
+    "refilling": "Rechargement",
+    "moreComing": "D'autres arrivent",
+    "seenEveryone": "Vous avez vu tout le monde pour l'instant.",
+    "refillingBody": "De nouvelles sélections arrivent",
+    "emptyPoolTitle": "Personne de nouveau près de vous pour le moment",
+    "emptyPoolBody": "Élargissez votre distance pour rencontrer plus de monde, ou revenez bientôt.",
+    "emptyPoolCta": "Modifier ma distance",
+    "keepBrowsing": "Continuer à explorer",
+    "backToCircle": "Retour à Circle",
+    "upgradeCta": "Passer à Premium"
   },
   "icebreaker": {
     "errors": {
@@ -1556,7 +1756,9 @@
       "sentBody": "On te prévient si {{name}} répond.",
       "sentTitle": "Envoyé !",
       "title": "Soyez le premier à dire bonjour",
-      "more": "Plus d'idées"
+      "more": "Plus d'idées",
+      "sentBodyPlain": "{{name}} a 24 heures pour répondre.",
+      "sub": "Cela démarre une conversation. {{name}} a 24 heures pour répondre."
     },
     "someone": "Quelqu'un",
     "title": "Brise la glace",
@@ -1588,7 +1790,35 @@
       "smile": "Ton sourire ne passe pas inaperçu. Quelle est son histoire ? ✨",
       "dance": "Sois honnête : tu danses bien ou tu fais très bien semblant ? 💃",
       "love": "Pour toi, c'est quoi un premier rendez-vous parfait ? 💕"
-    }
+    },
+    "chatTimer": {
+      "toReply": "pour répondre",
+      "toReplyAria": "Il reste {{time}} pour répondre",
+      "waiting": "En attente d'une réponse",
+      "waitingAria": "En attente d'une réponse, il reste {{time}}"
+    },
+    "inline": {
+      "label": "Brisez la glace",
+      "hint": "Soyez le premier à dire bonjour",
+      "hints": [
+        "On ne sait jamais",
+        "Tentez votre chance",
+        "Faites le premier pas",
+        "Un bonjour peut tout changer",
+        "Allez, dites bonjour"
+      ],
+      "openChat": "Ouvrir la conversation",
+      "sent": "Bonjour envoyé",
+      "renews": "Nouvelles chances dans {{time}}",
+      "usedUp": "Toutes utilisées cette semaine"
+    },
+    "renewing": {
+      "title": "Vos {{limit}} bonjours de la semaine sont utilisés",
+      "body": "{{limit}} nouveaux bonjours dans {{time}}.",
+      "bodyNoTime": "{{limit}} nouveaux bonjours tous les 7 jours.",
+      "ok": "Compris"
+    },
+    "notAvailable": "Pas encore disponible. Réessayez plus tard."
   },
   "music": {
     "theyLove": "Sa musique préférée",
@@ -1611,5 +1841,309 @@
     "retry": "Réessayer",
     "cantPlay": "Ce lien ne peut pas être lu dans l'application",
     "cantPlayHint": "Ouvrez-le dans votre navigateur ou dans son application."
+  },
+  "season": {
+    "newyear": "Bonne année !",
+    "valentine": "Bonne Saint-Valentin",
+    "easter": "Joyeuses Pâques",
+    "halloween": "Joyeux Halloween",
+    "thanksgiving": "Joyeux Thanksgiving",
+    "christmas": "Joyeux Noël",
+    "newyearSub1": "Merci à chaque personne qui a rendu cette année plus chaleureuse.",
+    "newyearSub2": "Merci pour vos efforts, votre honnêteté et votre espoir.",
+    "newyearSub3": "Que cette année vous apporte quelqu'un qui vous comprend vraiment.",
+    "valentineSub1": "L'amour demande du courage. Nous voyons vos efforts.",
+    "valentineSub2": "Là pour chaque bonjour, chaque premier rendez-vous, chaque espoir.",
+    "valentineSub3": "Qui que vous espériez rencontrer, nous sommes derrière vous.",
+    "easterSub1": "Nous vous souhaitons repos, joie et bonne compagnie.",
+    "easterSub2": "Merci pour la bienveillance que vous apportez à chaque conversation.",
+    "easterSub3": "De nouveaux départs, et des personnes heureuses que vous soyez là.",
+    "halloweenSub1": "Ici, pas de mauvais tours, juste de vraies personnes qui vous soutiennent.",
+    "halloweenSub2": "Merci d'être vous-même, avec ou sans costume.",
+    "halloweenSub3": "La saison des frissons est plus belle en bonne compagnie.",
+    "thanksgivingSub1": "Merci pour vos efforts et votre gentillesse.",
+    "thanksgivingSub2": "Merci de vous montrer sous votre vrai jour.",
+    "thanksgivingSub3": "Cette communauté est plus belle avec vous.",
+    "christmasSub1": "Merci à vous, et pour tout le cœur que vous apportez ici.",
+    "christmasSub2": "Nous vous souhaitons chaleur, joie et des personnes qui tiennent à vous.",
+    "christmasSub3": "C'est vous qui faites de cette communauté ce qu'elle est.",
+    "defaultSub1": "Nous sommes ravis que vous soyez là.",
+    "defaultSub2": "Les vraies connexions commencent par des personnes comme vous.",
+    "defaultSub3": "Chaque bonjour compte, et nous sommes avec vous.",
+    "footer": "Nous sommes là avec vous.",
+    "thanks": "Merci"
+  },
+  "boost": {
+    "button": {
+      "ready": "Boostez votre profil",
+      "active": "Boost actif",
+      "waiting": "Prochain Boost gratuit dans {{time}}",
+      "upsell": "Boostez à tout moment avec Premium",
+      "activeLeft": "Boost actif, il reste {{time}}",
+      "minutes_one": "{{count}} minute",
+      "minutes_other": "{{count}} minutes",
+      "hours_one": "{{count}} heure",
+      "hours_other": "{{count}} heures"
+    },
+    "launch": {
+      "title": "Boost activé",
+      "sub": "Vous êtes en tête de DripCheck",
+      "working": "Nous vous mettons en avant auprès des personnes proches"
+    },
+    "sheet": {
+      "activeTitle": "Votre profil est boosté",
+      "activeBody": "Vous apparaissez en premier dans DripCheck jusqu'à la fin du minuteur.",
+      "premiumAgain": "Vous pourrez booster à nouveau quand il sera terminé.",
+      "freeNext": "Votre prochain Boost gratuit est demain. Avec Premium, boostez à tout moment.",
+      "ok": "Compris",
+      "getPremium": "Obtenir Premium",
+      "readyTitle": "Boostez votre profil",
+      "readyBody": "Apparaissez en premier dans DripCheck pendant {{minutes}} minutes.",
+      "tip": "Astuce : la plupart des gens swipent le soir.",
+      "boostNow": "Booster maintenant",
+      "error": "Impossible de lancer votre Boost. Veuillez réessayer.",
+      "waitTitle": "Prochain Boost gratuit dans {{time}}",
+      "waitTitleSoon": "Votre Boost gratuit est presque prêt",
+      "waitBody": "Les membres gratuits ont un Boost de {{free}} minutes par jour. Les membres Premium peuvent booster pendant {{premium}} minutes à tout moment.",
+      "notNow": "Pas maintenant",
+      "likes_one": "{{count}} like",
+      "likes_other": "{{count}} likes",
+      "messages_one": "{{count}} message",
+      "messages_other": "{{count}} messages",
+      "resultsBoth": "{{likes}} et {{messages}} jusqu'ici",
+      "resultsOne": "{{what}} jusqu'ici"
+    },
+    "win": {
+      "badge": "Grâce à votre Boost",
+      "short": "Boost"
+    },
+    "toast": {
+      "likes_one": "Nouveau like pendant votre Boost",
+      "likes_other": "{{count}} nouveaux likes pendant votre Boost",
+      "messages_one": "Nouveau message pendant votre Boost",
+      "messages_other": "{{count}} nouveaux messages pendant votre Boost",
+      "both": "Nouveaux likes et messages pendant votre Boost",
+      "ended": "Votre Boost est terminé",
+      "endedBoth": "Vous avez reçu de nouveaux likes et messages.",
+      "endedLikes_one": "Vous avez reçu 1 like.",
+      "endedLikes_other": "Vous avez reçu {{count}} likes.",
+      "endedMessages_one": "Vous avez reçu 1 message.",
+      "endedMessages_other": "Vous avez reçu {{count}} messages.",
+      "endedPremium": "Boostez à nouveau à tout moment.",
+      "endedFree": "Votre prochain Boost gratuit est demain."
+    },
+    "live": {
+      "endedTitle": "Boost terminé",
+      "endedSubtitle": "Votre profil est apparu en premier pendant {{count}} min"
+    }
+  },
+  "traits": {
+    "pets": {
+      "dog": "Chien",
+      "cat": "Chat",
+      "bird": "Oiseau",
+      "fish": "Poisson",
+      "reptile": "Reptile",
+      "small_pet": "Hamster/Lapin",
+      "want_a_pet": "Envie d'un animal",
+      "no_pets": "Pas d'animaux",
+      "allergic": "Allergique aux animaux"
+    },
+    "loveStyle": {
+      "thoughtful_gestures": "Petites attentions",
+      "receiving_gifts": "Recevoir des cadeaux",
+      "physical_touch": "Contact physique",
+      "compliments": "Compliments",
+      "quality_time": "Du temps ensemble"
+    },
+    "communication": {
+      "big_texter": "Accro aux textos",
+      "phone_caller": "Adepte des appels",
+      "video_chatter": "Adepte des appels vidéo",
+      "better_in_person": "Mieux en vrai",
+      "bad_texter": "Pas doué pour les textos"
+    },
+    "familyPlans": {
+      "want_children": "Je veux des enfants",
+      "dont_want_children": "Je ne veux pas d'enfants",
+      "have_and_want_more": "J'ai des enfants et j'en veux d'autres",
+      "have_and_dont_want_more": "J'ai des enfants et je n'en veux plus",
+      "not_sure": "Je ne sais pas encore"
+    },
+    "socialMedia": {
+      "influencer": "Statut d'influenceur",
+      "socially_active": "Actif sur les réseaux",
+      "off_the_grid": "Hors réseaux",
+      "passive_scroller": "Scrolleur passif"
+    },
+    "faith": {
+      "christian": "Chrétien",
+      "muslim": "Musulman",
+      "traditional": "Croyances traditionnelles",
+      "spiritual": "Spirituel, pas religieux",
+      "hindu": "Hindou",
+      "buddhist": "Bouddhiste",
+      "jewish": "Juif",
+      "agnostic": "Agnostique",
+      "atheist": "Athée",
+      "other": "Autre"
+    },
+    "diet": {
+      "omnivore": "Omnivore",
+      "vegetarian": "Végétarien",
+      "vegan": "Vegan",
+      "pescatarian": "Pescétarien",
+      "halal": "Halal",
+      "kosher": "Casher",
+      "other": "Autre"
+    },
+    "zodiac": {
+      "aries": "Bélier",
+      "taurus": "Taureau",
+      "gemini": "Gémeaux",
+      "cancer": "Cancer",
+      "leo": "Lion",
+      "virgo": "Vierge",
+      "libra": "Balance",
+      "scorpio": "Scorpion",
+      "sagittarius": "Sagittaire",
+      "capricorn": "Capricorne",
+      "aquarius": "Verseau",
+      "pisces": "Poissons"
+    }
+  },
+  "prompts": {
+    "title": "Amorces",
+    "hint": "Choisissez-en jusqu'à {{max}} et répondez avec vos propres mots. Elles s'affichent sur votre profil et donnent aux autres de quoi vous répondre.",
+    "chosen": "{{count}} sur {{max}} choisies",
+    "add": "Ajouter une amorce",
+    "addAnother": "Ajouter une autre amorce",
+    "change": "Changer",
+    "changeLabel": "Changer cette amorce",
+    "remove": "Retirer",
+    "removeLabel": "Retirer cette amorce",
+    "pickerTitle": "Choisir une amorce",
+    "pickerHint": "Touchez-en une, puis répondez avec vos propres mots.",
+    "categoriesLabel": "Catégories d'amorces",
+    "alreadyAdded": "Ajoutée",
+    "answerLabel": "Votre réponse",
+    "answerPlaceholder": "Écrivez votre réponse",
+    "needsAnswer": "Ajoutez une réponse, sinon cette amorce ne sera pas enregistrée.",
+    "empty": "Aucune amorce pour le moment. Ajoutez-en une pour que les autres aient de quoi vous répondre.",
+    "limit": "Vous avez déjà {{max}} amorces. Retirez-en une pour en ajouter une autre.",
+    "categories": {
+      "me": "À propos de moi",
+      "dating": "Sortir avec moi",
+      "roots": "Racines et culture",
+      "fun": "Fun et décalé",
+      "life": "Vie et objectifs",
+      "together": "Ensemble, on pourrait"
+    },
+    "items": {
+      "fun_fact": "Une anecdote amusante sur moi",
+      "weirdly_good": "Je me débrouille étrangement bien en…",
+      "friends_say": "Mes amis disent que je suis…",
+      "simple_pleasures": "Mes plaisirs simples",
+      "geek_out": "Je me passionne pour…",
+      "unpopular_opinion": "Mon opinion la plus impopulaire",
+      "always_carry": "Je ne sors jamais sans…",
+      "talk_for_hours": "Je pourrais parler pendant des heures de…",
+      "perfect_first_date": "Mon premier rendez-vous parfait",
+      "win_me_over": "La façon de me conquérir",
+      "green_flags": "Les green flags que je recherche",
+      "dating_me_is": "Sortir avec moi, c'est comme…",
+      "love_language": "Mon langage de l'amour, c'est…",
+      "ask_me_out": "La meilleure façon de m'inviter à sortir",
+      "looking_for": "Je cherche quelqu'un qui…",
+      "dealbreaker": "Un point rédhibitoire pour moi",
+      "home_is": "Pour moi, chez moi, c'est…",
+      "dish_home": "Le plat qui a le goût de chez moi",
+      "love_culture": "Ce que j'aime le plus dans ma culture",
+      "family_tradition": "Une tradition familiale que je garderai toujours",
+      "song_home": "La chanson qui me ramène chez moi",
+      "teach_word": "Un mot de ma langue à apprendre",
+      "parents_say": "Mes parents disent toujours…",
+      "celebrate": "Ma façon préférée de célébrer",
+      "last_googled": "La dernière chose que j'ai googlée",
+      "two_truths": "Deux vérités et un mensonge",
+      "karaoke": "Ma chanson de karaoké fétiche",
+      "guilty_pleasure": "Mon plaisir coupable",
+      "irrational_fear": "Ma peur la plus irrationnelle",
+      "useless_talent": "Mon talent le plus inutile",
+      "dance_move": "Mon pas de danse signature",
+      "movie_quote": "Une réplique de film que je cite trop souvent",
+      "life_goal": "Un de mes objectifs de vie",
+      "proud_of": "Ma plus grande fierté, c'est…",
+      "learning": "En ce moment, j'apprends…",
+      "five_years": "Dans cinq ans, je me vois…",
+      "bucket_list": "En tête de ma bucket list",
+      "grateful_for": "Je dis merci pour…",
+      "best_advice": "Le meilleur conseil qu'on m'ait donné",
+      "changed_mind": "Quelque chose qui m'a fait changer d'avis",
+      "together_we_could": "Ensemble, on pourrait…",
+      "perfect_saturday": "Notre samedi parfait",
+      "road_trip": "Un incontournable de notre playlist de road trip",
+      "cook_for_you": "Voilà ce que je cuisinerais pour vous",
+      "weekend_away": "Un week-end d'escapade avec moi, ça ressemble à…",
+      "movie_night": "Une soirée ciné avec moi, c'est…",
+      "adventure": "L'aventure que je veux partager",
+      "lazy_sunday": "Un dimanche flemme avec moi"
+    }
+  },
+  "aboutMe": {
+    "title": "Plus sur moi",
+    "hint": "Tout est facultatif. Ne partagez que ce qui vous met à l'aise.",
+    "basics": "L'essentiel",
+    "faith": "Foi",
+    "diet": "Régime alimentaire",
+    "pronouns": "Pronoms",
+    "pronounsHint": "Choisissez-en jusqu'à {{max}}",
+    "hometown": "Ville d'origine",
+    "hometownPlaceholder": "ex. Kumasi, Ghana",
+    "starSign": "Signe astrologique",
+    "starSignHint": "Calculé à partir de votre date de naissance.",
+    "from": "Origine : {{place}}",
+    "empty": "Touchez Modifier pour ajouter. Tout est facultatif.",
+    "cardTitle": "Un peu plus sur {{name}}"
+  },
+  "games": {
+    "freshShuffle": "Vous avez tout vu : {{what}}. Voici un nouveau mélange.",
+    "clearTitle": "Effacer vos scores ?",
+    "clearBody": "Effacer vos scores pour ce jeu ? Cette action est irréversible.",
+    "clearYes": "Effacer les scores",
+    "clearKeep": "Les garder",
+    "loadFailedTitle": "Impossible de charger le jeu",
+    "loadFailedBody": "Vérifiez votre connexion et réessayez.",
+    "tryAgain": "Réessayer",
+    "newBest": "Nouveau record !",
+    "saved": "Enregistré dans vos scores sur cet appareil.",
+    "bestStreak": "Meilleure série : {{n}}",
+    "streakBonus": "Bonus de série +1",
+    "review": {
+      "title": "Revoir vos réponses",
+      "you": "Vous",
+      "best": "Meilleure réponse"
+    },
+    "shot": {
+      "helpTitle": "Ce qui aurait aidé",
+      "mood": {
+        "curious": {
+          "label": "Curieux",
+          "hint": "Ouvert à la discussion. Montrez un vrai intérêt."
+        },
+        "neutral": {
+          "label": "Décontracté",
+          "hint": "Soyez naturel et précis."
+        },
+        "busy": {
+          "label": "Occupé",
+          "hint": "Restez bref et direct."
+        },
+        "guarded": {
+          "label": "Réservé",
+          "hint": "Soyez précis, chaleureux et posez une vraie question."
+        }
+      }
+    }
   }
 }

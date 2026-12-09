@@ -1,11 +1,13 @@
-import React, { useReducer } from 'react';
+import React, { useEffect, useReducer } from 'react';
 import { Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAllowScreenshots } from '@/hooks/useAllowScreenshots';
 import { GameShell, EndActions, IntroCard } from '@/components/games/GameShell';
-import { loadRecent, rememberRecent, saveRecent } from '@/games/random';
+import { FreshNote } from '@/components/games/GameParts';
+import { revealResult, tapSelect } from '@/components/games/gameFeel';
+import { loadSeen, saveSeen } from '@/games/random';
 import {
-  AXES, AXIS_LABELS, ROUND_SIZE, buildRound, datingStyle,
+  AXES, AXIS_LABELS, PAIRS, ROUND_SIZE, buildRoundFromSeen, datingStyle,
   type Answer, type Choice, type RoundItem,
 } from '@/games/thisOrThat';
 
@@ -13,22 +15,22 @@ const GAME = 'this-or-that';
 
 type State =
   | { phase: 'intro' }
-  | { phase: 'play'; round: RoundItem[]; index: number; answers: Answer[] }
+  | { phase: 'play'; round: RoundItem[]; index: number; answers: Answer[]; fresh: boolean }
   | { phase: 'result'; round: RoundItem[]; answers: Answer[] };
 
-type Action = { type: 'start'; round: RoundItem[] } | { type: 'choose'; side: 1 | -1 } | { type: 'back' } | { type: 'intro' };
+type Action = { type: 'start'; round: RoundItem[]; fresh: boolean } | { type: 'choose'; side: 1 | -1 } | { type: 'back' } | { type: 'intro' };
 
-const newRound = (): RoundItem[] => {
-  const recent = loadRecent(GAME);
-  const round = buildRound(recent);
-  saveRecent(GAME, rememberRecent(recent, round.map((r) => r.pair.id)));
-  return round;
+/** A new round of pairs the player has not seen yet; what was shown is saved so it does not come back too soon. */
+const newRound = (): { round: RoundItem[]; fresh: boolean } => {
+  const draw = buildRoundFromSeen(loadSeen(GAME, PAIRS.map((p) => p.id)));
+  saveSeen(GAME, draw.seen);
+  return { round: draw.round, fresh: draw.fresh };
 };
 
 const reducer = (state: State, action: Action): State => {
   switch (action.type) {
     case 'start':
-      return { phase: 'play', round: action.round, index: 0, answers: [] };
+      return { phase: 'play', round: action.round, index: 0, answers: [], fresh: action.fresh };
     case 'intro':
       return { phase: 'intro' };
     case 'choose': {
@@ -52,7 +54,7 @@ const ChoiceTile = ({ choice, onPick, selected }: { choice: Choice; onPick: () =
     type="button"
     onClick={onPick}
     aria-pressed={selected}
-    className={`group flex min-h-[132px] sm:min-h-[160px] flex-col items-center justify-center gap-2 rounded-2xl border-2 px-3 py-4 text-center transition-[transform,border-color,background-color] duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 ${
+    className={`group flex min-h-[132px] sm:min-h-[160px] flex-col items-center justify-center gap-2 rounded-2xl border-2 px-3 py-4 text-center transition-[transform,border-color,background-color] [transition-duration:var(--dl-dur-fast)] [transition-timing-function:var(--dl-ease-out)] active:scale-[0.97] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 ${
       selected ? 'border-pink-500 bg-pink-500/15' : 'border-white/10 bg-white/[0.04] [@media(hover:hover)]:hover:border-pink-500/60 [@media(hover:hover)]:hover:bg-pink-500/10'
     }`}
   >
@@ -64,6 +66,9 @@ const ChoiceTile = ({ choice, onPick, selected }: { choice: Choice; onPick: () =
 const ThisOrThat = () => {
   useAllowScreenshots();
   const [state, dispatch] = useReducer(reducer, { phase: 'intro' });
+  useEffect(() => {
+    if (state.phase === 'result') revealResult(true);
+  }, [state.phase]);
 
   if (state.phase === 'intro') {
     return (
@@ -77,7 +82,7 @@ const ThisOrThat = () => {
             'Screenshot your card and share it, or use it to plan your next date.',
           ]}
         >
-          <Button variant="primary" size="lg" className="w-full" onClick={() => dispatch({ type: 'start', round: newRound() })}>
+          <Button variant="primary" size="lg" className="w-full" onClick={() => dispatch({ type: 'start', ...newRound() })}>
             Start
           </Button>
         </IntroCard>
@@ -98,12 +103,13 @@ const ThisOrThat = () => {
         progress={state.index / state.round.length}
         screenKey="play"
       >
-        <div key={item.pair.id} className="dl-fade-in">
+        {state.index === 0 && state.fresh && <FreshNote what="pair" />}
+        <div key={item.pair.id} className="dl-rise">
           <p className="text-center text-xs font-semibold uppercase tracking-wider text-pink-300 mb-1">{item.pair.prompt}</p>
           <h2 className="text-center text-xl font-bold text-white mb-5">This or that?</h2>
           <div className="relative grid grid-cols-2 gap-3">
-            <ChoiceTile choice={left} selected={picked === leftSide} onPick={() => dispatch({ type: 'choose', side: leftSide })} />
-            <ChoiceTile choice={right} selected={picked === -leftSide} onPick={() => dispatch({ type: 'choose', side: leftSide === 1 ? -1 : 1 })} />
+            <ChoiceTile choice={left} selected={picked === leftSide} onPick={() => { tapSelect(); dispatch({ type: 'choose', side: leftSide }); }} />
+            <ChoiceTile choice={right} selected={picked === -leftSide} onPick={() => { tapSelect(); dispatch({ type: 'choose', side: leftSide === 1 ? -1 : 1 }); }} />
             <span className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black border border-white/15 px-2 py-1 text-[11px] font-bold text-gray-300" aria-hidden="true">OR</span>
           </div>
         </div>
@@ -133,7 +139,7 @@ const ThisOrThat = () => {
 
   return (
     <GameShell title="This or That" status="Your result" progress={1} screenKey="result">
-      <section className="dl-fade-in rounded-card p-[1.5px] bg-gradient-to-br from-pink-500 via-fuchsia-500 to-purple-600 shadow-dl-brand">
+      <section className="dl-rise rounded-card p-[1.5px] bg-gradient-to-br from-pink-500 via-fuchsia-500 to-purple-600 shadow-dl-brand">
         <div className="rounded-card bg-neutral-950 p-5 sm:p-6 text-white">
           <p className="text-xs font-semibold uppercase tracking-wider text-pink-300">My dating style</p>
           <div className="mt-2 flex items-center gap-3">
@@ -197,7 +203,7 @@ const ThisOrThat = () => {
       </section>
 
       <p className="mt-4 mb-4 text-center text-xs text-gray-400">Screenshot your card to share it with friends.</p>
-      <EndActions onPlayAgain={() => dispatch({ type: 'start', round: newRound() })} />
+      <EndActions onPlayAgain={() => dispatch({ type: 'start', ...newRound() })} />
     </GameShell>
   );
 };

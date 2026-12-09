@@ -1,5 +1,7 @@
 import type { FavoriteEntry } from '@/constants/favorites';
 import { withMusic, withVibe } from '@/constants/vibe';
+import { legacyColumnsFor, libraryAnswers } from '@/constants/prompts';
+import { normalizeAbout } from '@/constants/aboutMe';
 import type { OnboardingFormData } from './types';
 
 /**
@@ -17,6 +19,8 @@ export function buildOptionalProfileFields(f: OnboardingFormData): Record<string
   if (f.communicationStyle.length > 0) out.communication_style = f.communicationStyle;
   if (f.familyPlans) out.family_plans = f.familyPlans;
   if (f.socialMedia) out.social_media = f.socialMedia;
+  // The three original questions live in their own columns; written only when something was answered.
+  if (f.prompts.some((a) => a.answer.trim())) Object.assign(out, legacyColumnsFor(f.prompts));
   const favorites = buildFavorites(f);
   if (favorites) out.favorites = favorites;
   return out;
@@ -32,14 +36,18 @@ export function buildOptionalProfileFields(f: OnboardingFormData): Record<string
 export function buildFavorites(f: OnboardingFormData): FavoriteEntry[] | undefined {
   const artists = f.musicArtists.map((a) => a.trim()).filter(Boolean);
   const link = f.musicLink.trim();
-  const touched = f.values.length > 0 || f.musicGenres.length > 0 || artists.length > 0 || !!link;
+  const library = libraryAnswers(f.prompts);
+  const about = normalizeAbout({ faith: f.faith, diet: f.diet, pronouns: f.pronouns, hometown: f.hometown });
+  const touched = f.values.length > 0 || f.musicGenres.length > 0 || artists.length > 0 || !!link || library.length > 0 || !!about;
   if (!touched) return undefined;
   let next: FavoriteEntry[] = [...(f.favorites ?? [])];
   if (artists.length > 0 || link) next = withMusic(next, { artists, link });
-  if (f.values.length > 0 || f.musicGenres.length > 0) {
+  if (f.values.length > 0 || f.musicGenres.length > 0 || library.length > 0 || about) {
     next = withVibe(next, {
       values: f.values.length > 0 ? f.values : undefined,
       genres: f.musicGenres.length > 0 ? f.musicGenres : undefined,
+      prompts: library.length > 0 ? library : undefined,
+      about: about ?? undefined,
     });
   }
   return next;

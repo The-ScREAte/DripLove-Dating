@@ -3,9 +3,11 @@ import { Check, Copy, PenLine, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAllowScreenshots } from '@/hooks/useAllowScreenshots';
 import { GameShell, EndActions, IntroCard } from '@/components/games/GameShell';
-import { loadRecent, rememberRecent, saveRecent, seeded } from '@/games/random';
+import { FreshNote } from '@/components/games/GameParts';
+import { revealAnswer, revealResult } from '@/components/games/gameFeel';
+import { loadSeen, saveSeen, seeded } from '@/games/random';
 import {
-  ROUND_SIZE, TIPS, buildRound, checkLine, formatPrompt, rateScore,
+  ROUND_SIZE, SETS, TIPS, buildRoundFromSeen, checkLine, formatPrompt, rateScore,
   type LineCheck, type RoundItem,
 } from '@/games/twoTruths';
 
@@ -13,28 +15,28 @@ const GAME = 'two-truths';
 
 type State =
   | { phase: 'intro' }
-  | { phase: 'play'; round: RoundItem[]; index: number; guess: number | null; correct: number; tipOffset: number }
+  | { phase: 'play'; round: RoundItem[]; index: number; guess: number | null; correct: number; tipOffset: number; fresh: boolean }
   | { phase: 'result'; correct: number; total: number }
   | { phase: 'write'; correct: number; total: number; seed: number };
 
 type Action =
-  | { type: 'start'; round: RoundItem[]; tipOffset: number }
+  | { type: 'start'; round: RoundItem[]; tipOffset: number; fresh: boolean }
   | { type: 'guess'; choice: number }
   | { type: 'next' }
   | { type: 'write'; seed: number }
   | { type: 'results' };
 
+/** A new round of profiles the player has not seen yet; what was shown is saved so it does not come back too soon. */
 const newRound = () => {
-  const recent = loadRecent(GAME);
-  const round = buildRound(recent);
-  saveRecent(GAME, rememberRecent(recent, round.map((r) => r.set.id)));
-  return { round, tipOffset: Math.floor(Math.random() * TIPS.length) };
+  const draw = buildRoundFromSeen(loadSeen(GAME, SETS.map((x) => x.id)));
+  saveSeen(GAME, draw.seen);
+  return { round: draw.round, tipOffset: Math.floor(Math.random() * TIPS.length), fresh: draw.fresh };
 };
 
 const reducer = (state: State, action: Action): State => {
   switch (action.type) {
     case 'start':
-      return { phase: 'play', round: action.round, index: 0, guess: null, correct: 0, tipOffset: action.tipOffset };
+      return { phase: 'play', round: action.round, index: 0, guess: null, correct: 0, tipOffset: action.tipOffset, fresh: action.fresh };
     case 'guess': {
       if (state.phase !== 'play' || state.guess !== null) return state;
       const item = state.round[state.index];
@@ -83,7 +85,7 @@ const Writer = ({ seed, onBack, onPlayAgain }: { seed: number; onBack: () => voi
   };
 
   return (
-    <div className="dl-fade-in">
+    <div className="dl-rise">
       <h2 className="text-xl font-bold text-white">Write your own</h2>
       <p className="mt-1 mb-4 text-sm text-gray-400">A great prompt is specific, short and makes people want to ask "wait, how?". Nothing here is saved or posted.</p>
       <div className="space-y-4">
@@ -133,12 +135,15 @@ const RevealPanel = ({ children }: { children: React.ReactNode }) => {
     const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     ref.current?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
   }, []);
-  return <div ref={ref} className="dl-fade-in mt-4 scroll-mb-4 rounded-card border border-white/10 bg-surface p-4 text-sm text-white">{children}</div>;
+  return <div ref={ref} className="dl-rise mt-4 scroll-mb-4 rounded-card border border-white/10 bg-surface p-4 text-sm text-white">{children}</div>;
 };
 
 const TwoTruths = () => {
   useAllowScreenshots();
   const [state, dispatch] = useReducer(reducer, { phase: 'intro' });
+  useEffect(() => {
+    if (state.phase === 'result') revealResult(state.total > 0 && state.correct / state.total >= 2 / 3);
+  }, [state.phase]); // eslint-disable-line react-hooks/exhaustive-deps
   const start = () => dispatch({ type: 'start', ...newRound() });
 
   if (state.phase === 'intro') {
@@ -171,7 +176,7 @@ const TwoTruths = () => {
     const rating = rateScore(state.correct, state.total);
     return (
       <GameShell title="Two Truths & a Lie" status="Results" progress={1} progressClass="from-indigo-400 to-violet-600" screenKey="result">
-        <section className="dl-fade-in rounded-card border border-white/10 bg-surface p-5 sm:p-6 text-center text-white shadow-dl-md">
+        <section className="dl-rise rounded-card border border-white/10 bg-surface p-5 sm:p-6 text-center text-white shadow-dl-md">
           <div className="text-5xl mb-3" aria-hidden="true">{state.correct === state.total ? '🏆' : '🕵️'}</div>
           <h2 className="text-2xl font-bold">{rating.title}</h2>
           <p className="mt-2 text-gray-300 leading-relaxed">{rating.message}</p>
@@ -202,7 +207,8 @@ const TwoTruths = () => {
       progressClass="from-indigo-400 to-violet-600"
       screenKey={`play-${state.index}`}
     >
-      <div key={item.set.id} className="dl-fade-in">
+      {state.index === 0 && state.fresh && <FreshNote what="profile" />}
+      <div key={item.set.id} className="dl-rise">
         <div className="rounded-card border border-white/10 bg-surface p-4 text-white">
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-400 to-violet-600 text-lg font-bold" aria-hidden="true">
@@ -229,8 +235,8 @@ const TwoTruths = () => {
                 key={text}
                 type="button"
                 disabled={answered}
-                onClick={() => dispatch({ type: 'guess', choice: i })}
-                className={`flex w-full min-h-[60px] items-start gap-3 rounded-2xl border-2 px-3.5 py-3 text-left text-[15px] leading-relaxed text-white transition-[transform,border-color,background-color] duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${tone}`}
+                onClick={() => { revealAnswer(i === item.lieIndex); dispatch({ type: 'guess', choice: i }); }}
+                className={`flex w-full min-h-[60px] items-start gap-3 rounded-2xl border-2 px-3.5 py-3 text-left text-[15px] leading-relaxed text-white transition-[transform,border-color,background-color] [transition-duration:var(--dl-dur-fast)] [transition-timing-function:var(--dl-ease-out)] active:scale-[0.98] motion-reduce:transition-none disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${tone}`}
               >
                 <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${answered ? (isLie ? 'bg-red-500 text-white' : 'bg-emerald-500/80 text-white') : 'bg-white/10 text-gray-200'}`}>
                   {answered ? (isLie ? <X className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />) : LETTERS[i]}

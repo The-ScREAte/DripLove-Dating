@@ -70,6 +70,142 @@ export function drawFresh<T extends { id: string }>(
   return candidates[Math.floor(rng() * candidates.length)] ?? candidates[0] ?? null;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// "Seen" rotation: nothing comes back until the whole pool has been shown.
+//
+// `seen` is the list of ids shown since the last fresh shuffle, oldest first. A draw takes only unseen items; once the
+// pool cannot fill a round it shows what is left, reshuffles the rest of the pool into a new cycle (never putting the
+// last few shown straight back) and says so with `fresh: true`, so the screen can tell the player.
+// ---------------------------------------------------------------------------------------------------------------------
+
+type WithId = { id: string | number };
+const keyOf = (item: WithId): string => String(item.id);
+
+export interface Draw<T> {
+  /** The chosen items, shuffled. */
+  picked: T[];
+  /** The new seen list to save (the input is never mutated). */
+  seen: string[];
+  /** True when the pool ran out and a new cycle began in this draw. */
+  fresh: boolean;
+}
+
+/** Appends ids to a seen list, skipping ones already in it. */
+function appendSeen(seen: readonly string[], ids: readonly string[]): string[] {
+  const out = seen.slice();
+  const have = new Set(out);
+  for (const id of ids) {
+    if (!have.has(id)) { have.add(id); out.push(id); }
+  }
+  return out;
+}
+
+/**
+ * Draws up to `count` distinct items from `pool`, never one in `seen` until the pool is used up.
+ * When fewer than `count` unseen items remain, they are all shown and the round is topped up from a fresh cycle that
+ * leaves out the items shown most recently while the pool allows it.
+ */
+export function drawUnseen<T extends WithId>(
+  pool: readonly T[],
+  count: number,
+  seen: readonly string[] = [],
+  rng: Rng = Math.random,
+): Draw<T> {
+  const n = Math.max(0, Math.min(Math.floor(count), pool.length));
+  if (n === 0) return { picked: [], seen: seen.slice(), fresh: false };
+
+  const seenSet = new Set(seen);
+  const unseen = shuffle(pool.filter((item) => !seenSet.has(keyOf(item))), rng);
+  if (unseen.length >= n) {
+    const picked = unseen.slice(0, n);
+    return { picked, seen: appendSeen(seen, picked.map(keyOf)), fresh: false };
+  }
+
+  // The pool is used up: everything still unseen goes in this round, the rest comes from a new cycle.
+  const need = n - unseen.length;
+  const unseenIds = new Set(unseen.map(keyOf));
+  const candidates = pool.filter((item) => !unseenIds.has(keyOf(item)));
+  const poolIds = new Set(pool.map(keyOf));
+  // Newest-last: the items shown just before this moment are the ones to keep out of the first picks.
+  const shownLately = seen.filter((id) => poolIds.has(id) && !unseenIds.has(id));
+  const skip = Math.min(shownLately.length, Math.max(0, candidates.length - need), n);
+  const avoid = new Set(skip > 0 ? shownLately.slice(shownLately.length - skip) : []);
+  const topUp = shuffle(candidates.filter((item) => !avoid.has(keyOf(item))), rng).slice(0, need);
+
+  const picked = shuffle([...unseen, ...topUp], rng);
+  // New cycle for this pool: forget its old entries, remember what this round showed.
+  const others = seen.filter((id) => !poolIds.has(id));
+  return { picked, seen: appendSeen(others, [...unseen, ...topUp].map(keyOf)), fresh: true };
+}
+
+export interface DrawGroup<T> { pool: readonly T[]; count: number }
+
+/**
+ * Draws from several pools in turn (for example one per category) against one shared seen list. `fresh` is true when
+ * any of the pools started a new cycle.
+ */
+export function drawGroups<T extends WithId>(
+  groups: readonly DrawGroup<T>[],
+  seen: readonly string[] = [],
+  rng: Rng = Math.random,
+): { picked: T[][]; seen: string[]; fresh: boolean } {
+  let current = seen.slice();
+  let fresh = false;
+  const picked: T[][] = [];
+  for (const group of groups) {
+    const result = drawUnseen(group.pool, group.count, current, rng);
+    picked.push(result.picked);
+    current = result.seen;
+    fresh = fresh || result.fresh;
+  }
+  return { picked, seen: current, fresh };
+}
+
+const seenKey = (game: string) => `driplove:games:seen:${game}`;
+const SEEN_VERSION = 1;
+
+/** The saved shape: `{ v: 1, ids: [...] }`. */
+export function serializeSeen(ids: readonly string[]): string {
+  return JSON.stringify({ v: SEEN_VERSION, ids });
+}
+
+/** Reads a saved seen list defensively: wrong shapes, non-strings and duplicates are dropped; never throws. */
+export function parseSeen(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const list = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === 'object' ? (parsed as { ids?: unknown }).ids : null);
+    if (!Array.isArray(list)) return [];
+    return appendSeen([], list.filter((x): x is string => typeof x === 'string'));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Reads a game's seen list from this device. When `validIds` is given, ids that no longer exist in the content are
+ * dropped. Private mode or blocked storage give an empty list.
+ */
+export function loadSeen(game: string, validIds?: Iterable<string>): string[] {
+  try {
+    const ids = parseSeen(window.localStorage.getItem(seenKey(game)));
+    if (!validIds) return ids;
+    const valid = new Set(validIds);
+    return ids.filter((id) => valid.has(id));
+  } catch {
+    return [];
+  }
+}
+
+/** Saves a game's seen list on this device only (no database). Never throws. */
+export function saveSeen(game: string, ids: readonly string[]): void {
+  try {
+    window.localStorage.setItem(seenKey(game), serializeSeen(ids));
+  } catch {
+    // Storage full or blocked - rotation is a nicety, never break the game over it.
+  }
+}
+
 /** New newest-first recent list: `ids` go to the front, duplicates removed, capped at `cap`. */
 export function rememberRecent(recent: readonly string[], ids: readonly string[], cap = 60): string[] {
   const out: string[] = [];

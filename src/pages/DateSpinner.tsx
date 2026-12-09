@@ -3,9 +3,11 @@ import { Check, Copy, Heart, RotateCw, ShieldCheck, SlidersHorizontal } from 'lu
 import { Button } from '@/components/ui/button';
 import { useAllowScreenshots } from '@/hooks/useAllowScreenshots';
 import { GameShell, EndActions, IntroCard } from '@/components/games/GameShell';
-import { loadRecent, rememberRecent, saveRecent } from '@/games/random';
+import { FreshNote } from '@/components/games/GameParts';
+import { revealResult, tapLight, tapSelect } from '@/components/games/gameFeel';
+import { loadSeen, saveSeen } from '@/games/random';
 import {
-  BUDGETS, IDEAS, MAX_SAVED, SAFETY_TIP, VIBES, budgetLabel, filterIdeas, inviteLine, nextIdea, toggleSaved,
+  BUDGETS, IDEAS, MAX_SAVED, SAFETY_TIP, VIBES, budgetLabel, filterIdeas, inviteLine, spinIdea, toggleSaved,
   type Budget, type DateIdea, type Filters, type Vibe,
 } from '@/games/dateSpinner';
 
@@ -72,8 +74,8 @@ const Chip = ({ active, onClick, children }: { active: boolean; onClick: () => v
     type="button"
     role="radio"
     aria-checked={active}
-    onClick={onClick}
-    className={`min-h-[44px] rounded-full border px-4 text-sm font-medium transition-[transform,border-color,background-color] duration-150 active:scale-[0.97] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 ${
+    onClick={() => { tapSelect(); onClick(); }}
+    className={`min-h-[44px] rounded-full border px-4 text-sm font-medium transition-[transform,border-color,background-color] [transition-duration:var(--dl-dur-fast)] [transition-timing-function:var(--dl-ease-out)] active:scale-[0.97] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 ${
       active ? 'border-pink-500 bg-pink-500/20 text-white' : 'border-white/15 bg-white/[0.04] text-gray-200 [@media(hover:hover)]:hover:border-pink-500/50'
     }`}
   >
@@ -137,12 +139,13 @@ const DateSpinner = () => {
   const [saved, setSaved] = useState<string[]>([]);
   const [spinning, setSpinning] = useState(false);
   const [rotation, setRotation] = useState(0);
-  const recentRef = useRef<string[]>([]);
+  const seenRef = useRef<string[]>([]);
+  const [fresh, setFresh] = useState(false);
   const pendingRef = useRef<DateIdea | null>(null);
   const fallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    recentRef.current = loadRecent(GAME);
+    seenRef.current = loadSeen(GAME, IDEAS.map((i) => i.id));
     return () => {
       if (fallbackRef.current) clearTimeout(fallbackRef.current);
     };
@@ -152,17 +155,19 @@ const DateSpinner = () => {
     if (fallbackRef.current) { clearTimeout(fallbackRef.current); fallbackRef.current = null; }
     const idea = pendingRef.current;
     pendingRef.current = null;
-    if (idea) setCurrent(idea);
+    if (idea) { setCurrent(idea); tapSelect(); }
     setSpinning(false);
   }, []);
 
   const spin = useCallback((f: Filters = filters) => {
     if (pendingRef.current) return; // a spin is already in flight
-    const idea = nextIdea(f, recentRef.current);
-    if (!idea) return;
-    recentRef.current = rememberRecent(recentRef.current, [idea.id], 20);
-    saveRecent(GAME, recentRef.current);
-    pendingRef.current = idea;
+    const spun = spinIdea(f, seenRef.current);
+    if (!spun) return;
+    seenRef.current = spun.seen;
+    saveSeen(GAME, spun.seen);
+    setFresh(spun.fresh);
+    tapLight();
+    pendingRef.current = spun.idea;
     if (prefersReducedMotion()) { settle(); return; }
     setSpinning(true);
     setRotation((r) => r + 1080 + 45 * Math.floor(Math.random() * 8) + 22);
@@ -196,6 +201,10 @@ const DateSpinner = () => {
     setCurrent(null);
     setPhase('setup');
   };
+
+  useEffect(() => {
+    if (phase === 'plan') revealResult(true);
+  }, [phase]);
 
   const poolSize = filterIdeas(filters).length;
   const savedIdeas = saved.map((id) => IDEAS.find((i) => i.id === id)).filter((i): i is DateIdea => !!i);
@@ -246,7 +255,7 @@ const DateSpinner = () => {
   if (phase === 'plan') {
     return (
       <GameShell title="First Date Spinner" status="Your plan" progress={1} progressClass="from-pink-500 to-orange-400" screenKey="plan">
-        <div className="dl-fade-in">
+        <div className="dl-rise">
           <h2 className="text-2xl font-bold text-white">Your date plan</h2>
           <p className="mt-1 mb-4 text-sm text-gray-400">Suggest one with a real day. Specific plans get more yeses than "we should hang out sometime".</p>
           <div className="space-y-3">
@@ -307,8 +316,9 @@ const DateSpinner = () => {
       </div>
 
       <div className="mt-4 min-h-[280px]">
+        {fresh && !spinning && current && <FreshNote what="idea in this mix" />}
         {current ? (
-          <div key={current.id} className={`dl-fade-in transition-opacity duration-200 ${spinning ? 'opacity-40' : 'opacity-100'}`}>
+          <div key={current.id} className={`dl-rise transition-opacity [transition-duration:var(--dl-dur)] ${spinning ? 'opacity-40' : 'opacity-100'}`}>
             <IdeaCard idea={current} />
           </div>
         ) : (
@@ -318,7 +328,7 @@ const DateSpinner = () => {
         )}
       </div>
 
-      <div className="mt-4 flex flex-col min-[360px]:flex-row gap-3">
+      <div className="mt-4 flex flex-col min-[440px]:flex-row gap-3">
         <Button variant="primary" size="lg" className="flex-1 px-4" disabled={saved.length === 0 || spinning} onClick={() => setPhase('plan')}>
           {saved.length === 0 ? 'Save an idea to finish' : `See my plan (${saved.length})`}
         </Button>
