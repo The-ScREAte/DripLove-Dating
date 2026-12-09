@@ -91,8 +91,7 @@ export default function FaceManagement() {
           title: "Success",
           description: "Face deleted successfully",
         });
-        // Refresh the list
-        await loadFaces();
+        setFaces((prev) => prev.filter((face) => face.faceId !== faceId));
       } else {
         toast({
           title: "Error",

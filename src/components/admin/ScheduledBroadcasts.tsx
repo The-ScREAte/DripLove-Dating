@@ -609,7 +609,7 @@ export default function ScheduledBroadcasts() {
         description: `"${broadcast.title}" was removed.`,
       });
 
-      loadScheduledBroadcasts();
+      setScheduledBroadcasts((prev) => prev.filter((item) => item.id !== id));
     } catch (error) {
       console.error('Error deleting broadcast:', error);
       toast({

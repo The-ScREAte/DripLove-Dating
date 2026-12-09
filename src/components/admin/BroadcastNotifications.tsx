@@ -634,7 +634,8 @@ export default function BroadcastNotifications() {
       if (error) throw error;
 
       toast({ title: isLive ? 'Cancelled' : 'Deleted', description: isLive ? 'Broadcast stopped and removed from history.' : 'Campaign removed from history.' });
-      loadHistory();
+      setHistoryItems((prev) => prev.filter((item) => item.push?.id !== campaignId));
+      void loadHistory({ silent: true });
     } catch (error) {
       console.error('Error deleting campaign:', error);
       toast({
@@ -660,7 +661,8 @@ export default function BroadcastNotifications() {
       const { error } = await supabase.from('email_broadcast_history').delete().eq('id', id);
       if (error) throw error;
       toast({ title: isLive ? 'Cancelled' : 'Deleted', description: isLive ? 'Broadcast stopped and removed from history.' : 'Email campaign removed from history.' });
-      loadHistory();
+      setHistoryItems((prev) => prev.filter((item) => item.email?.id !== id));
+      void loadHistory({ silent: true });
     } catch (error) {
       console.error('Error deleting email campaign:', error);
       toast({ title: 'Error', description: 'Failed to delete campaign', variant: 'destructive' });
@@ -717,7 +719,9 @@ export default function BroadcastNotifications() {
 
       toast({ title: 'Deleted', description: `${selected.length} item(s) removed from history.` });
       setSelectedHistoryIds(new Set());
-      loadHistory();
+      const deletedKeys = new Set(selected.map(historyItemKey));
+      setHistoryItems((prev) => prev.filter((item) => !deletedKeys.has(historyItemKey(item))));
+      void loadHistory({ silent: true });
     } catch (error) {
       console.error('Error bulk deleting history:', error);
       toast({ title: 'Error', description: 'Failed to delete selected items', variant: 'destructive' });

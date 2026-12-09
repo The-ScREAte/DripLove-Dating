@@ -67,9 +67,10 @@ interface UserProfileModalProps {
   onClose: (wasEdited?: boolean) => void;
   userId: string;
   isAdmin?: boolean;
+  onDeleteUser?: () => Promise<void>;
 }
 
-const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false }: UserProfileModalProps) => {
+const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUser }: UserProfileModalProps) => {
   const { t } = useTranslation();
   const { toast } = useToast();
   // Android back closes the dialog (Radix already handles Escape on the web).
@@ -78,6 +79,7 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false }: UserProf
   const [wasEdited, setWasEdited] = useState(false);
   const [userImages, setUserImages] = useState<string[]>([]);
   const [deletingImageIndex, setDeletingImageIndex] = useState<number | null>(null);
+  const [deletingUser, setDeletingUser] = useState(false);
   const [loading, setLoading] = useState(true);
   const [isImageViewerOpen, setIsImageViewerOpen] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
@@ -110,6 +112,7 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false }: UserProf
         .eq('user_id', userId)
         .eq('image_url', imageUrl);
       if (dbError) throw dbError;
+      setUserImages((prev) => prev.filter((url) => url !== imageUrl));
 
       // Delete from storage. Files are stored as `<userId>/<file>`, so taking just
       // the last URL segment (as this used to) drops the userId prefix and silently
@@ -122,13 +125,12 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false }: UserProf
         const { error: storageError } = await supabase.storage
           .from('user-photos')
           .remove(withThumbnailPaths([filePath]));
-        if (storageError) throw storageError;
+        if (storageError) console.error('Stored image cleanup failed:', storageError);
       }
 
-      // Refresh images
-      fetchUserImages();
     } catch (error) {
       console.error('Error deleting image:', error);
+      toast({ title: 'Error', description: 'Could not delete this photo.', variant: 'destructive' });
     } finally {
       setDeletingImageIndex(null);
     }
@@ -437,6 +439,26 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false }: UserProf
               </div>
 
               {/* Admin: account activity */}
+              {isAdmin && onDeleteUser && (
+                <div className="flex justify-end">
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    disabled={deletingUser || savingPreferences}
+                    onClick={async () => {
+                      setDeletingUser(true);
+                      try {
+                        await onDeleteUser();
+                      } finally {
+                        setDeletingUser(false);
+                      }
+                    }}
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    {deletingUser ? 'Deleting user…' : 'Delete user'}
+                  </Button>
+                </div>
+              )}
               {isAdmin && (() => {
                 // Falls back to the profile row until admin_user_activity is available.
                 const a: AccountActivity = activity ?? {

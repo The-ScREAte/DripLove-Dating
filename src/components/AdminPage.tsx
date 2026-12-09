@@ -182,6 +182,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
   const [sortBy, setSortBy] = useState('newest');
   const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
   const [bulkWorking, setBulkWorking] = useState(false);
+  const [deletedUserIds, setDeletedUserIds] = useState<Set<string>>(new Set());
   const [currentPage, setCurrentPage] = useState(1);
   // Users-tab table now paginates on the server (admin_search_users_page RPC)
   // instead of fetching every non-admin profile in batches just to slice 20
@@ -1038,10 +1039,12 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
 
     try {
       await deleteUserAndData(userId);
+      setDeletedUserIds((prev) => new Set([...prev, userId]));
+      setReportedChats((prev) => prev.filter((r) => r.details?.reported_user_id !== userId));
 
       toggleUserSelected(userId, false);
       setTableUsers(prev => prev.filter(user => user.id !== userId));
-      setTableTotalCount(prev => Math.max(0, prev - 1));
+      if (tableUsers.some((user) => user.id === userId)) setTableTotalCount(prev => Math.max(0, prev - 1));
       userDataCache.clear();
       refreshStats();
 
@@ -1049,6 +1052,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
         title: 'Success',
         description: 'User has been permanently deleted'
       });
+      return true;
 
     } catch (error) {
       console.error('Error deleting user:', error);
@@ -1057,6 +1061,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
         description: friendlyAdminError(error, 'Could not delete this user.'),
         variant: 'destructive'
       });
+      return false;
     }
   };
 
@@ -1233,7 +1238,10 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
     }
     setSelectedUserIds(new Set(failed));
     setBulkWorking(false);
-    fetchUsersPage();
+    const removedIds = new Set(ids.filter((id) => !failed.includes(id)));
+    setTableUsers((prev) => prev.filter((user) => !removedIds.has(user.id)));
+    setTableTotalCount((prev) => Math.max(0, prev - deleted));
+    setDeletedUserIds((prev) => new Set([...prev, ...removedIds]));
     userDataCache.clear();
     refreshStats();
     toast({
@@ -1985,7 +1993,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
             {/* Content Tab - Image Moderation */}
             <TabsContent value="content" className="space-y-4">
               <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
-                <ImageModerationPanel onViewProfile={handleViewProfile} />
+                <ImageModerationPanel onViewProfile={handleViewProfile} deletedUserIds={deletedUserIds} />
               </Suspense>
 
               {/* Reported Chats Section */}
@@ -2139,6 +2147,13 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
               }
             }}
             userId={selectedUserId}
+            onDeleteUser={async () => {
+              const deleted = await deleteUser(selectedUserId);
+              if (deleted) {
+                setIsProfileModalOpen(false);
+                setSelectedUserId(null);
+              }
+            }}
             isAdmin={true}
           />
         )}

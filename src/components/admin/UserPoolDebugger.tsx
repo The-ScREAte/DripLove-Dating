@@ -391,7 +391,18 @@ const UserPoolDebugger: React.FC<Props> = ({ currentUserId, userPreferences, onV
       if (error) throw error;
       
       toast({ title: 'User Deleted', description: `${userName} has been permanently deleted.` });
-      analyzeProfileHealth();
+      setHealthStats((prev) => {
+        if (!prev) return prev;
+        const removeUser = (group: HealthGroup): HealthGroup => ({
+          total: Math.max(0, group.total - (group.rows.some((row) => row.userId === userId) ? 1 : 0)),
+          rows: group.rows.filter((row) => row.userId !== userId),
+        });
+        return {
+          usersWithNoImages: removeUser(prev.usersWithNoImages),
+          usersNeverSeen: removeUser(prev.usersNeverSeen),
+          usersWithIncompleteProfiles: removeUser(prev.usersWithIncompleteProfiles),
+        };
+      });
     } catch (error) {
       console.error('Error deleting user:', error);
       toast({ title: 'Error', description: friendlyAdminError(error, 'Could not delete this user.'), variant: 'destructive' });

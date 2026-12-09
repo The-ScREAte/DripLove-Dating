@@ -20,13 +20,12 @@ import { adminGetProfiles } from '@/utils/adminProfiles';
 import {
   REPORT_CATEGORIES,
   chunk,
-  mapWithConcurrency,
   matchReportsToImages,
   reportFilterExpression,
   storageObjectPath,
   summarizeBulk,
 } from '@/utils/reportModeration';
-import { Eye, EyeOff, Trash2, CheckCircle, XCircle, Clock, AlertTriangle, User, Pencil, ImageOff, Loader2, X, Check } from 'lucide-react';
+import { Eye, Trash2, CheckCircle, XCircle, Clock, AlertTriangle, User, Pencil, ImageOff, Loader2, X, Check } from 'lucide-react';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import ImageViewer from '@/components/ImageViewer';
 import { getRawStorageUrl } from '@/utils/imageOptimizer';
@@ -93,6 +92,7 @@ interface ReportedImage {
 
 interface ImageModerationPanelProps {
   onViewProfile?: (userId: string) => void;
+  deletedUserIds?: ReadonlySet<string>;
 }
 
 interface AdminProfileRow {
@@ -102,13 +102,11 @@ interface AdminProfileRow {
   email: string;
 }
 
-type BulkAction = 'remove' | 'ignore' | 'delete';
+type BulkAction = 'ignore' | 'delete';
 
 // Reports are processed 50 at a time (one .in('id', ...) per batch); the
 // reject_image RPC is per photo, so those run a few at a time within a batch.
 const BULK_BATCH_SIZE = 50;
-const REJECT_CONCURRENCY = 6;
-const BULK_REMOVE_NOTE = 'Removed by admin (bulk)';
 
 // Filter chips for the Reported tab. Counts come from one HEAD count query each.
 const REPORT_FILTER_CHIPS: Array<{ key: string; chip: string; always?: boolean }> = [
@@ -118,10 +116,10 @@ const REPORT_FILTER_CHIPS: Array<{ key: string; chip: string; always?: boolean }
   { key: 'user', chip: 'User reports' },
 ];
 
-const BULK_VERB: Record<BulkAction, string> = { remove: 'Removed', ignore: 'Ignored', delete: 'Deleted' };
-const BULK_PROGRESS: Record<BulkAction, string> = { remove: 'Removing photos', ignore: 'Ignoring reports', delete: 'Deleting photos' };
+const BULK_VERB: Record<BulkAction, string> = { ignore: 'Ignored', delete: 'Deleted' };
+const BULK_PROGRESS: Record<BulkAction, string> = { ignore: 'Ignoring reports', delete: 'Deleting photos' };
 
-const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
+const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModerationPanelProps) => {
   // Tracks image ids whose <img> failed to load, so we swap in a clean
   // placeholder instead of the browser's own broken-image glyph.
   const [brokenImageIds, setBrokenImageIds] = useState<Set<string>>(new Set());
@@ -164,6 +162,14 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
   const [confirmDelete, setConfirmDelete] = useState<{ ids: string[]; single: boolean } | null>(null);
   const { toast } = useToast();
   
+  useEffect(() => {
+    if (!deletedUserIds?.size) return;
+    setPendingImages((prev) => prev.filter((img) => !deletedUserIds.has(img.user_id)));
+    setFaceReviewImages((prev) => prev.filter((img) => !deletedUserIds.has(img.user_id)));
+    setReportedImages((prev) => prev.filter((report) => !deletedUserIds.has(report.reported_user_id)));
+    fetchReportCounts();
+  }, [deletedUserIds]);
+
   // Get current admin user for push notifications
   const [currentAdminId, setCurrentAdminId] = useState<string | null>(null);
   const { sendAdminNotification, sendNotification } = usePushNotifications(currentAdminId || undefined);
@@ -361,6 +367,8 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
     const next: Record<string, number> = {};
     for (const [key, count] of entries) if (typeof count === 'number') next[key] = count;
     setReportCounts(next);
+    const total = next[reportFilterRef.current];
+    if (typeof total === 'number') setReportedTotal(total);
   }, []);
 
   useEffect(() => {
@@ -370,10 +378,16 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
     fetchReportCounts();
   }, [fetchPendingImages, fetchFaceReviewImages, fetchReportedImages, fetchReportCounts]);
 
-  const refreshReported = useCallback(() => {
-    fetchReportedImages();
+  const dismissReport = (reportId: string) => {
+    setReportedImages((prev) => prev.filter((r) => r.id !== reportId));
+    setReportedTotal((total) => Math.max(0, total - 1));
+    setSelectedReports((prev) => {
+      const next = new Set(prev);
+      next.delete(reportId);
+      return next;
+    });
     fetchReportCounts();
-  }, [fetchReportedImages, fetchReportCounts]);
+  };
 
   const changeReportFilter = (key: string) => {
     if (key === reportFilterRef.current || bulkProgress) return;
@@ -471,29 +485,8 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
         } else {
           const pairs = await findReportedPhotos(batch);
           const photoIds = [...new Set(pairs.flatMap((p) => (p.image ? [p.image.id] : [])))];
-          const badPhotoIds = new Set<string>();
 
-          if (action === 'remove') {
-            // Hide, not delete: the same reject the single "Reject" uses. It has to be
-            // the reject_image RPC - the moderation columns are not client-writable
-            // (column grants), so a direct user_images update would be refused.
-            const toHide = pairs
-              .flatMap((p) => (p.image && p.image.moderation_status !== 'rejected' ? [p.image.id] : []))
-              .filter((id, i, a) => a.indexOf(id) === i);
-            let hidden = 0;
-            const results = await mapWithConcurrency(toHide, REJECT_CONCURRENCY, async (imageId) => {
-              try {
-                const { error } = await supabase.rpc('reject_image', { image_id: imageId, admin_notes: BULK_REMOVE_NOTE });
-                if (error) throw error;
-              } finally {
-                hidden++;
-                // Smooth progress inside the batch (one RPC per photo).
-                const within = Math.min(batch.length - 1, Math.floor((hidden / toHide.length) * batch.length));
-                setBulkProgress({ action, done: done + within, total: targets.length });
-              }
-            });
-            results.forEach((r, i) => { if (!r.ok) badPhotoIds.add(toHide[i]); });
-          } else if (photoIds.length > 0) {
+          if (photoIds.length > 0) {
             // Permanent delete, by row id (never by URL alone).
             const { error } = await supabase.from('user_images').delete().in('id', photoIds);
             if (error) throw error;
@@ -515,7 +508,7 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
           // A report whose photo is already gone just gets closed.
           const okIds: string[] = [];
           for (const p of pairs) {
-            if (p.image && badPhotoIds.has(p.image.id)) failed.add(p.report.id); else okIds.push(p.report.id);
+            okIds.push(p.report.id);
           }
           await closeReports(okIds, 'resolved', adminId);
         }
@@ -543,7 +536,7 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
       return next;
     });
     // Drop the handled reports in place (keeps what's loaded and the failures
-    // selected for a retry), then re-count; only reload when the page empties.
+    // selected for a retry), then re-count without replacing the visible lists.
     const handled = new Set(targets.filter((r) => !failed.has(r.id)).map((r) => r.id));
     setReportedImages((prev) => prev.filter((r) => !handled.has(r.id)));
     setReportedTotal((t) => Math.max(0, t - handled.size));
@@ -551,10 +544,10 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
     lastToggledIndex.current = null;
     setBulkProgress(null);
     fetchReportCounts();
-    if (reportedImages.every((r) => handled.has(r.id))) fetchReportedImages();
-    if (action !== 'ignore') {
-      fetchPendingImages();
-      fetchFaceReviewImages();
+    if (action === 'delete') {
+      const deletedPhotos = new Set(targets.filter((r) => handled.has(r.id)).map((r) => `${r.reported_user_id}:${r.image_url}`));
+      setPendingImages((prev) => prev.filter((img) => !deletedPhotos.has(`${img.user_id}:${img.image_url}`)));
+      setFaceReviewImages((prev) => prev.filter((img) => !deletedPhotos.has(`${img.user_id}:${img.image_url}`)));
     }
   };
 
@@ -719,7 +712,7 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
         description: 'Report ignored successfully'
       });
 
-      refreshReported();
+      dismissReport(reportId);
     } catch (error) {
       console.error('Error ignoring report:', error);
       toast({
@@ -824,9 +817,9 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
           : 'Image removed from the app. The stored file could not be deleted (storage only lets the owner delete it).'
       });
 
-      // Refresh both lists
-      refreshReported();
-      fetchPendingImages();
+      dismissReport(reportId);
+      setPendingImages((prev) => prev.filter((img) => img.user_id !== reportedUserId || img.image_url !== imageUrl));
+      setFaceReviewImages((prev) => prev.filter((img) => img.user_id !== reportedUserId || img.image_url !== imageUrl));
     } catch (error) {
       console.error('Error deleting reported image:', error);
       toast({
@@ -1336,16 +1329,6 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
                               <XCircle className="w-4 h-4" />
                             </Button>
                             <Button
-                              variant="outline"
-                              className="h-10 md:h-8 flex-1 min-w-0 gap-1.5 px-2 text-xs border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800"
-                              title="Remove photo (hide it from everyone)"
-                              onClick={() => runBulkAction('remove', [report.id])}
-                              disabled={busy}
-                            >
-                              <EyeOff className="w-4 h-4 shrink-0" />
-                              Remove
-                            </Button>
-                            <Button
                               size="icon"
                               variant="destructive"
                               className="h-10 w-10 md:h-8 md:w-8 shrink-0"
@@ -1364,7 +1347,7 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
                   })}
                 </div>
               )}
-              {!loadingReported && reportedImages.length > 0 && reportedImages.length < reportedTotal && (
+              {!loadingReported && reportedImages.length < reportedTotal && (
                 <div className="mt-4 flex justify-center">
                   <Button
                     variant="outline"
@@ -1412,13 +1395,6 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
                     </div>
                     <div className="grid grid-cols-2 gap-2 md:ml-auto md:flex">
                       <Button
-                        className="col-span-2 h-11 md:h-9 gap-1.5 bg-pink-600 text-sm md:text-xs text-white hover:bg-pink-700"
-                        disabled={loadingMoreReported}
-                        onClick={() => runBulkAction('remove', [...selectedReports])}
-                      >
-                        <EyeOff className="h-4 w-4" /> Remove photos
-                      </Button>
-                      <Button
                         variant="outline"
                         className="h-11 md:h-9 gap-1.5 text-xs"
                         disabled={loadingMoreReported}
@@ -1449,8 +1425,7 @@ const ImageModerationPanel = ({ onViewProfile }: ImageModerationPanelProps) => {
                 </AlertDialogTitle>
                 <AlertDialogDescription>
                   The photo{confirmDelete?.ids.length === 1 ? ' is' : 's are'} removed from the member's profile for good and
-                  the report{confirmDelete?.ids.length === 1 ? ' is' : 's are'} closed. This can't be undone. To just hide
-                  {confirmDelete?.ids.length === 1 ? ' it' : ' them'} from everyone, use Remove instead.
+                  the report{confirmDelete?.ids.length === 1 ? ' is' : 's are'} closed. This can't be undone.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

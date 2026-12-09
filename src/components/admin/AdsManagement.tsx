@@ -507,7 +507,8 @@ const AdsManagement = () => {
         description: 'Ad deleted successfully'
       });
 
-      fetchAds();
+      setAds((prev) => prev.filter((ad) => ad.id !== id));
+      setPreviewAd((prev) => prev?.id === id ? null : prev);
     } catch (error) {
       console.error('Error deleting ad:', error);
       toast({

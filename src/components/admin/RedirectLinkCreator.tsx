@@ -186,7 +186,7 @@ const RedirectLinkCreator = () => {
 
       if (error) throw error;
 
-      fetchRedirectLinks();
+      setRedirectLinks((prev) => prev.filter((link) => link.id !== id));
     } catch (error) {
       console.error('Error deleting redirect:', error);
       toast({
