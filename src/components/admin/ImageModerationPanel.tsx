@@ -14,7 +14,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { adminGetProfiles } from '@/utils/adminProfiles';
 import {
@@ -160,7 +160,6 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
   // Reports waiting on the "Delete permanently" confirmation. `single` = the
   // per-card Delete (which also notifies the member); otherwise the bulk path.
   const [confirmDelete, setConfirmDelete] = useState<{ ids: string[]; single: boolean } | null>(null);
-  const { toast } = useToast();
   
   useEffect(() => {
     if (!deletedUserIds?.size) return;
@@ -726,6 +725,11 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
   };
 
   const handleDeleteReportedImage = async (reportId: string, imageUrl: string, reportedUserId: string) => {
+    // The card leaves the screen straight away; the database/storage work below takes a few seconds.
+    // If it fails the card is put back.
+    const removedReport = reportedImages.find((r) => r.id === reportId);
+    const removedAt = reportedImages.findIndex((r) => r.id === reportId);
+    dismissReport(reportId);
     try {
       setProcessingReports(prev => ({ ...prev, [reportId]: true }));
 
@@ -754,17 +758,13 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
       // Send push notification to user about image deletion - see the
       // matching comment in handleRejectImage above for why this uses
       // sendNotification/'image_rejected' rather than sendAdminNotification.
-      try {
-        await sendNotification({
-          title: 'Photo not approved',
-          body: "One photo didn't meet our guidelines. Add a new one anytime.",
-          userId: reportedUserId,
-          type: 'image_rejected',
-        });
-      } catch (notifError) {
-        console.error('📤 Failed to send deletion notification:', notifError);
-        // Don't fail the deletion if notification fails
-      }
+      // Not awaited: the admin should not wait on the push.
+      void sendNotification({
+        title: 'Photo not approved',
+        body: "One photo didn't meet our guidelines. Add a new one anytime.",
+        userId: reportedUserId,
+        type: 'image_rejected',
+      }).catch((notifError) => console.error('📤 Failed to send deletion notification:', notifError));
 
       // Delete from storage. The object path is "<userId>/<file>", so take everything
       // after the bucket name, not just the last segment. Storage delete is limited
@@ -817,11 +817,20 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
           : 'Image removed from the app. The stored file could not be deleted (storage only lets the owner delete it).'
       });
 
-      dismissReport(reportId);
       setPendingImages((prev) => prev.filter((img) => img.user_id !== reportedUserId || img.image_url !== imageUrl));
       setFaceReviewImages((prev) => prev.filter((img) => img.user_id !== reportedUserId || img.image_url !== imageUrl));
     } catch (error) {
       console.error('Error deleting reported image:', error);
+      if (removedReport) {
+        setReportedImages((prev) => {
+          if (prev.some((r) => r.id === reportId)) return prev;
+          const next = [...prev];
+          next.splice(Math.min(Math.max(removedAt, 0), next.length), 0, removedReport);
+          return next;
+        });
+        setReportedTotal((total) => total + 1);
+        fetchReportCounts();
+      }
       toast({
         title: 'Error',
         description: 'Failed to permanently delete reported image',
@@ -927,7 +936,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                       <CardContent className="p-2">
                         <div className="relative mb-2">
                           {brokenImageIds.has(image.id) ? (
-                            <div className="w-full h-32 rounded-md bg-neutral-800 border border-pink-500/20 flex flex-col items-center justify-center gap-1 text-gray-500">
+                            <div className="w-full aspect-[3/4] rounded-md bg-neutral-800 border border-pink-500/20 flex flex-col items-center justify-center gap-1 text-gray-500">
                               <ImageOff className="w-5 h-5" />
                               <span className="text-[10px]">Unavailable</span>
                             </div>
@@ -937,7 +946,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                               decoding="async"
                               src={getRawStorageUrl(image.image_url)}
                               alt="Pending approval"
-                              className="w-full h-32 object-cover rounded-md cursor-pointer hover:opacity-90 transition-opacity"
+                              className="w-full aspect-[3/4] object-contain bg-neutral-900 rounded-md cursor-pointer hover:opacity-90 transition-opacity"
                               onClick={() => handleImageClick(image.image_url)}
                               onError={() => setBrokenImageIds((prev) => new Set(prev).add(image.id))}
                             />
@@ -980,7 +989,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                             <Button
                               size="icon"
                               variant="outline"
-                              className="text-blue-600 hover:text-blue-700 h-6 w-6"
+                              className="text-blue-600 hover:text-blue-700 h-7 w-7"
                               title="View User"
                               onClick={() => onViewProfile(image.user_id)}
                               disabled={approvingImages[image.id] || rejectingImages[image.id]}
@@ -991,7 +1000,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                           <Button
                             size="icon"
                             variant="outline"
-                            className="h-6 w-6"
+                            className="h-7 w-7"
                             title="Crop photo"
                             onClick={() => setCroppingImage({ userId: image.user_id, url: image.image_url })}
                             disabled={approvingImages[image.id] || rejectingImages[image.id]}
@@ -1000,7 +1009,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                           </Button>
                           <Button
                             size="icon"
-                            className="bg-green-600 hover:bg-green-700 h-6 w-6"
+                            className="bg-green-600 hover:bg-green-700 h-7 w-7"
                             title="Approve"
                             onClick={() => handleApproveImage(image.id)}
                             disabled={approvingImages[image.id]}
@@ -1010,8 +1019,9 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                           <Button
                             size="icon"
                             variant="destructive"
-                            className="h-6 w-6"
-                            title="Reject"
+                            className="h-7 w-7"
+                            title="Delete"
+                            aria-label="Delete"
                             onClick={() => handleRejectImage(image.id)}
                             disabled={rejectingImages[image.id]}
                           >
@@ -1051,7 +1061,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                       <CardContent className="p-2">
                         <div className="relative mb-2">
                           {brokenImageIds.has(image.id) ? (
-                            <div className="w-full h-32 rounded-md bg-neutral-800 border border-pink-500/20 flex flex-col items-center justify-center gap-1 text-gray-500">
+                            <div className="w-full aspect-[3/4] rounded-md bg-neutral-800 border border-pink-500/20 flex flex-col items-center justify-center gap-1 text-gray-500">
                               <ImageOff className="w-5 h-5" />
                               <span className="text-[10px]">Unavailable</span>
                             </div>
@@ -1061,7 +1071,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                               decoding="async"
                               src={getRawStorageUrl(image.image_url)}
                               alt="Live, needs a glance"
-                              className="w-full h-32 object-cover rounded-md cursor-pointer hover:opacity-90 transition-opacity"
+                              className="w-full aspect-[3/4] object-contain bg-neutral-900 rounded-md cursor-pointer hover:opacity-90 transition-opacity"
                               onClick={() => handleImageClick(image.image_url)}
                               onError={() => setBrokenImageIds((prev) => new Set(prev).add(image.id))}
                             />
@@ -1102,7 +1112,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                             <Button
                               size="icon"
                               variant="outline"
-                              className="text-blue-600 hover:text-blue-700 h-6 w-6"
+                              className="text-blue-600 hover:text-blue-700 h-7 w-7"
                               title="View User"
                               onClick={() => onViewProfile(image.user_id)}
                               disabled={clearingFaceReview[image.id] || rejectingImages[image.id]}
@@ -1112,7 +1122,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                           )}
                           <Button
                             size="icon"
-                            className="bg-green-600 hover:bg-green-700 h-6 w-6"
+                            className="bg-green-600 hover:bg-green-700 h-7 w-7"
                             title="Looks fine - mark reviewed"
                             onClick={() => handleClearFaceReview(image.id)}
                             disabled={clearingFaceReview[image.id]}
@@ -1122,8 +1132,9 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                           <Button
                             size="icon"
                             variant="destructive"
-                            className="h-6 w-6"
-                            title="Remove photo"
+                            className="h-7 w-7"
+                            title="Delete"
+                            aria-label="Delete"
                             onClick={() => handleRejectImage(image.id)}
                             disabled={rejectingImages[image.id]}
                           >
@@ -1163,7 +1174,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                         aria-pressed={active}
                         disabled={!!bulkProgress}
                         onClick={() => changeReportFilter(c.key)}
-                        className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 h-10 md:h-8 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50 ${
+                        className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 h-7 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50 ${
                           active
                             ? 'border-transparent bg-pink-600 text-white'
                             : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
@@ -1187,7 +1198,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                     aria-checked={allShownSelected}
                     disabled={!!bulkProgress}
                     onClick={toggleSelectAllShown}
-                    className="inline-flex h-10 md:h-8 items-center gap-2 rounded-md pr-2 text-xs font-medium text-gray-700 disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-2 rounded-md pr-2 text-xs font-medium text-gray-700 disabled:opacity-50"
                   >
                     <span className={`flex h-5 w-5 items-center justify-center rounded-md border-2 ${allShownSelected ? 'border-transparent bg-pink-600 text-white' : 'border-gray-300 bg-white'}`}>
                       {allShownSelected && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
@@ -1215,7 +1226,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                       <CardContent className="p-3">
                         <div className="relative mb-2">
                           {brokenImageIds.has(report.id) ? (
-                            <div className="w-full h-40 rounded-lg bg-neutral-800 border border-pink-500/20 flex flex-col items-center justify-center gap-1 text-gray-500">
+                            <div className="w-full aspect-[3/4] rounded-lg bg-neutral-800 border border-pink-500/20 flex flex-col items-center justify-center gap-1 text-gray-500">
                               <ImageOff className="w-6 h-6" />
                               <span className="text-[10px]">Unavailable</span>
                             </div>
@@ -1225,7 +1236,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                               decoding="async"
                               src={getRawStorageUrl(report.image_url)}
                               alt="Reported content"
-                              className="w-full h-40 object-cover rounded-lg cursor-pointer hover:opacity-90 transition-opacity"
+                              className="w-full aspect-[3/4] max-h-[26rem] object-contain bg-neutral-900 rounded-lg cursor-pointer hover:opacity-90 transition-opacity"
                               onClick={() => handleImageClick(report.image_url)}
                               onError={() => setBrokenImageIds((prev) => new Set(prev).add(report.id))}
                             />
@@ -1240,7 +1251,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                             onClick={(e) => toggleReportSelected(report.id, index, e.shiftKey)}
                             className="absolute left-0 top-0 flex h-11 w-11 items-center justify-center disabled:opacity-60"
                           >
-                            <span className={`flex h-6 w-6 items-center justify-center rounded-md border-2 shadow ${selected ? 'border-white bg-pink-600 text-white' : 'border-white bg-black/30'}`}>
+                            <span className={`flex h-7 w-7 items-center justify-center rounded-md border-2 shadow ${selected ? 'border-white bg-pink-600 text-white' : 'border-white bg-black/30'}`}>
                               {selected && <Check className="h-4 w-4" strokeWidth={3} />}
                             </span>
                           </button>
@@ -1297,7 +1308,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                               <Button
                                 size="icon"
                                 variant="outline"
-                                className="text-blue-600 hover:text-blue-700 h-10 w-10 md:h-8 md:w-8 shrink-0"
+                                className="text-blue-600 hover:text-blue-700 h-8 w-8 shrink-0"
                                 title="View User"
                                 aria-label="View user"
                                 onClick={() => onViewProfile(report.reported_user_id)}
@@ -1309,7 +1320,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                             <Button
                               size="icon"
                               variant="outline"
-                              className="h-10 w-10 md:h-8 md:w-8 shrink-0"
+                              className="h-8 w-8 shrink-0"
                               title="Crop photo"
                               aria-label="Crop photo"
                               onClick={() => setCroppingImage({ userId: report.reported_user_id, url: report.image_url, reportedImageId: report.id })}
@@ -1320,7 +1331,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                             <Button
                               size="icon"
                               variant="outline"
-                              className="h-10 w-10 md:h-8 md:w-8 shrink-0"
+                              className="h-8 w-8 shrink-0"
                               title="Ignore report"
                               aria-label="Ignore report"
                               onClick={() => handleIgnoreReport(report.id)}
@@ -1331,7 +1342,7 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
                             <Button
                               size="icon"
                               variant="destructive"
-                              className="h-10 w-10 md:h-8 md:w-8 shrink-0"
+                              className="h-8 w-8 shrink-0"
                               title="Delete permanently"
                               aria-label="Delete permanently"
                               onClick={() => setConfirmDelete({ ids: [report.id], single: true })}

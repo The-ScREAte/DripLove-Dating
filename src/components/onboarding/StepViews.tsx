@@ -313,6 +313,9 @@ export const YouView = ({ formData, errors, onInput, setField }: StepViewProps) 
           required
         />
       </div>
+      {!errors.firstName && !errors.lastName && (
+        <p className="-mt-2 text-xs text-white/60">Use your real name. Other members will see it.</p>
+      )}
       <DobField value={formData.dateOfBirth} error={errors.dateOfBirth} onInput={onInput} label={label('registration.dateOfBirth', 'Date of birth')} />
       <ChoiceGroup
         name="gender"

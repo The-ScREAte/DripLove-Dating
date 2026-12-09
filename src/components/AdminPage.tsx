@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { defaultPaymentMethods, PaymentMethod } from '@/constants/paymentConfig';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { adminGetProfiles } from '@/utils/adminProfiles';
 import { friendlyAdminError, serverMessageOr } from '@/utils/adminErrors';
@@ -246,6 +246,13 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('dashboard');
+  // Single-page behaviour: a tab is built the first time it is opened and then stays mounted (just hidden),
+  // so going back to it is instant and keeps its filters, scroll position and loaded data - no reload.
+  const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set(['dashboard']));
+  const openTab = useCallback((tab: string) => {
+    setVisitedTabs((prev) => (prev.has(tab) ? prev : new Set(prev).add(tab)));
+    setActiveTab(tab);
+  }, []);
   const [reportedChats, setReportedChats] = useState<ReportedChatItem[]>([]);
   const [loadingReportedChats, setLoadingReportedChats] = useState(false);
   const [processingReportIds, setProcessingReportIds] = useState<Record<string, boolean>>({});
@@ -258,7 +265,6 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
   
   // Constants
   const usersPerPage = 20;
-  const { toast } = useToast();
   
   // Push notifications hook for sending admin notifications
   const { sendAdminNotification } = usePushNotifications(currentUser?.id);
@@ -936,23 +942,23 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
 
   // Lazy load (and refetch on filter/search/page change) the Users-tab table
   useEffect(() => {
-    if (isAdmin && activeTab === 'users') {
+    if (isAdmin && visitedTabs.has('users')) {
       fetchUsersPage();
     }
-  }, [isAdmin, activeTab, fetchUsersPage]);
+  }, [isAdmin, visitedTabs, fetchUsersPage]);
 
   useEffect(() => {
-    if (isAdmin && activeTab === 'users' && adminUsers.length === 0) {
+    if (isAdmin && visitedTabs.has('users') && adminUsers.length === 0) {
       fetchAdminUsersList();
     }
-  }, [isAdmin, activeTab]);
+  }, [isAdmin, visitedTabs]);
 
   // Lazy load content when content tab is accessed
   useEffect(() => {
-    if (isAdmin && activeTab === 'content') {
+    if (isAdmin && visitedTabs.has('content')) {
       if (reportedChats.length === 0) fetchReportedChats();
     }
-  }, [isAdmin, activeTab]);
+  }, [isAdmin, visitedTabs]);
 
   // Hold / Block / Activate / Unblock. Confirms first (what happens to the person, including their
   // push), then changes the status through the audited RPC. Also used by the Debugger tab.
@@ -1037,14 +1043,18 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
       return;
     }
 
+    // Take the row off screen straight away (the server work below takes a few seconds), and put it
+    // back if the delete fails - no spinner, no list reload.
+    const removedRow = tableUsers.find((user) => user.id === userId);
+    const removedChats = reportedChats.filter((r) => r.details?.reported_user_id === userId);
+    toggleUserSelected(userId, false);
+    setTableUsers(prev => prev.filter(user => user.id !== userId));
+    if (removedRow) setTableTotalCount(prev => Math.max(0, prev - 1));
+    setReportedChats((prev) => prev.filter((r) => r.details?.reported_user_id !== userId));
+
     try {
       await deleteUserAndData(userId);
       setDeletedUserIds((prev) => new Set([...prev, userId]));
-      setReportedChats((prev) => prev.filter((r) => r.details?.reported_user_id !== userId));
-
-      toggleUserSelected(userId, false);
-      setTableUsers(prev => prev.filter(user => user.id !== userId));
-      if (tableUsers.some((user) => user.id === userId)) setTableTotalCount(prev => Math.max(0, prev - 1));
       userDataCache.clear();
       refreshStats();
 
@@ -1056,6 +1066,11 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
 
     } catch (error) {
       console.error('Error deleting user:', error);
+      if (removedRow) {
+        setTableUsers(prev => (prev.some((user) => user.id === userId) ? prev : [removedRow, ...prev]));
+        setTableTotalCount(prev => prev + 1);
+      }
+      if (removedChats.length) setReportedChats((prev) => [...removedChats, ...prev]);
       toast({
         title: 'Error',
         description: friendlyAdminError(error, 'Could not delete this user.'),
@@ -1336,7 +1351,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
 
           {/* Tabbed Interface with Error Boundaries for 1000+ users */}
           <AdminErrorBoundary>
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+            <Tabs value={activeTab} onValueChange={openTab} className="w-full">
               <div className="sticky top-12 z-40 mb-3 py-2 bg-gradient-to-br from-pink-950 via-pink-900 to-black">
                 {/* Tabs in 2 rows on desktop - pinned in place under the header so it never scrolls out of view */}
                 <TabsList className="grid w-full grid-cols-5 h-auto gap-1">
@@ -1384,7 +1399,9 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
               </div>
 
             {/* Dashboard Tab */}
-            <TabsContent value="dashboard" className="space-y-4">
+            <TabsContent value="dashboard" forceMount className="space-y-4 data-[state=inactive]:hidden">
+              {visitedTabs.has('dashboard') && (
+              <>
               {/* Stats Overview */}
               {stats && (
                 <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
@@ -1489,17 +1506,25 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                   </Suspense>
                 </CardContent>
               </Card>
+            </>
+              )}
             </TabsContent>
 
             {/* Broadcast Notifications Tab */}
-            <TabsContent value="broadcast" className="space-y-4">
+            <TabsContent value="broadcast" forceMount className="space-y-4 data-[state=inactive]:hidden">
+              {visitedTabs.has('broadcast') && (
+              <>
               <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
                 <BroadcastNotifications />
               </Suspense>
+            </>
+              )}
             </TabsContent>
 
             {/* Users Tab */}
-            <TabsContent value="users" className="space-y-4">
+            <TabsContent value="users" forceMount className="space-y-4 data-[state=inactive]:hidden">
+              {visitedTabs.has('users') && (
+              <>
               {/* Admin Users */}
               {adminUsers.length > 0 && (
                 <Card>
@@ -1807,7 +1832,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
 
                   {/* Users List Container */}
                   <div className="border rounded-lg bg-white">
-                    {tableLoading ? (
+                    {tableLoading && paginatedUsers.length === 0 ? (
                       <div className="flex justify-center py-6">
                         <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-pink-600"></div>
                       </div>
@@ -1988,10 +2013,14 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                   </div>
                 </CardContent>
               </Card>
+            </>
+              )}
             </TabsContent>
 
             {/* Content Tab - Image Moderation */}
-            <TabsContent value="content" className="space-y-4">
+            <TabsContent value="content" forceMount className="space-y-4 data-[state=inactive]:hidden">
+              {visitedTabs.has('content') && (
+              <>
               <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
                 <ImageModerationPanel onViewProfile={handleViewProfile} deletedUserIds={deletedUserIds} />
               </Suspense>
@@ -2046,10 +2075,14 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                   <Button size="sm" variant="outline" onClick={() => fetchReportedChats(true)} className="text-xs">Refresh</Button>
                 </div>
               </div>
+            </>
+              )}
             </TabsContent>
 
             {/* Ads Tab */}
-            <TabsContent value="ads" className="space-y-4">
+            <TabsContent value="ads" forceMount className="space-y-4 data-[state=inactive]:hidden">
+              {visitedTabs.has('ads') && (
+              <>
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="flex items-center gap-2 text-sm">
@@ -2063,10 +2096,14 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                   </Suspense>
                 </CardContent>
               </Card>
+            </>
+              )}
             </TabsContent>
 
             {/* Debugger Tab */}
-            <TabsContent value="debugger" className="space-y-4">
+            <TabsContent value="debugger" forceMount className="space-y-4 data-[state=inactive]:hidden">
+              {visitedTabs.has('debugger') && (
+              <>
               <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
                 <UserPoolDebugger
                   currentUserId={currentUser?.id || ''}
@@ -2082,24 +2119,36 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                   onSetAccountStatus={changeAccountStatus}
                 />
               </Suspense>
+            </>
+              )}
             </TabsContent>
 
             {/* Redirects Tab */}
-            <TabsContent value="redirects" className="space-y-4">
+            <TabsContent value="redirects" forceMount className="space-y-4 data-[state=inactive]:hidden">
+              {visitedTabs.has('redirects') && (
+              <>
               <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
                 <RedirectLinkCreator />
               </Suspense>
+            </>
+              )}
             </TabsContent>
 
             {/* Promoters Tab */}
-            <TabsContent value="influencers" className="space-y-4">
+            <TabsContent value="influencers" forceMount className="space-y-4 data-[state=inactive]:hidden">
+              {visitedTabs.has('influencers') && (
+              <>
               <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
                 <InfluencerManagement />
               </Suspense>
+            </>
+              )}
             </TabsContent>
 
             {/* Settings Tab */}
-            <TabsContent value="settings" className="space-y-4">
+            <TabsContent value="settings" forceMount className="space-y-4 data-[state=inactive]:hidden">
+              {visitedTabs.has('settings') && (
+              <>
               <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
                 {/* App Update Settings */}
                 <AppUpdateSettings />
@@ -2120,14 +2169,20 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                   {isAdmin && renderPaymentMethodsAdmin()}
                 </CardContent>
               </Card>
+            </>
+              )}
             </TabsContent>
 
 
             {/* Faces Tab */}
-            <TabsContent value="faces" className="space-y-4">
+            <TabsContent value="faces" forceMount className="space-y-4 data-[state=inactive]:hidden">
+              {visitedTabs.has('faces') && (
+              <>
               <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
                 <FaceManagement />
               </Suspense>
+            </>
+              )}
             </TabsContent>
           </Tabs>
           </AdminErrorBoundary>
@@ -2143,7 +2198,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
               // Refresh users list if admin edited preferences
               if (wasEdited) {
                 userDataCache.clear();
-                if (activeTab === 'users') fetchUsersPage();
+                if (visitedTabs.has('users')) fetchUsersPage();
               }
             }}
             userId={selectedUserId}

@@ -1166,6 +1166,18 @@ body.keyboard-open .chat-messages-container {
     --ring: 222.2 84% 4.9%;
   }
 
+  /* The app-wide 44px touch-target minimum (above) made every admin button, chip and icon button
+     oversized. The admin screen is a dense desktop-style tool, so its controls size themselves. */
+  body:has(.admin-page-container) button,
+  body:has(.admin-page-container) [role="button"],
+  body:has(.admin-page-container) [role="checkbox"],
+  body:has(.admin-page-container) [role="combobox"],
+  body:has(.admin-page-container) input,
+  body:has(.admin-page-container) select,
+  body:has(.admin-page-container) textarea {
+    min-height: 0;
+  }
+
   /* Hide scrollbar utility (kept for any explicit references) */
   .scrollbar-hide::-webkit-scrollbar {
     display: none;

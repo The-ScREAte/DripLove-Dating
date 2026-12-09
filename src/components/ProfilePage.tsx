@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { getNameError } from '@/utils/nameValidation';
 import { oneSign } from '@/utils/signCompatibility';
 import { Capacitor } from '@capacitor/core';
 import { useTranslation } from 'react-i18next';
@@ -709,6 +710,12 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
 
   const handleSave = async () => {
     if (isSaving) return;
+
+    const nameProblem = getNameError(editedProfile.first_name || '', 'first') || getNameError(editedProfile.last_name || '', 'last');
+    if (nameProblem) {
+      toast({ title: 'Check your name', description: nameProblem, variant: 'destructive' });
+      return;
+    }
 
     // At least one cultural sign is required (same rule as registration) -
     // users can pick as many as they like up to the existing cap of 10, but

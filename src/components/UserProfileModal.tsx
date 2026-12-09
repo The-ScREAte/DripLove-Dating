@@ -301,6 +301,28 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
     setWasEdited(false);
   };
 
+  // Admin-only. Shown at the bottom of the card, and on the "unavailable" card so a fake or broken
+  // account can still be deleted when its profile will not load.
+  const deleteUserButton = isAdmin && onDeleteUser ? (
+    <Button
+      variant="destructive"
+      size="sm"
+      className="h-8 px-4 text-xs"
+      disabled={deletingUser || savingPreferences}
+      onClick={async () => {
+        setDeletingUser(true);
+        try {
+          await onDeleteUser();
+        } finally {
+          setDeletingUser(false);
+        }
+      }}
+    >
+      <Trash2 className="mr-2 h-4 w-4" />
+      {deletingUser ? 'Deleting…' : 'Delete user'}
+    </Button>
+  ) : null;
+
   if (loading) {
     return (
       <Dialog open={isOpen} onOpenChange={handleClose}>
@@ -330,6 +352,7 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
             </div>
             <p className="text-gray-300 mb-2">{t('userProfileModal.notFound')}</p>
             <p className="text-sm text-gray-400">{t('userProfileModal.unavailable')}</p>
+            {deleteUserButton && <div className="mt-4 flex justify-center">{deleteUserButton}</div>}
           </div>
         </DialogContent>
       </Dialog>
@@ -339,7 +362,7 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
   return (
     <>
       <Dialog open={isOpen} onOpenChange={handleClose}>
-        <DialogContent className="max-w-2xl max-h-[80dvh] overflow-y-auto bg-black border-pink-500/30 text-white outline-none focus:outline-none focus-visible:outline-none">
+        <DialogContent className="w-[calc(100vw-1rem)] max-w-2xl max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 bg-black border-pink-500/30 text-white outline-none focus:outline-none focus-visible:outline-none">
           {/* Absolutely positioned (not a normal grid row) so the close button
               doesn't reserve its own gap-4 row above the avatar - it just
               floats in the corner instead of pushing everything else down. */}
@@ -351,7 +374,7 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
             <DialogTitle className="sr-only">
               {profile?.first_name} {profile?.last_name}
             </DialogTitle>
-            <Button variant="line" size="iconSm" className="text-white"
+            <Button variant="line" size="iconSm" className="text-white h-8 w-8"
               onClick={handleClose}
               aria-label={t('common.close')}
             >
@@ -359,7 +382,7 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
             </Button>
           </DialogHeader>
           
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-5">
               {/* Header with main image and basic info */}
               <div className="text-center">
               {userImages.length > 0 ? (
@@ -404,7 +427,7 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
               )}
 
                 <div className="flex items-center justify-center gap-2">
-                  <h2 className="text-2xl font-bold text-white">
+                  <h2 className="text-xl sm:text-2xl font-bold text-white break-words">
                     {profile?.first_name} {profile?.last_name}
                   </h2>
                   {showVerifiedBadge && (
@@ -420,13 +443,13 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
                 </div>
 
                 {(isEditingPreferences ? editedDateOfBirth : profile?.date_of_birth) && (
-                  <p className="text-gray-300 mb-2">
+                  <p className="text-sm text-gray-300 mb-1">
                     {t('userProfileModal.yearsOld', { age: calculateAge(isEditingPreferences ? editedDateOfBirth : profile.date_of_birth) })}
                   </p>
                 )}
 
                 {(profile?.city || profile?.country) && (
-                  <div className="flex items-center justify-center text-gray-300 mb-4">
+                  <div className="flex items-center justify-center text-sm text-gray-300 mb-2">
                     <MapPin className="w-4 h-4 mr-1" />
                     <span>
                       {placeShort(profile?.city, profile?.country)}
@@ -439,26 +462,6 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
               </div>
 
               {/* Admin: account activity */}
-              {isAdmin && onDeleteUser && (
-                <div className="flex justify-end">
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    disabled={deletingUser || savingPreferences}
-                    onClick={async () => {
-                      setDeletingUser(true);
-                      try {
-                        await onDeleteUser();
-                      } finally {
-                        setDeletingUser(false);
-                      }
-                    }}
-                  >
-                    <Trash2 className="mr-2 h-4 w-4" />
-                    {deletingUser ? 'Deleting user…' : 'Delete user'}
-                  </Button>
-                </div>
-              )}
               {isAdmin && (() => {
                 // Falls back to the profile row until admin_user_activity is available.
                 const a: AccountActivity = activity ?? {
@@ -486,16 +489,16 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
                 ];
                 return (
                   <Card className="border-2 border-emerald-700/40 bg-emerald-950/30">
-                    <CardContent className="pt-6">
-                      <h3 className="font-semibold flex items-center text-emerald-300 mb-3">
+                    <CardContent className="p-3 sm:p-4">
+                      <h3 className="text-sm font-semibold flex items-center text-emerald-300 mb-2">
                         <Activity className="w-4 h-4 mr-2" />
                         Account activity
                       </h3>
-                      <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                         {rows.map(([label, value]) => (
                           <div key={label} className="min-w-0">
-                            <div className="text-xs text-gray-400">{label}</div>
-                            <div className="text-white break-words">{value}</div>
+                            <div className="text-[11px] text-gray-400">{label}</div>
+                            <div className="text-white text-xs break-words">{value}</div>
                           </div>
                         ))}
                       </div>
@@ -510,14 +513,14 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
               {/* Admin Preferences Section */}
               {isAdmin && (
                 <Card className="border-2 border-blue-700/40 bg-blue-950/30">
-                  <CardContent className="pt-6">
+                  <CardContent className="p-3 sm:p-4">
                     <div className="flex items-center justify-between mb-4">
-                      <h3 className="font-semibold flex items-center text-blue-300">
+                      <h3 className="text-sm font-semibold flex items-center text-blue-300">
                         <Settings className="w-4 h-4 mr-2" />
                         User Preferences (Admin Edit)
                       </h3>
                       {!isEditingPreferences ? (
-                        <Button variant="line" size="sm" className="text-white"
+                        <Button variant="line" size="sm" className="text-white h-8 px-3 text-xs"
                           onClick={() => setIsEditingPreferences(true)}
                         >
                           <Pencil className="w-3 h-3 mr-1" />
@@ -525,7 +528,7 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
                         </Button>
                       ) : (
                         <div className="flex gap-2">
-                          <Button variant="line" size="sm" className="text-white"
+                          <Button variant="line" size="sm" className="text-white h-8 px-3 text-xs"
                             onClick={() => {
                               setIsEditingPreferences(false);
                               // Reset to original values
@@ -543,7 +546,7 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
                           >
                             Cancel
                           </Button>
-                          <Button variant="primary" size="sm"
+                          <Button variant="primary" size="sm" className="h-8 px-3 text-xs"
                             onClick={handleSavePreferences}
                             disabled={savingPreferences}
                           >
@@ -843,6 +846,9 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
                 showFunQuestions
                 className="px-0 pb-0 pt-0"
               />
+
+              {/* Admin: delete the account (bottom of the card, away from the close button) */}
+              {deleteUserButton && <div className="flex justify-center border-t border-white/10 pt-4">{deleteUserButton}</div>}
             </div>
         </DialogContent>
       </Dialog>

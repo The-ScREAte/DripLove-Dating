@@ -1,4 +1,5 @@
 import { getDateOfBirthError } from '@/utils/formValidation';
+import { getNameError } from '@/utils/nameValidation';
 import { isPlayableMusicLink } from '@/utils/musicLink';
 import type { ImageUpload, OnboardingFormData, OnboardingMode, StepErrors, StepId } from './types';
 
@@ -207,8 +208,10 @@ export function validateStep(step: StepId, ctx: StepContext): StepErrors {
       break;
     }
     case 'you': {
-      if (!f.firstName.trim()) e.firstName = 'Please add your first name';
-      if (!f.lastName.trim()) e.lastName = 'Please add your last name';
+      const firstNameError = getNameError(f.firstName, 'first');
+      if (firstNameError) e.firstName = firstNameError;
+      const lastNameError = getNameError(f.lastName, 'last');
+      if (lastNameError) e.lastName = lastNameError;
       if (!f.dateOfBirth) e.dateOfBirth = 'Please add your date of birth';
       else {
         const dob = getDateOfBirthError(f.dateOfBirth);
