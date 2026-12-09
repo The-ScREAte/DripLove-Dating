@@ -9,6 +9,7 @@ import { isEmojiOnly, splitLinks } from './chatFormat';
 import { useBackClose } from '@/utils/backStack';
 import { useToast } from '@/hooks/use-toast';
 import { copyToClipboard } from '@/utils/copyToClipboard';
+import { claimOnce, nowMs, shouldPlayEntrance } from './chatFeel';
 
 interface MessageBubbleProps {
   message: ChatMessage;
@@ -37,15 +38,17 @@ interface MessageBubbleProps {
    * the input bar above/below it. Falls back to the full viewport if not
    * provided. */
   conversationAreaRef?: React.RefObject<HTMLElement>;
+  /** When this message arrived LIVE (performance.now clock): sent by me just now, or pushed to me while the chat is on
+   * screen. Only these pop in; history, cached threads and fetched catch-ups pass nothing and never animate. */
+  liveAt?: number;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// A bubble only pops in the first time it appears, and only if it's actually
-// new. The virtualized list unmounts/remounts rows as you scroll - without
-// this, scrolling back through history would replay the animation.
+// A bubble only pops in the first time it appears, and only if it arrived live
+// (see `liveAt` and chatFeel.ts). The virtualized list unmounts/remounts rows as
+// you scroll - without this, scrolling back through the thread would replay it.
 const animatedMessageIds = new Set<string>();
-const NEW_MESSAGE_WINDOW_MS = 4000;
 
 /** Plain text with http(s) links made tappable. Never uses innerHTML. */
 const renderMessageText = (text: string, own: boolean): React.ReactNode => {
@@ -85,19 +88,20 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   partnerAvatarUrl,
   partnerInitials = '',
   conversationAreaRef,
+  liveAt,
 }) => {
   const { t } = useTranslation();
   const isOwnMessage = message.sender_id === currentUser.id;
   const isSystemMessage = message.sender_id === '00000000-0000-0000-0000-000000000000';
   const isDeletedForMe = !!(message.deleted_for && message.deleted_for.includes(currentUser.id));
 
-  const [animateIn] = useState<boolean>(() => {
-    if (animatedMessageIds.has(message.id)) return false;
-    if (animatedMessageIds.size > 2000) animatedMessageIds.clear();
-    animatedMessageIds.add(message.id);
-    const sentAt = new Date(message.sent_at || message.created_at || '').getTime();
-    return Number.isFinite(sentAt) && Date.now() - sentAt < NEW_MESSAGE_WINDOW_MS;
-  });
+  // Decided once, when the bubble mounts: it pops in only if it arrived live moments ago and has not played yet.
+  const [animateIn] = useState<boolean>(() =>
+    shouldPlayEntrance(liveAt, nowMs(), animatedMessageIds.has(message.id))
+  );
+  useEffect(() => {
+    if (liveAt !== undefined) claimOnce(animatedMessageIds, message.id);
+  }, [liveAt, message.id]);
 
   const [showConfirm, setShowConfirm] = useState(false);
   // "Delete for all" only within 24h of sending, same window the delete RLS
@@ -384,8 +388,10 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
         : 'bg-white/[0.08] text-white/95 border border-white/10'
     }
     ${isHighlighted ? 'ring-2 ring-yellow-400 ring-offset-2' : ''}
-    ${animateIn ? (isOwnMessage ? 'dl-bubble-in dl-bubble-in-own' : 'dl-bubble-in') : ''}
   `;
+  // The pop-in belongs to the real bubble only: the floating copy in the selection overlay mounts fresh each time it
+  // opens and would replay it. Sent bubbles grow from the bottom-right, received ones from the bottom-left.
+  const entranceClasses = animateIn ? (isOwnMessage ? 'dl-bubble-in dl-bubble-in-own' : 'dl-bubble-in') : '';
 
   const renderBubbleContent = () => (
     <>
@@ -499,7 +505,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
             clone of it instead. */}
         <div
           ref={bubbleRef}
-          className={bubbleClasses}
+          className={`${bubbleClasses} ${entranceClasses}`}
           style={isOptionsOpen ? { visibility: 'hidden' } : undefined}
         >
           {renderBubbleContent()}

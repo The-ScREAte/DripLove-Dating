@@ -20,7 +20,8 @@ const ImageViewer = ({ isOpen, onClose, images, initialIndex = 0 }: ImageViewerP
     if (!api) return;
 
     setCurrent(initialIndex);
-    api.scrollTo(initialIndex);
+    // jump (no slide): opening on photo 3 must not scroll there from photo 1 while the dialog is still arriving
+    api.scrollTo(initialIndex, true);
   }, [api, initialIndex, isOpen]);
 
   useEffect(() => {
@@ -58,12 +59,13 @@ const ImageViewer = ({ isOpen, onClose, images, initialIndex = 0 }: ImageViewerP
             </div>
           )}
 
-          <Carousel setApi={setApi} className="w-full h-[80dvh]">
+          <Carousel setApi={setApi} opts={{ startIndex: initialIndex }} className="w-full h-[80dvh]">
             <CarouselContent>
               {images.map((image, index) => (
                 <CarouselItem key={index}>
                   <div className="flex items-center justify-center h-[80dvh] p-4">
-                    <img loading="lazy" decoding="async"
+                    {/* data-fade: the photo fades in when it has loaded (motion.css) instead of popping in */}
+                    <img loading="lazy" decoding="async" data-fade
                       src={image}
                       alt={`Image ${index + 1}`}
                       className="max-w-full max-h-full w-auto h-auto object-contain rounded-lg"

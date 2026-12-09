@@ -25,6 +25,20 @@ import ChatList from './chat/ChatList';
 import ChatEmptyConversation from './chat/ChatEmptyConversation';
 import SafetyTip from './chat/SafetyTip';
 import { getGroupFlags, startsNewDay } from './chat/chatFormat';
+import {
+  SYSTEM_SENDER_ID,
+  NO_LIVE_MESSAGES,
+  claimOnce,
+  isLiveIncoming,
+  markLive,
+  nowMs,
+  isFirstReplyToHello,
+  type HelloSnapshot,
+  type LiveMap,
+} from './chat/chatFeel';
+import { haptic, playSfx } from '@/lib/feel';
+import { requestPopup } from '@/popups';
+import { getIcebreakerForMatch } from '@/services/icebreaker';
 import { useBackClose } from '@/utils/backStack';
 import { recordRatingMoment, recordRatingNegative } from '@/rating/ratingMoments';
 import { CurrentUser, ChatMatch, ChatMessage } from '@/types';
@@ -103,8 +117,7 @@ const isAutoDeletableDormantChat = (match: ChatMatch) => {
 
 // Mirrors the DB CHECK (chats_message_length_chk) - keep in sync with the migration.
 const MAX_CHAT_MESSAGE_LENGTH = 2000;
-// Sender id of the app's own system messages (e.g. "Is this connection heading somewhere?").
-const SYSTEM_SENDER_ID = '00000000-0000-0000-0000-000000000000';
+// (SYSTEM_SENDER_ID, the app's own system messages' sender, lives in chat/chatFeel.ts)
 
 // Global cache for chat matches - persists across component mounts
 const chatMatchesCache = new Map<string, { matches: ChatMatch[], timestamp: number }>();
@@ -223,6 +236,39 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
   const [unseenBelow, setUnseenBelow] = useState(0);
   const unseenTrackRef = useRef<{ matchId: string | null; count: number }>({ matchId: null, count: 0 });
   const [isSending, setIsSending] = useState(false);
+  // Messages that arrived LIVE (I just sent them, or realtime pushed them while this conversation is on screen) and
+  // when. Only these pop in; the history that loads with a conversation never does (see chat/chatFeel.ts).
+  const [liveMessages, setLiveMessages] = useState<LiveMap>(NO_LIVE_MESSAGES);
+  // Incoming messages that already got their tick + sound: once per message, however many times it is delivered.
+  const feltIncomingRef = useRef<Set<string>>(new Set());
+  // Read by the realtime handler, which outlives any one render: is the Chat tab the one on screen?
+  const isActiveTabRef = useRef(isActiveTab);
+  useEffect(() => {
+    isActiveTabRef.current = isActiveTab;
+  }, [isActiveTab]);
+  // Is the open conversation a "say hi first" hello that waits for MY first reply? Asked once, ahead of time, when the thread
+  // opens (a hello always starts a NEW conversation, so nothing about it changes while the thread is open except my own
+  // reply), so pressing send is never delayed by it and no request is made per message. See sendMessage.
+  const helloRef = useRef<HelloSnapshot | null>(null);
+  useEffect(() => {
+    const matchId = selectedMatch?.id;
+    if (!matchId || !currentUser?.id) {
+      helloRef.current = null;
+      return undefined;
+    }
+    let alive = true;
+    void getIcebreakerForMatch(matchId, currentUser.id).then((v) => {
+      if (!alive) return;
+      // Never re-arm: once my reply has answered this hello (sendMessage marks it), a slower answer that was computed
+      // before the reply was saved must not turn it back into a waiting hello and celebrate the next message too.
+      const current = helloRef.current;
+      if (current && current.matchId === matchId && !current.pending) return;
+      helloRef.current = v ? { matchId, pending: v.pending, mine: v.mine } : null;
+    });
+    return () => {
+      alive = false;
+    };
+  }, [selectedMatch?.id, currentUser?.id]);
   const [isUserProfileOpen, setIsUserProfileOpen] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState<string>('');
   // Opening a match's profile from a conversation counts as a view (recorded; the server sends no push between
@@ -757,6 +803,8 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
   useEffect(() => {
     if (!currentUser || !currentUser.id) return;
     if (selectedMatch) {
+      // A conversation opens with history only: nothing in it is "new" (no entrance, no tick, no sound).
+      setLiveMessages(NO_LIVE_MESSAGES);
       // ALWAYS load from cache first for instant display
       const cached = chatMessagesCache.get(selectedMatch.id);
       if (cached && cached.messages.length > 0) {
@@ -1018,7 +1066,24 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
             }
             
             // Don't skip deleted messages - they will be displayed as "deleted"
-            
+
+            // A message the other person just sent into this open conversation, while it is in front of me: it
+            // pops in, ticks and sounds - once per message. Everything else (my own echo, a duplicate delivery,
+            // anything that arrives while the tab or app is hidden) arrives quietly, like history.
+            if (
+              isLiveIncoming(newMsg.sender_id, {
+                currentUserId: currentUser.id,
+                onScreen: isActiveTabRef.current && document.visibilityState === 'visible',
+                alreadyShown: !!chatMessagesCache.get(selectedMatch.id)?.messages.some((m) => m.id === newMsg.id),
+              }) &&
+              claimOnce(feltIncomingRef.current, newMsg.id)
+            ) {
+              const arrivedAt = nowMs();
+              setLiveMessages((prev) => markLive(prev, newMsg.id, arrivedAt));
+              haptic('select');
+              playSfx('receive');
+            }
+
             // INSTANT: Populate sender info from partner data for immediate display
             if (!newMsg.sender && selectedMatch.partner) {
               newMsg.sender = {
@@ -1750,6 +1815,58 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
     setIsSending(true);
 
     try {
+    const tempId = `temp_${Date.now()}`;
+    // what this conversation was BEFORE this message (the server flips a hello to 'answered' the moment it is saved)
+    const helloAtSend = helloRef.current;
+
+    // Optimistic update - show message immediately
+    const optimisticMessage: ChatMessage = {
+      id: tempId,
+      match_id: selectedMatch.id,
+      sender_id: currentUser.id,
+      message: messageText,
+      created_at: new Date().toISOString(),
+      sent_at: new Date().toISOString(),
+      is_read: false, // Initially not read - shows single checkmark
+      receiver_id: selectedMatch.user1_id === currentUser.id ? selectedMatch.user2_id : selectedMatch.user1_id,
+      reply_to: replyingTo?.id || null, // the quote shows at once, so the bubble keeps its size when the server confirms
+      sender: {
+        first_name: currentUser.first_name,
+        last_name: currentUser.last_name
+      }
+    } as ChatMessage;
+
+    // The bubble appears - popping in, with a tick and a whoosh - the moment the send is accepted, before any
+    // network round trip (the block check below is one). If that check refuses, the bubble is taken back out.
+    isAtBottomRef.current = true; // sending always brings the conversation to the newest message
+    const sentAt = nowMs();
+    setLiveMessages((prev) => markLive(prev, tempId, sentAt));
+    haptic('light');
+    playSfx('send');
+
+    // Add to messages immediately
+    setMessages(prev => {
+      const updated = trimCachedMessages([...prev, optimisticMessage]);
+      // Update cache
+      chatMessagesCache.set(selectedMatch.id, {
+        messages: updated,
+        timestamp: Date.now()
+      });
+      return updated;
+    });
+
+    // Take the optimistic message back out (the send was refused or failed)
+    const dropOptimistic = () => {
+      setMessages(prev => {
+        const updated = trimCachedMessages(prev.filter(msg => msg.id !== tempId));
+        chatMessagesCache.set(selectedMatch.id, {
+          messages: updated,
+          timestamp: Date.now()
+        });
+        return updated;
+      });
+    };
+
       // Check if either user has blocked the other
       try {
         const partnerId = selectedMatch.user1_id === currentUser.id
@@ -1763,6 +1880,7 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
         if (blockError) throw blockError;
 
         if (blockCounterpartIdSet(blockRows, currentUser.id).has(partnerId)) {
+          dropOptimistic();
           toast({
             title: t('chat.cannotSend'),
             description: t('chat.cannotMessagePerson', "You can't message this person."),
@@ -1775,41 +1893,8 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
         // Continue with sending message if block check fails
       }
 
-    const tempId = `temp_${Date.now()}`;
-    
-    
-    // Optimistic update - show message immediately
-    const optimisticMessage: ChatMessage = {
-      id: tempId,
-      match_id: selectedMatch.id,
-      sender_id: currentUser.id,
-      message: messageText,
-      created_at: new Date().toISOString(),
-      sent_at: new Date().toISOString(),
-      is_read: false, // Initially not read - shows single checkmark
-      receiver_id: selectedMatch.user1_id === currentUser.id ? selectedMatch.user2_id : selectedMatch.user1_id,
-      sender: {
-        first_name: currentUser.first_name,
-        last_name: currentUser.last_name
-      }
-    } as ChatMessage;
-
-
     // INSTANT OPTIMISTIC UPDATE: Update match list immediately even before server confirms
     updateMatchInBackground(selectedMatch.id, optimisticMessage);
-
-    // Add to messages immediately
-    setMessages(prev => {
-      const updated = trimCachedMessages([...prev, optimisticMessage]);
-      // Update cache
-      chatMessagesCache.set(selectedMatch.id, {
-        messages: updated,
-        timestamp: Date.now()
-      });
-      return updated;
-    });
-
-
 
       try {
       // Send the message to server with timeout
@@ -1838,6 +1923,19 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
 
       // Clear reply state once it is really sent (a failed send keeps the reply for the retry)
       setReplyingTo(null);
+
+      // The first reply to a hello someone sent me is the moment it becomes a match (the server records both likes and
+      // tells them): celebrate it like every other match, once.
+      if (isFirstReplyToHello(helloAtSend, selectedMatch.id)) {
+        helloRef.current = helloAtSend ? { ...helloAtSend, pending: false } : null;
+        const partnerId = selectedMatch.partner?.id || (selectedMatch.user1_id === currentUser.id ? selectedMatch.user2_id : selectedMatch.user1_id);
+        requestPopup('match', {
+          matchedUserId: partnerId,
+          matchedUserName: `${selectedMatch.first_name || ''} ${selectedMatch.last_name || ''}`.trim(),
+          matchedUserImage: selectedMatch.profile_photo,
+          afterReply: true,
+        });
+      }
 
 
       // Replace optimistic message with real one from server
@@ -1895,15 +1993,8 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
       }
       } catch (error) {
       // Remove optimistic message on error
-      setMessages(prev => {
-        const updated = trimCachedMessages(prev.filter(msg => msg.id !== tempId));
-        chatMessagesCache.set(selectedMatch.id, {
-          messages: updated,
-          timestamp: Date.now()
-        });
-        return updated;
-      });
-      
+      dropOptimistic();
+
       // A "Break the ice" chat: the sender can send up to 2 messages before the other person replies.
       const waitForReply = /icebreaker_wait_for_reply/.test(String((error as { message?: string } | null)?.message || ''));
       toast({
@@ -2374,6 +2465,7 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
           listRef={conversationListRef}
           pullHandlers={pullToRefresh.handlers}
           pullIndicator={pullToRefresh.indicator}
+          pullContentRef={pullToRefresh.contentRef}
         />
 
         <UserProfileModal
@@ -2524,6 +2616,7 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
                       partnerAvatarUrl={partnerAvatarUrl}
                       partnerInitials={partnerInitials}
                       conversationAreaRef={messagesContainerRef}
+                      liveAt={liveMessages.get(message.id)}
                     />
                   </div>
                 );

@@ -1,8 +1,10 @@
 import SlideDots from './discover/SlideDots';
+// The one swipe gesture every deck shares (Discover, Circle, here): finger-true drag, grab lean, velocity-true throw.
+import { useCardSwipe, CARD_REST_TRANSFORM } from './discover/useCardSwipe';
 import { IconBackdrop } from '@/components/common/IconBackdrop';
 import { oneSign } from '@/utils/signCompatibility';
 import { placeShort } from '@/utils/countryShort';
-import React, { useState, useEffect, useCallback, useMemo, useRef, startTransition } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { CardGridSkeleton } from '@/components/ui/LoadingStates';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { Card, CardContent } from '@/components/ui/card';
@@ -53,10 +55,6 @@ import { recordProfileView } from '@/utils/profileViews';
 import './circle/circle.css';
 import TopFeather from './discover/TopFeather';
 
-
-// Swipe card position/tilt for a given horizontal drag offset (px).
-const swipeCardTransform = (d: number) =>
-  `translate3d(${d}px, 0, 0) rotate(${Math.max(-15, Math.min(15, d * 0.05))}deg)`;
 
 // =========================================================
 // GLOBAL CACHES
@@ -270,27 +268,16 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
       return next;
     });
   }, []);
-  // Swipe-to-pass/like-back on the photo card, same gesture as Discover's swipe
-  // card, replacing the old dedicated X/heart button row.
-  // Only the hint's direction lives in state (it changes at most a couple of
-  // times per drag). The live drag offset is written straight to the DOM - a
-  // per-frame state update re-rendered the entire memoized profile card below
-  // on every frame, which is what made this drag stutter on Android.
-  const [swipeHintDir, setSwipeHintDir] = useState<'left' | 'right' | null>(null);
-  const [isSwipeDragging, setIsSwipeDragging] = useState(false);
-  const [swipeExitDirection, setSwipeExitDirection] = useState<'left' | 'right' | null>(null);
-  const swipeStartRef = useRef<{ x: number; y: number; dragging: boolean; lastX: number; lastT: number; vx: number } | null>(null);
-  const swipeHintElRef = useRef<HTMLDivElement>(null);
-  // rAF-throttled drag, same approach as Discover's swipe card: pointermove can
-  // fire far more often than the display refreshes (especially on Android), so the
-  // transform is written straight to the card's own DOM node once per frame and
-  // never waits on this page's render to land.
+  // Swipe-to-pass/like-back on the photo card, the same gesture core as Discover's swipe card and Circle
+  // (useCardSwipe, below), replacing the old dedicated X/heart button row. Everything per-frame - the card and its
+  // like/pass hint circles - is written straight to the DOM by that hook, so this page keeps no gesture state at
+  // all and a swipe never re-renders the large memoized profile card (which is what made the old drag stutter on
+  // Android).
   const swipeCardElRef = useRef<HTMLDivElement>(null);
+  const likeHintRef = useRef<HTMLDivElement>(null);
+  const passHintRef = useRef<HTMLDivElement>(null);
   const infoLayoutRef = useRef<HTMLDivElement>(null);
   useExpandLayoutAnimation(infoLayoutRef, showMoreInfo);
-  const latestSwipeDeltaRef = useRef(0);
-  const swipeRafScheduledRef = useRef(false);
-  const swipeRafIdRef = useRef<number | null>(null);
   // The upgrade page and the match celebration are popups owned by the popup coordinator
   // (src/popups): this page only ASKS for them.
   const [lockoutEndDate, setLockoutEndDate] = useState<Date | null>(null);
@@ -972,11 +959,6 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
   useEffect(() => {
     setShowMoreInfo(false);
     setCurrentSlide(0);
-    setSwipeHintDir(null);
-    setIsSwipeDragging(false);
-    setSwipeExitDirection(null);
-    swipeStartRef.current = null;
-    latestSwipeDeltaRef.current = 0;
   }, [selectedProfile]);
 
   // Slide list built by the exact same helper Discover's swipe card uses, so the
@@ -1344,133 +1326,62 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
     }
   }, [currentUser?.id, hasInteractedToday, isPremium, likers, setLockoutPeriod, supabaseRpc, toast]);
 
-  // Swipe-to-pass/like-back, mirroring Discover's own swipe gesture: drag
-  // right past the threshold to like back, drag left to pass. A tap (no real
-  // drag movement) falls through to the existing left/right-half slide
-  // navigation instead, so browsing photos still works exactly as before.
-  const SWIPE_THRESHOLD_RATIO = 0.3;
-
-  // Cancels any queued drag frame so it can't land after the card has been
-  // released and stomp the spring-back / fly-off transform.
-  const cancelSwipeFrame = useCallback(() => {
-    if (swipeRafIdRef.current !== null) {
-      cancelAnimationFrame(swipeRafIdRef.current);
-      swipeRafIdRef.current = null;
-    }
-    swipeRafScheduledRef.current = false;
-  }, []);
-
-  const springSwipeCardBack = useCallback(() => {
-    const el = swipeCardElRef.current;
-    if (el) {
-      el.style.transition = 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)';
-      el.style.transform = swipeCardTransform(0);
-    }
-    if (swipeHintElRef.current) swipeHintElRef.current.style.opacity = '0';
-    latestSwipeDeltaRef.current = 0;
-    setSwipeHintDir(null);
-  }, []);
-
-  const handleSwipePointerDown = useCallback((e: React.PointerEvent) => {
-    if (swipeExitDirection) return;
-    swipeStartRef.current = { x: e.clientX, y: e.clientY, dragging: false, lastX: e.clientX, lastT: e.timeStamp, vx: 0 };
-  }, [swipeExitDirection]);
-
-  const handleSwipePointerMove = useCallback((e: React.PointerEvent) => {
-    const start = swipeStartRef.current;
-    if (!start || swipeExitDirection) return;
-    const deltaX = e.clientX - start.x;
-    const deltaY = e.clientY - start.y;
-    if (!start.dragging) {
-      // Ignore small jitter and mostly-vertical movement (that's a scroll, not a swipe).
-      if (Math.abs(deltaX) < 8 || Math.abs(deltaY) > Math.abs(deltaX)) return;
-      start.dragging = true;
-      // Kill any in-flight spring-back transition before the first drag frame,
-      // so the card tracks the finger 1:1 instead of easing behind it.
-      if (swipeCardElRef.current) swipeCardElRef.current.style.transition = 'none';
-      // Low priority: this re-renders the large memoized profile card; the
-      // drag itself is driven directly on the DOM and never waits on it.
-      startTransition(() => setIsSwipeDragging(true));
-    }
-    // Smoothed horizontal velocity (px/ms) so a quick flick counts as a swipe
-    // even when it doesn't travel past the distance threshold.
-    const dt = e.timeStamp - start.lastT;
-    if (dt > 0) {
-      start.vx = 0.8 * ((e.clientX - start.lastX) / dt) + 0.2 * start.vx;
-      start.lastX = e.clientX;
-      start.lastT = e.timeStamp;
-    }
-    latestSwipeDeltaRef.current = deltaX;
-    if (!swipeRafScheduledRef.current) {
-      swipeRafScheduledRef.current = true;
-      swipeRafIdRef.current = requestAnimationFrame(() => {
-        swipeRafIdRef.current = null;
-        swipeRafScheduledRef.current = false;
-        const d = latestSwipeDeltaRef.current;
-        if (swipeCardElRef.current) {
-          swipeCardElRef.current.style.transform = swipeCardTransform(d);
-        }
-        if (swipeHintElRef.current) {
-          swipeHintElRef.current.style.opacity = String(Math.min(1, Math.abs(d) / (window.innerWidth * SWIPE_THRESHOLD_RATIO)));
-        }
-        const dir = d > 0 ? 'right' : d < 0 ? 'left' : null;
-        startTransition(() => setSwipeHintDir(prev => (prev === dir ? prev : dir)));
-      });
-    }
-  }, [swipeExitDirection]);
-
-  const handleSwipePointerUp = useCallback((e: React.PointerEvent) => {
-    const start = swipeStartRef.current;
-    swipeStartRef.current = null;
-    if (!start) return;
-
-    if (!start.dragging) {
-      // Not a drag - treat it as the existing tap-to-navigate-slides gesture.
-      handleNavigationClick(e as unknown as React.MouseEvent);
-      return;
-    }
-
-    // Read the release position from the event itself, not from state - state
-    // can trail the finger by a frame, which made borderline swipes misfire.
-    const deltaX = e.clientX - start.x;
-    cancelSwipeFrame();
-    setIsSwipeDragging(false);
-
-    const threshold = window.innerWidth * SWIPE_THRESHOLD_RATIO;
-    const isFlick = Math.abs(start.vx) > 0.6 && Math.abs(deltaX) > 40 && Math.sign(start.vx) === Math.sign(deltaX);
-    if ((Math.abs(deltaX) > threshold || isFlick) && selectedProfile) {
-      const direction = deltaX > 0 ? 'right' : 'left';
-      const el = swipeCardElRef.current;
-      if (el) {
-        const exitX = (direction === 'right' ? 1 : -1) * window.innerWidth * 1.3;
-        el.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease-out';
-        el.style.transform = swipeCardTransform(exitX);
+  // Swipe-to-pass/like-back, the same gesture core as Discover's own swipe card and Circle (discover/useCardSwipe):
+  // the card follows the finger, leans by where it was grabbed, and let go past the line it is thrown at the hand's
+  // own speed (right = like back, left = pass); let go short of it and it springs back and can be caught again.
+  // The card moves on X only (touch-action: pan-y), so a vertical pan is left to the browser, which cancels the
+  // gesture and the card springs back. A tap (no real drag) falls through to the existing left/right-half slide
+  // navigation instead (handleSwipeCardClick), so browsing photos works exactly as before.
+  const selectedIdRef = useRef<string | null>(null);
+  selectedIdRef.current = selectedProfile?.id ?? null;
+  // Who was on the card the moment it was let go.
+  const swipedIdRef = useRef<string | null>(null);
+  const swipe = useCardSwipe({
+    cardRef: swipeCardElRef,
+    likeStampRef: likeHintRef,
+    passStampRef: passHintRef,
+    axis: 'x',
+    // handleLikeBack / handlePass close the viewer at once (the list is back behind the card), so the thrown copy of
+    // the card lives on <body> and keeps falling over the list instead of vanishing with the viewer.
+    detachGhost: true,
+    holdAfterCommit: true,
+    isBlocked: () => !selectedIdRef.current,
+    // No gesture state here: the card and the hint circles are driven straight on the DOM.
+    onUiChange: () => {},
+    onExitStart: () => {
+      swipedIdRef.current = selectedIdRef.current;
+    },
+    onExitEnd: () => {
+      swipedIdRef.current = null;
+    },
+    onCommit: (dir) => {
+      const profileId = swipedIdRef.current;
+      if (!profileId) return;
+      if (dir === 'right') {
+        handleLikeBack(profileId);
+      } else {
+        handlePass(profileId);
       }
-      setSwipeExitDirection(direction);
-      const profileId = selectedProfile.id;
-      setTimeout(() => {
-        if (direction === 'right') {
-          handleLikeBack(profileId);
-        } else {
-          handlePass(profileId);
-        }
-      }, 260);
-    } else {
-      springSwipeCardBack();
-    }
-  }, [selectedProfile, handleLikeBack, handlePass, handleNavigationClick, cancelSwipeFrame, springSwipeCardBack]);
+    },
+  });
+  const { onPointerDown: swipePointerDown, onPointerMove: swipePointerMove, onPointerUp: swipePointerUp, onPointerCancel: swipePointerCancel } = swipe.handlers;
+  // The latest gesture API for callbacks that must keep a stable identity (they sit in the memoized card's deps).
+  const swipeRef = useRef(swipe);
+  swipeRef.current = swipe;
 
-  // The OS/browser took the touch over (vertical scroll began, system gesture,
-  // incoming call...). Never treat that as a tap - it used to fall through to
-  // handleSwipePointerUp and flip the photo when the user only meant to scroll.
-  const handleSwipePointerCancel = useCallback(() => {
-    const start = swipeStartRef.current;
-    swipeStartRef.current = null;
-    if (!start?.dragging) return;
-    cancelSwipeFrame();
-    setIsSwipeDragging(false);
-    springSwipeCardBack();
-  }, [cancelSwipeFrame, springSwipeCardBack]);
+  // The viewer closing (the decision was handed on, or Back) ends the swipe that was waiting to be handed on, so the
+  // next liker opened can be swiped at once instead of after the hook's safety timer.
+  const settleSwipe = swipe.settle;
+  useEffect(() => {
+    settleSwipe();
+  }, [selectedProfile, settleSwipe]);
+
+  // A tap on the photo moves between photos (left half back, right half forward). The click that trails a drag is
+  // not a tap; the info toggle and the other buttons on the card stop their own clicks, so they never land here.
+  const handleSwipeCardClick = useCallback((e: React.MouseEvent) => {
+    if (swipeRef.current.didDrag()) return;
+    handleNavigationClick(e);
+  }, [handleNavigationClick]);
 
   // Closing early while a block is still in its undo window (see
   // handleBlockUser) finalizes it right away instead of leaving a timer
@@ -1546,25 +1457,30 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
               slide dots, back button, report button - stays outside this box,
               as real siblings of it rather than children. */}
           <div
+            // Keyed to the person: useCardSwipe writes inline styles on this element (a thrown card is left
+            // `visibility: hidden`), and the viewer and the list are both plain <div> trees, so React would
+            // otherwise reuse this very element for the next viewer with that hidden state still on it - an
+            // invisible card that the browser then treats as bare background (no swipes, taps or scroll).
+            key={selectedProfile.id}
             ref={swipeCardElRef}
             className="absolute inset-0 select-none"
             style={{
               willChange: 'transform',
               cursor: 'pointer',
+              // X-only gesture: a vertical pan stays the browser's (it cancels the drag and the card springs back).
               touchAction: 'pan-y',
-              // Constant at rest and during a drag: the live offset is written
-              // imperatively (see handleSwipePointerMove), so React must not
-              // re-write this mid-drag or it would yank the card back.
-              transform: swipeExitDirection
-                ? swipeCardTransform((swipeExitDirection === 'right' ? 1 : -1) * window.innerWidth * 1.3)
-                : swipeCardTransform(0),
-              opacity: swipeExitDirection ? 0 : 1,
-              transition: isSwipeDragging ? 'none' : 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease-out',
+              transformOrigin: 'center center',
+              // The card's transform and transition belong to useCardSwipe, which writes them straight on the DOM
+              // every frame (drag, spring-back, throw). They are constant here on purpose: React re-writing the
+              // transform mid-drag would yank the card back, and a CSS transition on it would lag every per-frame
+              // write behind the finger.
+              transform: CARD_REST_TRANSFORM,
             }}
-            onPointerDown={handleSwipePointerDown}
-            onPointerMove={handleSwipePointerMove}
-            onPointerUp={handleSwipePointerUp}
-            onPointerCancel={handleSwipePointerCancel}
+            onPointerDown={swipePointerDown}
+            onPointerMove={swipePointerMove}
+            onPointerUp={swipePointerUp}
+            onPointerCancel={swipePointerCancel}
+            onClick={handleSwipeCardClick}
           >
             <SlideRenderer
               slide={currentSlideData}
@@ -1574,24 +1490,31 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
               getOptimizedUrl={(url) => getSafeImageSrc(url) || url}
             />
 
-            {/* Swipe direction hint, same red/green X and heart the removed
-                button row used, now surfacing as a fading overlay tied to drag
-                distance instead of a pair of dedicated buttons. */}
-            {swipeHintDir && (
+            {/* Swipe direction hints, same red/green X and heart the removed button row used, standing in for a
+                pair of dedicated buttons. Always mounted and driven straight on the DOM by useCardSwipe, exactly like
+                Discover's heart and X: they grow as the card is pulled toward the line, lock bigger once it is past
+                it (letting go now would commit) and stay on the card while it is thrown. The heart sits on the left
+                and the X on the right - the side that comes into view as the card moves away from it - so the
+                circle matching the direction is always the one in sight (it used to ride off-screen with the card).
+                The wrappers carry the position; the circles only carry the scale / rotation / opacity the hook writes. */}
+            <div aria-hidden="true" className="absolute inset-0 z-20 flex items-center justify-start pl-8 pointer-events-none">
               <div
-                ref={swipeHintElRef}
-                className={`absolute top-1/2 -translate-y-1/2 pointer-events-none flex items-center justify-center w-16 h-16 rounded-full border-4 ${
-                  swipeHintDir === 'right' ? 'right-6 border-green-400 bg-green-500/20' : 'left-6 border-red-400 bg-red-500/20'
-                }`}
-                style={{ opacity: Math.min(1, Math.abs(latestSwipeDeltaRef.current) / (window.innerWidth * SWIPE_THRESHOLD_RATIO)) }}
+                ref={likeHintRef}
+                className="flex h-16 w-16 items-center justify-center rounded-full border-4 border-green-400 bg-green-500/20"
+                style={{ opacity: 0, willChange: 'transform, opacity', transition: 'none' }}
               >
-                {swipeHintDir === 'right' ? (
-                  <Heart className="w-8 h-8 text-green-400" />
-                ) : (
-                  <X className="w-8 h-8 text-red-400" />
-                )}
+                <Heart className="w-8 h-8 text-green-400" />
               </div>
-            )}
+            </div>
+            <div aria-hidden="true" className="absolute inset-0 z-20 flex items-center justify-end pr-8 pointer-events-none">
+              <div
+                ref={passHintRef}
+                className="flex h-16 w-16 items-center justify-center rounded-full border-4 border-red-400 bg-red-500/20"
+                style={{ opacity: 0, willChange: 'transform, opacity', transition: 'none' }}
+              >
+                <X className="w-8 h-8 text-red-400" />
+              </div>
+            </div>
 
                         {/* Name / location / highlights caption + expand control (shared with Discover
                 and the preview so every screen shows the same header). It lives inside the
@@ -1713,7 +1636,7 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
         
       </div>
     );
-  }, [selectedProfile, slides, previewHighlights, signHighlights, selectedProfileFavorites, musicHighlight, slideBackgroundColors, currentSlide, showMoreInfo, report.open, detailsProfile, hasProfileDetails, calculateAge, t, ageByLikerId, getSafeImageSrc, swipeHintDir, isSwipeDragging, swipeExitDirection, handleSwipePointerDown, handleSwipePointerMove, handleSwipePointerUp, handleSwipePointerCancel, captionedPhotos, secondPhotoAnchor, showAbout, showVerifiedBadge]);
+  }, [selectedProfile, slides, previewHighlights, signHighlights, selectedProfileFavorites, musicHighlight, slideBackgroundColors, currentSlide, showMoreInfo, report.open, detailsProfile, hasProfileDetails, calculateAge, t, ageByLikerId, getSafeImageSrc, swipePointerDown, swipePointerMove, swipePointerUp, swipePointerCancel, handleSwipeCardClick, captionedPhotos, secondPhotoAnchor, showAbout, showVerifiedBadge]);
 
   const listCount = isPremium ? likers.length : teaser.length;
 

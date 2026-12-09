@@ -1,6 +1,6 @@
 import SlideDots from '../discover/SlideDots';
 import { oneSign } from '@/utils/signCompatibility';
-import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect, startTransition } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Heart, ArrowLeft as ArrowLeftIcon, ChevronLeft, X as XIcon } from 'lucide-react';
 import { Pencil } from 'lucide-react';
@@ -233,9 +233,13 @@ const ProfilePreviewModal: React.FC<ProfilePreviewModalProps> = ({ profile, imag
 
   // Report (photo on screen) - same shared flow, and same moderation queue, as Discover.
   // The preview can only report; blocking someone from Circle is handled elsewhere.
+  // While the dialog is open the card behind it must not react to touches: the dialog is portaled, but React still
+  // bubbles its pointer events to the swipeable box it is declared in (Discover blocks swipes the same way).
+  const reportOpenRef = useRef(false);
   const report = useProfileReport({
     reportedUserId: profile.id,
     getImageUrl: () => currentSlideData?.content,
+    onOpenChange: (open) => { reportOpenRef.current = open; },
   });
 
   const handleNavigationClick = useCallback((e: React.MouseEvent) => {
@@ -251,33 +255,27 @@ const ProfilePreviewModal: React.FC<ProfilePreviewModalProps> = ({ profile, imag
 
   // Swipe-to-like/pass - only active when the caller supplies both handlers
   // (Circle does; ProfilePage's own "preview my profile" use case doesn't).
-  // Ported to match Discover's OWN gesture exactly (native touch/mouse
-  // events, not Pointer Events - Discover deliberately uses the former, and
-  // that's the version proven reliable across real devices) rather than the
-  // previous Pointer-Events port, which tracked X only and reportedly didn't
-  // reliably register as a real swipe. Tap-to-navigate-slides is a plain,
-  // separate onClick below (see handleNavigationClick) - exactly like
-  // Discover's own MatchCard, which relies on the browser's native behavior
-  // of suppressing the synthetic "click" after a real drag, instead of a
-  // hand-rolled dragging flag.
+  // Tap-to-navigate-slides is a plain, separate onClick below (see
+  // handleNavigationClick), like Discover's own MatchCard; the click that
+  // trails a real drag is ignored with the gesture's own didDrag().
   const swipeEnabled = Boolean(onLike && onPass);
-  // Same gesture core as Discover (touch / mouse / keyboard share one path: thresholds,
-  // fly-away, snap-back and the heart / X stamps are identical). `holdAfterCommit` keeps the
-  // thrown card off-screen while Circle waits on the network before advancing, so the old
-  // card never flashes back; if the parent does NOT advance (daily limit, error) the card is
-  // restored below.
+  // Same gesture core as Discover (touch / mouse / keyboard share one path: thresholds, grab lean, the
+  // velocity-true throw, the spring-back, haptics and the heart / X stamps are identical). `holdAfterCommit` keeps
+  // the thrown card off-screen while the parent advances (Circle re-keys this component for the next person, so
+  // the old element simply goes away); if the parent never does, the hook brings the card back by itself after its
+  // own safety delay - the same as Discover. (A refused swipe - the daily like limit - replaces the whole deck with
+  // Circle's out-of-likes card, which unmounts this component, so there is nothing to restore by hand.)
   const [isSwipeDragging, setIsSwipeDragging] = useState(false);
   const [swipeExitDirection, setSwipeExitDirection] = useState<SwipeDir | null>(null);
   const swipeCardElRef = useRef<HTMLDivElement>(null);
   useExpandLayoutAnimation(swipeCardElRef, showMoreInfo);
   const likeStampRef = useRef<HTMLDivElement>(null);
   const passStampRef = useRef<HTMLDivElement>(null);
-  const restoreTimerRef = useRef<number | null>(null);
   // Next-card backdrop reveal - fully hidden the entire drag (no matter how
   // far), only clearing once the swipe actually commits (swipeExitDirection
   // fires), same "hidden until it goes completely through" behavior as
   // Discover's own next-card peek.
-  const NEXT_CARD_MAX_BLUR_PX = 12;
+  const NEXT_CARD_MAX_BLUR_PX = 15; // same as Discover (the blur is static now, so it costs nothing per frame)
   const NEXT_CARD_MAX_DARK_OPACITY = 0.3;
   const nextCardRevealProgress = swipeExitDirection ? 1 : 0;
 
@@ -285,30 +283,22 @@ const ProfilePreviewModal: React.FC<ProfilePreviewModalProps> = ({ profile, imag
     cardRef: swipeCardElRef,
     likeStampRef,
     passStampRef,
-    isBlocked: () => !swipeEnabled,
+    isBlocked: () => !swipeEnabled || reportOpenRef.current,
     holdAfterCommit: true,
     detachGhost: true,
-    onUiChange: (patch) => {
+    // Coarse UI state only, pushed as a transition (as Discover does) so this card re-renders in small slices between
+    // frames instead of inside the touch event. The per-frame card transform and stamps never go through React.
+    onUiChange: (patch) => startTransition(() => {
       if (patch.isDragging !== undefined) setIsSwipeDragging(patch.isDragging);
+    }),
+    onExitStart: (dir) => {
+      startTransition(() => setSwipeExitDirection(dir));
     },
-    onExitStart: (dir) => setSwipeExitDirection(dir),
     onExitEnd: () => setSwipeExitDirection(null),
     onCommit: (dir) => {
       if (dir === 'right') onLike?.(); else onPass?.();
-      // The parent normally swaps in the next profile (this component is re-keyed per
-      // profile). If it is still here a moment later nothing advanced - restore the card.
-      if (restoreTimerRef.current !== null) window.clearTimeout(restoreTimerRef.current);
-      // Circle now advances synchronously (the like/pass is sent in the background), so a card that is
-      // still here shortly after commit means the parent refused it (daily limit): bring it back fast.
-      restoreTimerRef.current = window.setTimeout(() => {
-        restoreTimerRef.current = null;
-        cardSwipe.restore();
-      }, 450);
     },
   });
-  useEffect(() => () => {
-    if (restoreTimerRef.current !== null) window.clearTimeout(restoreTimerRef.current);
-  }, []);
 
   // Keyboard parity (desktop / switch control): Left = pass, Right = like, same fly-away as a
   // gesture. Ignored while typing, while a dialog is open, or while this card is hidden
@@ -386,27 +376,32 @@ const ProfilePreviewModal: React.FC<ProfilePreviewModalProps> = ({ profile, imag
           // All four corners round in like a card lifting off the stack the
           // moment it's picked up (dragging) or thrown (exiting), then back
           // to the flat-top resting shape once it settles - same as
-          // Discover's cardCornerRadius.
+          // Discover's cardCornerRadius, and changed INSTANTLY like there:
+          // animating the corner radius of a full-screen card re-draws its
+          // photo on every frame of the swipe (Discover measured ~16% janky
+          // frames on Android that way, vs ~5% once only the transform moved).
           borderRadius: (isSwipeDragging || swipeExitDirection) ? '26px' : '0px 0px 22px 22px',
           border: '1px solid rgba(236,72,153,0.55)',
           willChange: swipeEnabled ? 'transform' : undefined,
-          // Mirrors Discover's own getCardTransform exactly (exit fly-away >
-          // active drag follows the finger in both X and Y > resting) so
-          // React's own re-render (triggered by the same setSwipeDragX/Y
-          // call that scheduled the imperative write above) always settles
-          // on the SAME destination the imperative write already painted -
-          // it never has a chance to snap back to an X-only transform and
-          // erase the vertical offset, which is what silently killed the
-          // "grab and move" feel before (the card could only ever move
-          // horizontally, since this style never read a Y value at all).
+          transformOrigin: 'center center',
+          // Mirrors Discover's own card exactly: the exit pose while thrown,
+          // the resting pose otherwise - never a live drag offset. The drag,
+          // the spring-back and the throw are written straight on the DOM by
+          // useCardSwipe every frame; React keeping this constant while
+          // dragging stops it from writing a stale offset on top of that.
           transform: swipeExitDirection
             ? exitTransform(swipeExitDirection, window.innerWidth, window.innerHeight)
             : CARD_REST_TRANSFORM,
-          transition: isSwipeDragging
-            ? 'border-radius 0.2s ease'
-            : swipeExitDirection
-              ? `transform ${CARD_EXIT_MS}ms ${CARD_EXIT_EASE}, border-radius 0.3s ease`
-              : 'transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.3s ease',
+          // Only `transform` is ever animated (as on Discover): none while the
+          // finger is down (it tracks the finger), the exit curve while thrown,
+          // the springy settle otherwise. While the hook springs the card back
+          // it marks it [data-dl-spring], which forces transition:none, so this
+          // can never smooth (lag) those per-frame writes.
+          transition: swipeExitDirection
+            ? `transform ${CARD_EXIT_MS}ms ${CARD_EXIT_EASE}`
+            : isSwipeDragging
+              ? 'none'
+              : 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       >
         {/* Photo area - sized close to Discover's near-full-bleed swipe card
@@ -435,7 +430,11 @@ const ProfilePreviewModal: React.FC<ProfilePreviewModalProps> = ({ profile, imag
             touchAction: swipeEnabled ? 'none' : undefined,
           }}
           {...(swipeEnabled ? cardSwipe.handlers : {})}
-          onClick={handleNavigationClick}
+          onClick={(e) => {
+            // The click that trails a drag (a mouse release over the photo) is not a tap on it.
+            if (cardSwipe.didDrag()) return;
+            handleNavigationClick(e);
+          }}
         >
           {currentSlideData && (
             <SlideRenderer

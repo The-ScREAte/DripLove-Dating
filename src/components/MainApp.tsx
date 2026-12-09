@@ -37,6 +37,7 @@ import { readCachedPremiumStatus, writeCachedPremiumStatus } from '@/utils/premi
 import { reconcileStuckPendingImages } from '@/utils/invokeImageModeration';
 import { enablePrivacyScreen } from '@/utils/privacyScreenBridge';
 import { useBackClose } from '@/utils/backStack';
+import { haptic } from '@/lib/feel';
 import { setNotificationNavHandler } from '@/services/pushNotifications';
 
 type ProfileRow = Database['public']['Tables']['profiles']['Row'];
@@ -2080,7 +2081,11 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
               ].map(({ label, value, icon: Icon }) => (
                 <button
                   key={value}
-                  onClick={() => handleTabChange(value)}
+                  onClick={() => {
+                    // A tick for an actual change of tab; tapping the tab you are already on is silent.
+                    if (value !== activeTab) haptic('select');
+                    handleTabChange(value);
+                  }}
                   aria-current={activeTab === value ? 'page' : undefined}
                   // flex-auto + min-w-[44px]: each tab is at least 44px wide (touch
                   // minimum) and shares spare bar width evenly. The invisible ::after

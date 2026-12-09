@@ -183,7 +183,7 @@
       "artistPlaceholder": "p. ej. Burna Boy",
       "link": "Comparte una canción o lista",
       "linkHelp": "Se reproduce en tu perfil.",
-      "linkInvalid": "Pega un enlace de Spotify, Apple Music, YouTube o SoundCloud."
+      "linkInvalid": "Pega un enlace de Spotify, Apple Music, YouTube, SoundCloud, Deezer, Audiomack o TIDAL."
     }
   },
   "registration": {
@@ -212,7 +212,9 @@
       "funQuestions": "Preguntas divertidas",
       "funFact": "Dato curioso",
       "perfectDate": "Primera cita perfecta",
-      "lastGoogled": "Lo último que busqué en Google"
+      "lastGoogled": "Lo último que busqué en Google",
+      "topArtist": "Artista favorito: {{artists}}",
+      "topArtists": "Artistas favoritos: {{artists}}"
     },
     "modeForYou": "Para ti",
     "modeSignMatch": "Sign Match",
@@ -224,7 +226,16 @@
     "refreshFailedDesc": "Revisa tu conexión e inténtalo de nuevo.",
     "adjustFilters": "Ajustar filtros",
     "playGames": "Jugar",
-    "tryPremiumFree": "Prueba Premium gratis"
+    "tryPremiumFree": "Prueba Premium gratis",
+    "swipeGuide": {
+      "tagline": "El amor te espera — un hermoso viaje comienza deslizando en DripLove.",
+      "caption": "Desliza para conectar",
+      "gotIt": "¡Lo tienes!"
+    },
+    "caption": {
+      "sharedInterest": "A ambos les gusta {{interest}}",
+      "youBothLike": "A ambos les gusta"
+    }
   },
   "matches": {
     "noDetailsYet": "Aún no se han compartido más detalles."
@@ -578,5 +589,36 @@
       "dance": "Sé sincero/a: ¿bailas genial o finges genial? 💃",
       "love": "¿Cómo sería para ti una primera cita perfecta? 💕"
     }
+  },
+  "settings": {
+    "sounds": "Sonidos",
+    "soundsHint": "Pequeños sonidos para matches y mensajes.",
+    "touchFeedback": "Respuesta táctil",
+    "touchFeedbackHint": "Una suave vibración en matches, likes y mensajes enviados."
+  },
+  "match": {
+    "keepChatting": "Seguir chateando"
+  },
+  "music": {
+    "theyLove": "Su música favorita",
+    "music": "Música",
+    "playTheirSong": "Escucha su canción",
+    "playTheirSongOn": "Escucha su canción en {{provider}}",
+    "play": "Reproducir {{label}}",
+    "playOn": "Reproducir {{label}} en {{provider}}",
+    "playerTitle": "Reproductor de {{provider}}",
+    "tapToPlay": "Toca para reproducir",
+    "tapToPlayOn": "{{provider}} - toca para reproducir",
+    "close": "Cerrar reproductor",
+    "openIn": "Abrir en {{provider}}",
+    "openLink": "Abrir enlace",
+    "loading": "Cargando el reproductor",
+    "loadError": "No se pudo cargar el reproductor",
+    "loadErrorHint": "Revisa tu conexión e inténtalo de nuevo.",
+    "loadSlow": "Esto está tardando un poco",
+    "loadSlowHint": "Revisa tu conexión o escúchalo en {{provider}}.",
+    "retry": "Reintentar",
+    "cantPlay": "Este enlace no se puede reproducir dentro de la app",
+    "cantPlayHint": "Ábrelo en tu navegador o en su propia app."
   }
 }

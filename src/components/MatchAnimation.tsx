@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { getDetailImageUrl } from '@/utils/imageOptimizer';
 import { supabase } from '@/integrations/supabase/client';
 import { useBackClose } from '@/utils/backStack';
+import { haptic, playSfx } from '@/lib/feel';
 import './matchAnimation.css';
 
 interface MatchAnimationProps {
@@ -16,11 +17,19 @@ interface MatchAnimationProps {
   matchedUserId?: string;
   onClose: () => void;
   onStartChat: (userId: string) => void;
+  /** The match was just made by replying to a hello, so the person is already in the chat: the button says so. */
+  afterReply?: boolean;
 }
 
 const EXIT_MS = 260;
-// The celebration shows for 4 seconds, then fades out by itself (tap "Keep swiping" / outside / back to leave sooner).
-const AUTO_CLOSE_MS = 4000;
+// The match is the peak of the app, so it WAITS for the person: no countdown, no auto-dismiss. "Say hello", "Keep swiping", a
+// tap outside, Escape or Android back close it. This long safety net only exists so an abandoned phone never stays stuck on it.
+const SAFETY_CLOSE_MS = 60_000;
+// The beat: the instant the heart pops. This ONE number is both the heart's CSS animation-delay (written to --mx-beat-at on the
+// root, read by matchAnimation.css) and the timer that fires the heartbeat touch + the match sound, so what you see, feel and
+// hear cannot drift apart.
+const BEAT_AT_MS = 560;
+const ROOT_STYLE = { '--mx-beat-at': `${BEAT_AT_MS}ms` } as React.CSSProperties;
 
 const safeImage = (url?: string): string | undefined => {
   if (!url) return undefined;
@@ -82,37 +91,59 @@ const Face: React.FC<{ name: string; src?: string; side: 'left' | 'right' }> = (
 };
 
 /**
- * "It's a match!" - a full-screen celebration: both photos slide together, a heart pops between
- * them, a script headline, one clear action. Opacity/transform animations only (reduced-motion
- * aware via src/motion.css tiers), safe-area aware, works from 320px up.
+ * "It's a match!" - a full-screen celebration that waits for the person: both photos slide together, a heart pops
+ * between them (you feel it and hear it on the same beat), a script headline, one clear action. Opacity/transform
+ * animations only (reduced-motion aware via src/motion.css tiers), safe-area aware, works from 320px up.
  */
-const MatchAnimation = ({ currentUserName, currentUserImage, currentUserId, matchedUserName, matchedUserImage, matchedUserId, onClose, onStartChat }: MatchAnimationProps) => {
+const MatchAnimation = ({ currentUserName, currentUserImage, currentUserId, matchedUserName, matchedUserImage, matchedUserId, onClose, onStartChat, afterReply }: MatchAnimationProps) => {
   const { t } = useTranslation();
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
   const chatBtn = useRef<HTMLButtonElement | null>(null);
+  const beatTimer = useRef<number | undefined>(undefined);
+  const beatFired = useRef(false);
+  const shownAt = useRef(0);
 
   const close = () => {
     if (closingRef.current) return;
     closingRef.current = true;
+    window.clearTimeout(beatTimer.current); // a screen that is already leaving should not thump
     setClosing(true);
     window.setTimeout(onClose, EXIT_MS);
+  };
+  // The 60s safety timer outlives many renders: always call the latest close (and so the latest onClose).
+  const closeRef = useRef(close);
+  useEffect(() => {
+    closeRef.current = close;
+  });
+
+  // A stray second tap on "like" (people mash it) must not skip the peak: tapping outside only dismisses once the heart has
+  // landed. Escape, Android back and the two buttons always work at once.
+  const closeFromBackdrop = () => {
+    if (performance.now() - shownAt.current < BEAT_AT_MS) return;
+    close();
   };
 
   // Android back closes the celebration first; Escape on the web.
   useBackClose(true, close);
 
   useEffect(() => {
+    shownAt.current = performance.now();
     chatBtn.current?.focus({ preventScroll: true });
-    try {
-      // a tiny double-tap of haptics where supported (Android); iOS ignores it
-      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate?.([14, 50, 20]);
-    } catch {
-      /* haptics are a nicety only */
-    }
-    const timer = window.setTimeout(close, AUTO_CLOSE_MS);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // The beat: as the heart pops you feel it (lub-dub) and hear it, in the same instant. Whether either one actually plays is
+    // the person's call (Profile > Account > Sounds / Touch feedback) and the feel library's - reduced motion only concerns the
+    // visuals, so nothing is gated on it here. Timers are cleared on unmount; the flag keeps it to one beat per match.
+    beatTimer.current = window.setTimeout(() => {
+      if (beatFired.current) return;
+      beatFired.current = true;
+      haptic('heartbeat');
+      playSfx('match');
+    }, BEAT_AT_MS);
+    const safety = window.setTimeout(() => closeRef.current(), SAFETY_CLOSE_MS);
+    return () => {
+      window.clearTimeout(beatTimer.current);
+      window.clearTimeout(safety);
+    };
   }, []);
 
   const startChat = () => {
@@ -137,8 +168,8 @@ const MatchAnimation = ({ currentUserName, currentUserImage, currentUserId, matc
   const them = safeImage(useMainPhoto(matchedUserId, matchedUserImage));
 
   return (
-    <div className={`mx-root ${closing ? 'mx-closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="mx-title" aria-live="polite">
-      <div className="mx-backdrop" onClick={close} />
+    <div className={`mx-root ${closing ? 'mx-closing' : ''}`} style={ROOT_STYLE} role="dialog" aria-modal="true" aria-labelledby="mx-title" aria-live="polite">
+      <div className="mx-backdrop" onClick={closeFromBackdrop} />
 
       <div className="mx-confetti" aria-hidden="true">
         {confetti.map((c, i) => (
@@ -170,17 +201,12 @@ const MatchAnimation = ({ currentUserName, currentUserImage, currentUserId, matc
         <div className="mx-actions">
           <Button ref={chatBtn} variant="primary" size="lg" className="w-full mx-cta" onClick={startChat}>
             <MessageCircleHeart className="h-5 w-5" aria-hidden="true" />
-            <span>{t('match.startChatting', 'Say hello')}</span>
+            <span>{afterReply ? t('match.keepChatting', 'Keep chatting') : t('match.startChatting', 'Say hello')}</span>
           </Button>
           <button type="button" className="mx-later dl-focus" onClick={close}>
             {t('match.keepSwiping', 'Keep swiping')}
           </button>
         </div>
-      </div>
-
-      {/* a hairline countdown so the 4-second auto-dismiss never feels sudden */}
-      <div className="mx-timer" aria-hidden="true">
-        <span style={{ animationDuration: `${AUTO_CLOSE_MS}ms` }} />
       </div>
     </div>
   );

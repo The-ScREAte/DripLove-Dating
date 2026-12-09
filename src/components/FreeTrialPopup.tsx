@@ -26,8 +26,11 @@ const FreeTrialPopup = ({ userId, onClose }: FreeTrialPopupProps) => {
 
   return (
     <div className="fixed inset-0 z-[9998] flex items-center justify-center px-3" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200" onClick={onClose} />
-      <div className="relative w-full max-w-md animate-in zoom-in-95 fade-in duration-300">
+      {/* Shared pop-up motion (src/motion.css): the scrim fades opacity only (a blurred backdrop that fades is
+          re-blurred every frame, which is expensive on Android, so the tint is a touch deeper instead) and the
+          card rises + settles with the same 220ms ease-out as every dialog. */}
+      <div className="absolute inset-0 bg-black/75 dl-scrim-in" onClick={onClose} />
+      <div className="relative w-full max-w-md dl-modal-in">
         <FreeTrialBanner userId={userId} dismissible onDismiss={onClose} />
       </div>
     </div>

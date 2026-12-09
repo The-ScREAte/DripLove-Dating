@@ -312,7 +312,10 @@
       "swipeLeft": "مرر لليسار",
       "like": "أعجبني",
       "swipeRight": "مرر لليمين",
-      "tapToClose": "اضغط في أي مكان للإغلاق"
+      "tapToClose": "اضغط في أي مكان للإغلاق",
+      "tagline": "الحب في انتظارك — تبدأ رحلة جميلة بالتمرير على DripLove.",
+      "caption": "مرّر للتواصل",
+      "gotIt": "لقد أتقنتها"
     },
     "likeOverlay": "أعجبني",
     "nopeOverlay": "لا",
@@ -381,7 +384,9 @@
       "funQuestions": "أسئلة ممتعة",
       "funFact": "معلومة طريفة",
       "perfectDate": "الموعد الأول المثالي",
-      "lastGoogled": "آخر ما بحثت عنه في جوجل"
+      "lastGoogled": "آخر ما بحثت عنه في جوجل",
+      "topArtist": "الفنان المفضل: {{artists}}",
+      "topArtists": "الفنانون المفضلون: {{artists}}"
     },
     "modeForYou": "لك",
     "modeSignMatch": "Sign Match",
@@ -393,7 +398,11 @@
     "refreshFailedDesc": "تحقق من اتصالك وحاول مرة أخرى.",
     "adjustFilters": "تعديل عوامل التصفية",
     "playGames": "العب الألعاب",
-    "tryPremiumFree": "جرّب Premium مجانًا"
+    "tryPremiumFree": "جرّب Premium مجانًا",
+    "caption": {
+      "sharedInterest": "كلاكما يحب {{interest}}",
+      "youBothLike": "كلاكما يحب"
+    }
   },
   "matches": {
     "matches": "التطابقات",
@@ -656,7 +665,11 @@
     "contactSupport": "اتصل بفريق الدعم لدينا لأي أسئلة أو مساعدة:",
     "termsOfService": "شروط الخدمة",
     "privacyPolicy": "سياسة الخصوصية",
-    "cancelSubscription": "إلغاء الاشتراك"
+    "cancelSubscription": "إلغاء الاشتراك",
+    "sounds": "الأصوات",
+    "soundsHint": "أصوات صغيرة للمطابقة والرسائل.",
+    "touchFeedback": "الاستجابة اللمسية",
+    "touchFeedbackHint": "اهتزاز خفيف عند المطابقة والإعجاب وإرسال الرسائل."
   },
   "errors": {
     "somethingWentWrong": "حدث خطأ ما",
@@ -1080,7 +1093,8 @@
     "itsAMatch": "إنها مطابقة! 🎉",
     "youAndLikedEachOther": "أنت و {{name}} أعجبتما ببعضكما البعض!",
     "startChatting": "بدء المحادثة",
-    "keepSwiping": "استمر في التمرير"
+    "keepSwiping": "استمر في التمرير",
+    "keepChatting": "واصل المحادثة"
   },
   "privacyPolicy": {
     "title": "سياسة الخصوصية",
@@ -1288,7 +1302,7 @@
       "artistPlaceholder": "مثال: Burna Boy",
       "link": "شارك أغنية أو قائمة تشغيل",
       "linkHelp": "تُشغَّل مباشرة على ملفك.",
-      "linkInvalid": "الصق رابط Spotify أو Apple Music أو YouTube أو SoundCloud."
+      "linkInvalid": "الصق رابط Spotify أو Apple Music أو YouTube أو SoundCloud أو Deezer أو Audiomack أو TIDAL."
     }
   },
   "circleUp": {
@@ -1561,5 +1575,27 @@
       "dance": "كن صريحًا: هل ترقص بشكل رائع أم تجيد التظاهر؟ 💃",
       "love": "كيف يبدو الموعد الأول المثالي بالنسبة لك؟ 💕"
     }
+  },
+  "music": {
+    "theyLove": "الموسيقى المفضلة",
+    "music": "الموسيقى",
+    "playTheirSong": "شغّل الأغنية",
+    "playTheirSongOn": "شغّل الأغنية على {{provider}}",
+    "play": "تشغيل {{label}}",
+    "playOn": "تشغيل {{label}} على {{provider}}",
+    "playerTitle": "مشغّل {{provider}}",
+    "tapToPlay": "اضغط للتشغيل",
+    "tapToPlayOn": "{{provider}} - اضغط للتشغيل",
+    "close": "إغلاق المشغّل",
+    "openIn": "افتح في {{provider}}",
+    "openLink": "افتح الرابط",
+    "loading": "جارٍ تحميل المشغّل",
+    "loadError": "تعذّر تحميل المشغّل",
+    "loadErrorHint": "تحقق من اتصالك وحاول مرة أخرى.",
+    "loadSlow": "يستغرق هذا وقتًا أطول من المعتاد",
+    "loadSlowHint": "تحقق من اتصالك أو استمع عبر {{provider}} بدلًا من ذلك.",
+    "retry": "حاول مرة أخرى",
+    "cantPlay": "لا يمكن تشغيل هذا الرابط داخل التطبيق",
+    "cantPlayHint": "افتحه في المتصفح أو في تطبيقه الخاص."
   }
 }

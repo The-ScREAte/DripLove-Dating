@@ -237,6 +237,14 @@ const ImageSlide = React.memo<{
     // which is exactly where object-contain places a width-limited photo.
     // A softly blurred cover copy sits underneath for any side gaps.
     <div ref={frameRef} className="absolute inset-0 bg-black overflow-hidden">
+      {/* What the frame shows until the photo arrives: a soft brand-tinted glow instead of dead black, so a slow
+          connection reads as "loading" and not "broken". Static (no animation, no cost). Every photo layer below is
+          opaque and covers the whole frame, so once the photo is in, this is not visible at all. */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none"
+        style={{ background: 'radial-gradient(120% 70% at 50% 38%, rgba(168,85,247,0.26) 0%, rgba(236,72,153,0.12) 42%, rgba(0,0,0,0) 74%), #07030a' }}
+      />
       <img
         src={displaySrc}
         decoding={decoding}

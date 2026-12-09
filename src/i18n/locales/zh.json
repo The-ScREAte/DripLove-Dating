@@ -312,7 +312,10 @@
       "swipeLeft": "向左滑动",
       "like": "喜欢",
       "swipeRight": "向右滑动",
-      "tapToClose": "点击任意位置关闭"
+      "tapToClose": "点击任意位置关闭",
+      "tagline": "爱情在等你 — 在 DripLove 上滑动，开启一段美好的旅程。",
+      "caption": "滑动即可连接",
+      "gotIt": "你学会了"
     },
     "likeOverlay": "喜欢",
     "nopeOverlay": "不喜欢",
@@ -381,7 +384,9 @@
       "funQuestions": "趣味问答",
       "funFact": "趣闻",
       "perfectDate": "完美的第一次约会",
-      "lastGoogled": "最近一次谷歌搜索"
+      "lastGoogled": "最近一次谷歌搜索",
+      "topArtist": "最爱歌手：{{artists}}",
+      "topArtists": "最爱歌手：{{artists}}"
     },
     "modeForYou": "为你推荐",
     "modeSignMatch": "Sign Match",
@@ -393,7 +398,11 @@
     "refreshFailedDesc": "请检查网络后重试。",
     "adjustFilters": "调整筛选",
     "playGames": "玩游戏",
-    "tryPremiumFree": "免费试用 Premium"
+    "tryPremiumFree": "免费试用 Premium",
+    "caption": {
+      "sharedInterest": "你们都喜欢{{interest}}",
+      "youBothLike": "你们都喜欢"
+    }
   },
   "matches": {
     "matches": "匹配",
@@ -656,7 +665,11 @@
     "contactSupport": "如有任何问题或需要帮助，请联系我们的支持团队：",
     "termsOfService": "服务条款",
     "privacyPolicy": "隐私政策",
-    "cancelSubscription": "取消订阅"
+    "cancelSubscription": "取消订阅",
+    "sounds": "声音",
+    "soundsHint": "匹配和消息时的轻柔提示音。",
+    "touchFeedback": "触感反馈",
+    "touchFeedbackHint": "匹配、喜欢和发送消息时轻轻震动。"
   },
   "errors": {
     "somethingWentWrong": "出了点问题",
@@ -1080,7 +1093,8 @@
     "itsAMatch": "匹配成功！🎉",
     "youAndLikedEachOther": "您和{{name}}互相喜欢！",
     "startChatting": "开始聊天",
-    "keepSwiping": "继续滑动"
+    "keepSwiping": "继续滑动",
+    "keepChatting": "继续聊天"
   },
   "privacyPolicy": {
     "title": "隐私政策",
@@ -1287,7 +1301,7 @@
       "artistPlaceholder": "例如 Burna Boy",
       "link": "分享一首歌或歌单",
       "linkHelp": "直接在你的资料里播放。",
-      "linkInvalid": "请粘贴 Spotify、Apple Music、YouTube 或 SoundCloud 链接。"
+      "linkInvalid": "请粘贴 Spotify、Apple Music、YouTube、SoundCloud、Deezer、Audiomack 或 TIDAL 链接。"
     }
   },
   "circleUp": {
@@ -1556,5 +1570,27 @@
       "dance": "说实话：你是舞林高手，还是装得很像？💃",
       "love": "对你来说，完美的初次约会是什么感觉？💕"
     }
+  },
+  "music": {
+    "theyLove": "TA喜爱的音乐",
+    "music": "音乐",
+    "playTheirSong": "播放TA的歌曲",
+    "playTheirSongOn": "在 {{provider}} 上播放TA的歌曲",
+    "play": "播放 {{label}}",
+    "playOn": "在 {{provider}} 上播放 {{label}}",
+    "playerTitle": "{{provider}} 播放器",
+    "tapToPlay": "点按播放",
+    "tapToPlayOn": "{{provider}} - 点按播放",
+    "close": "关闭播放器",
+    "openIn": "在 {{provider}} 中打开",
+    "openLink": "打开链接",
+    "loading": "正在加载播放器",
+    "loadError": "无法加载播放器",
+    "loadErrorHint": "请检查网络连接后重试。",
+    "loadSlow": "加载时间有点长",
+    "loadSlowHint": "请检查网络连接，或改在 {{provider}} 中收听。",
+    "retry": "重试",
+    "cantPlay": "此链接无法在应用内播放",
+    "cantPlayHint": "请在浏览器或其自带应用中打开。"
   }
 }

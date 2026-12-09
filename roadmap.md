@@ -13,3 +13,16 @@
 - [x] Unify like and match outcomes across Discover, Liked Me, and Circle
 - [x] Refine Circle category and daily-like overlays
 - [x] Verify web, iOS, and Android-safe behavior
+
+## Feel, music, hello and queue rules (Dec 2026)
+- [x] One swipe engine (velocity-true throw, spring snap-back, grab-point lean, commit-line cue) shared by Discover, Liked Me and the profile preview
+- [x] Sounds, touch feedback (iOS and Android haptics) and the matching on/off switches in Profile; slim switches app-wide
+- [x] Popups, sheets, menus, toasts, chat and pull-to-refresh share one motion vocabulary
+- [x] Swipe guide that demonstrates the gestures on the real card
+- [x] Replying to a hello celebrates the match in the chat (client)
+- [ ] Hello reply = real mutual like + "It's a match" push (supabase/pending-review/20261209000000_*) — written, waiting to be applied
+- [ ] One canonical "who is never shown" rule for every queue (supabase/pending-review/20261209010000_*) — written, waiting to be applied
+- [x] Music shows and plays on Circle, Discover and Liked Me (one bottom-sheet player, seven providers); Circle overview and opened profile agree
+- [ ] More games, smarter rotation
+- [ ] docs/APP_RULES.md: the rules the app enforces, and where two parts disagree
+

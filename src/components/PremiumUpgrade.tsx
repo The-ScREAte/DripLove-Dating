@@ -684,7 +684,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
     }}
   >
       <div
-        className="max-w-3xl md:max-w-4xl lg:max-w-5xl mx-auto px-4 sm:px-5 md:px-6 lg:px-8"
+        className="max-w-3xl md:max-w-4xl lg:max-w-5xl mx-auto px-4 sm:px-5 md:px-6 lg:px-8 dl-rise"
         style={{
           paddingBottom: Capacitor.getPlatform() === 'web' ? 0 : 'env(safe-area-inset-bottom, 0px)'
         }}
@@ -878,8 +878,10 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
 
       {/* Payment Type Selection Modal */}
       {showPaymentOptions && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-2 sm:px-4">
-          <div className="bg-neutral-900 border border-pink-500/30 rounded-lg shadow-lg p-3 sm:p-5 w-full max-w-md relative">
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-2 sm:px-4">
+          {/* shared pop-up motion (src/motion.css): the scrim fades (opacity only), the card rises + settles */}
+          <div className="absolute inset-0 bg-black/60 dl-scrim-in" aria-hidden="true" />
+          <div className="bg-neutral-900 border border-pink-500/30 rounded-lg shadow-lg p-3 sm:p-5 w-full max-w-md relative dl-modal-in">
             <button
               onClick={() => {
                 setShowPaymentOptions(false);
@@ -887,7 +889,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
                 setIapLoading(false);
                 setGoogleIapLoading(false);
               }}
-              className="absolute top-2 right-2 text-gray-400 hover:text-white"
+              className="absolute top-2 right-2 text-gray-400 hover:text-white transition-transform active:scale-90 active:text-white"
             >
               ✕
             </button>

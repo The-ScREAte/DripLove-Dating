@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { haptic } from '@/lib/feel/haptics';
+import { clamp, isArmed, springAt, springSettleMs, SPRING_SNAP, swipeProgress, throwKeyframes, throwPath, tiltFor, TILT_PER_PX, grabFactor, type ThrowBox } from '@/lib/feel/physics';
 
 /**
  * Swipe-card gesture core for Discover. One implementation shared by touch,
@@ -22,15 +24,25 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
  *  - React only hears about coarse changes (drag started/ended, direction
  *    flipped) through `onUiChange`, so the large Discover page does not
  *    re-render on every pointer move
+ *
+ * Feel model (src/lib/feel/physics.ts explains the why):
+ *  - the card is an object, not an animation. It tracks the finger 1:1, leans by WHERE it was grabbed, and at release
+ *    it keeps the finger's own velocity: a committed card is thrown from exactly where the hand left it, at exactly
+ *    the hand's speed, then falls under gravity (the "drip"). How long it takes to leave is a result of the throw.
+ *  - letting go short of the line springs back with a little overshoot, carrying the release velocity, and the card
+ *    can be caught again mid-flight without jumping.
+ *  - crossing the commit line is felt (an "arm" haptic) and seen (the stamp locks bigger); the stamp is driven by
+ *    progress toward that line, so it is never already at full strength before the decision is made.
+ *  - the card waiting behind rises a little as the front card is pulled away.
  */
 
 export type SwipeDir = 'left' | 'right';
 
 export const CARD_EXIT_MS = 620;
 /**
- * The throw: a short push in the swipe direction, then gravity takes over and the card tips over and falls completely
- * out of view. Starts with momentum (not a standing start) and accelerates - the opposite of the old ease-out, which
- * slowed down at the end and read as the card fading away.
+ * The old fixed-time throw: a short push in the swipe direction, then gravity takes over and the card tips over and
+ * falls completely out of view. Kept for the fallback paths (reduced motion, a card that cannot be copied, the
+ * React-side transforms in the pages); the gesture itself now uses a velocity-true throw (see throwPath).
  */
 export const CARD_EXIT_EASE = 'cubic-bezier(0.38, 0.1, 0.72, 0.5)';
 export const CARD_REST_TRANSFORM = 'translate3d(0, 0, 0) rotate(0deg) scale(1)';
@@ -39,6 +51,11 @@ const SNAP_BACK = `transform 0.35s ${EASE_OUT}`;
 const EDGE_GUARD = 16; // px - screen-edge strip left to the OS back gesture
 const CAPTURE_SLOP = 6; // px of movement before the pointer is captured
 const HOLD_SAFETY_MS = 1200; // longest a committed card waits for the parent to swap in the next one
+/** A finger that has been still this long before lifting has no velocity (a pause is not a flick). */
+const RELEASE_IDLE_MS = 90;
+/** How the stamp pops when the card crosses the commit line. */
+const STAMP_POP = 'transform 170ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 120ms ease-out';
+const STAMP_POP_MS = 190;
 
 // ---------------------------------------------------------------------------
 // Pure helpers (unit tested)
@@ -77,12 +94,38 @@ export function decideSwipe(opts: {
   return deltaX > 0 ? 'right' : 'left';
 }
 
-/** Transform for the card while it follows the finger (free in both axes). */
-export function dragTransform(dx: number, dy: number): string {
-  return `translate3d(${dx}px, ${dy}px, 0) rotate(${dx * 0.06}deg) scale(1)`;
+/**
+ * What letting go does. The "armed" cue is sticky (isArmed: it stays on for ARM_HYSTERESIS_PX after the commit line so it
+ * does not flicker there), so a release that still SHOWS the armed look must commit - otherwise the stamp promises "letting
+ * go now counts" and the card springs back because the finger eased off a few pixels. Everything else is decideSwipe.
+ */
+export function decideRelease(opts: {
+  deltaX: number;
+  deltaY?: number;
+  vx: number;
+  viewportWidth: number;
+  source: 'touch' | 'mouse';
+  /** The cue the person last saw (the hook's armed flag). */
+  armed: boolean;
+}): SwipeDir | null {
+  const dir = decideSwipe(opts);
+  if (dir) return dir;
+  const { deltaX, deltaY = 0, viewportWidth, source, armed } = opts;
+  if (!armed || Math.abs(deltaY) > Math.abs(deltaX)) return null;
+  if (!isArmed(true, deltaX, minSwipeDistance(viewportWidth, source))) return null;
+  return deltaX > 0 ? 'right' : 'left';
 }
 
-/** Transform for the fly-away. `reduced` = plain slide + fade, no tilt/shrink. */
+/**
+ * Transform for the card while it follows the finger (free in both axes). `grab` = where the finger landed on the
+ * card (-1 top edge .. +1 bottom edge): pulled by the top it leans into the travel, pulled by the bottom it swings
+ * the other way. Without it the card leans with the travel.
+ */
+export function dragTransform(dx: number, dy: number, grab?: number | null): string {
+  return `translate3d(${dx}px, ${dy}px, 0) rotate(${tiltFor(dx, grab)}deg) scale(1)`;
+}
+
+/** Transform for the fixed-time fly-away (fallbacks). `reduced` = plain slide + fade, no tilt/shrink. */
 export function exitTransform(dir: SwipeDir, vw: number, vh: number, reduced = false): string {
   if (reduced) return `translate3d(${dir === 'right' ? vw * 1.5 : -vw * 1.5}px, 0, 0) rotate(0deg) scale(1)`;
   // Drifts out sideways while it drops past the bottom of the screen, tipping as it goes. Same size all the way
@@ -94,19 +137,31 @@ export function exitTransform(dir: SwipeDir, vw: number, vh: number, reduced = f
 }
 
 /**
- * Stamp (heart / X) look for a given horizontal drag distance. Grows and
- * brightens continuously with the drag, so it reads as feedback and not as a
- * switch that flips on.
+ * Stamp (heart / X) look for a given horizontal drag distance. It is driven by how close the finger is to the COMMIT
+ * line, not by raw pixels: nothing inside a small dead zone, growing steadily to full strength exactly where letting
+ * go would commit, and a distinct, bigger "armed" look once past it - so the stamp tells you the decision is made
+ * instead of being at full strength long before it is.
  */
-export function stampLook(dist: number, dir: SwipeDir): { opacity: number; transform: string } {
-  const p = Math.min(Math.abs(dist) / 100, 0.8);
-  const scale = Math.min(0.85 + p * 0.5, 1.35);
-  const rot = (dir === 'right' ? 1 : -1) * Math.abs(dist) * 0.08;
-  return { opacity: Math.min(0.55 + p, 1), transform: `scale(${scale}) rotate(${rot}deg)` };
+export function stampLook(dist: number, dir: SwipeDir, commitDist = 100, armed = false): { opacity: number; transform: string } {
+  const sign = dir === 'right' ? 1 : -1;
+  if (armed) return { opacity: 1, transform: `scale(1.22) rotate(${sign * 9}deg)` };
+  const p = swipeProgress(dist, commitDist);
+  const opacity = Math.min(1, 0.9 * Math.sqrt(p) + 0.1 * p);
+  const scale = 0.82 + 0.3 * p;
+  const rot = sign * Math.min(Math.abs(dist) * 0.08, 9);
+  return { opacity, transform: `scale(${scale}) rotate(${rot}deg)` };
 }
 
-function setStamp(el: HTMLElement | null | undefined, look: { opacity: number; transform: string } | null) {
+const stampPopping = new WeakMap<HTMLElement, boolean>();
+
+function setStamp(el: HTMLElement | null | undefined, look: { opacity: number; transform: string } | null, pop = false) {
   if (!el) return;
+  // The transition is only on for the short moment the stamp pops (crossing the line); everywhere else the stamp
+  // tracks the finger frame by frame with no easing.
+  if (stampPopping.get(el) !== pop) {
+    stampPopping.set(el, pop);
+    el.style.transition = pop ? STAMP_POP : 'none';
+  }
   if (look) {
     el.style.opacity = String(look.opacity);
     el.style.transform = look.transform;
@@ -118,6 +173,7 @@ function setStamp(el: HTMLElement | null | undefined, look: { opacity: number; t
 function lockStampEl(on: HTMLElement | null | undefined, off: HTMLElement | null | undefined, dir: SwipeDir) {
   setStamp(off, null);
   if (!on) return;
+  stampPopping.set(on, false);
   on.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease-out';
   on.style.opacity = '1';
   on.style.transform = `scale(1.3) rotate(${dir === 'right' ? 8 : -8}deg)`;
@@ -171,6 +227,19 @@ function slimGhost(card: HTMLElement, ghost: HTMLElement) {
 }
 
 /**
+ * While the card springs back, the page's own CSS transition on it must not smooth the per-frame writes (the page
+ * re-applies one when the drag ends, and would lag every frame of the spring behind the real motion).
+ */
+let springStyleAdded = false;
+function ensureSpringStyle() {
+  if (springStyleAdded || typeof document === 'undefined') return;
+  springStyleAdded = true;
+  const st = document.createElement('style');
+  st.textContent = '[data-dl-spring]{transition:none!important}';
+  document.head.appendChild(st);
+}
+
+/**
  * Chrome (Android WebView) only gives a NEW <img> element its pixels a task or more after it is created, even for a
  * photo already on screen, unless that URL was loaded by an image request moments before; WebKit (iOS) serves it from
  * memory at once. Without this, the falling copy and the card that takes over each painted one or more black frames
@@ -200,6 +269,8 @@ function warmImages(roots: Array<ParentNode | null | undefined>) {
   while (warmed.size > 16) warmed.delete(warmed.keys().next().value as string);
 }
 
+type PreviewProp = 'transform' | 'borderRadius' | 'filter' | 'opacity' | 'transition';
+
 /**
  * The card waiting behind (NextCardPreview) rests smaller, blurred and dimmed, and is meant to be at full size and
  * sharp the instant a swipe commits. The page's own re-render for that is low priority and often lands only after
@@ -210,13 +281,16 @@ function warmImages(roots: Array<ParentNode | null | undefined>) {
 function revealPreviews(card: HTMLElement): (() => void) | null {
   const els = card.parentElement?.querySelectorAll<HTMLElement>(':scope > [data-next-card-preview]');
   if (!els || els.length === 0) return null;
-  const saved: Array<[HTMLElement, 'transform' | 'borderRadius' | 'filter' | 'opacity', string]> = [];
-  const set = (el: HTMLElement | null, prop: 'transform' | 'borderRadius' | 'filter' | 'opacity', value: string) => {
+  const saved: Array<[HTMLElement, PreviewProp, string]> = [];
+  const set = (el: HTMLElement | null, prop: PreviewProp, value: string) => {
     if (!el) return;
     saved.push([el, prop, el.style[prop]]);
     el.style[prop] = value;
   };
   els.forEach((el) => {
+    // It has been rising as the card was pulled (see setPreviewProgress); the last step to full size is eased so the
+    // hand-over is a motion, not a pop.
+    set(el, 'transition', 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)');
     set(el, 'transform', 'scale(1)');
     set(el, 'borderRadius', el.dataset.revealedRadius || '0px');
     set(el.querySelector<HTMLElement>(':scope > [data-ncp-blur]'), 'filter', 'none');
@@ -230,7 +304,32 @@ function revealPreviews(card: HTMLElement): (() => void) | null {
   };
 }
 
-function launchGhost(card: HTMLElement, from: string, to: string, ms: number, ghosts: Set<HTMLElement>, detach: boolean): HTMLElement | null {
+/** The waiting card rises a little as the front card is pulled toward the commit line (p: 0..1). */
+function setPreviewProgress(els: HTMLElement[], p: number) {
+  const q = clamp(p, 0, 1);
+  for (const el of els) {
+    const rest = Number(el.dataset.restScale) || 0.94;
+    el.style.transform = `scale(${rest + (1 - rest) * 0.65 * q})`;
+  }
+}
+
+/**
+ * The card's box where it rests (transform off). The card's CSS transition is switched off while it is read: with one
+ * running, Chromium starts it from the pose of the LAST FRAME (the drag pose), so the box comes out tilted and shifted
+ * (measured: about 28% wider and 75px off after a flick). WebKit does not do this.
+ */
+function measureAtRest(card: HTMLElement): DOMRect {
+  const liveTransition = card.style.transition;
+  const liveTransform = card.style.transform;
+  card.style.transition = 'none';
+  card.style.transform = 'none';
+  const r = card.getBoundingClientRect();
+  card.style.transform = liveTransform;
+  card.style.transition = liveTransition;
+  return r;
+}
+
+function launchGhost(card: HTMLElement, from: string, to: string, ms: number, ghosts: Set<HTMLElement>, detach: boolean, frames?: Keyframe[], restRect?: DOMRect | null): HTMLElement | null {
   const parent = detach ? document.body : card.parentElement;
   if (!parent || typeof card.cloneNode !== 'function') return null;
   const ghost = card.cloneNode(true) as HTMLElement;
@@ -238,15 +337,13 @@ function launchGhost(card: HTMLElement, from: string, to: string, ms: number, gh
   ghost.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
   ghost.setAttribute('aria-hidden', 'true');
   ghost.setAttribute('inert', '');
+  ghost.removeAttribute('data-dl-spring');
   slimGhost(card, ghost);
   const st = ghost.style;
   if (detach) {
-    // Lives on <body> so it survives the page replacing the card (e.g. a re-keyed component). Measure the card
-    // where it rests (transform off) so the ghost lines up exactly.
-    const live = card.style.transform;
-    card.style.transform = 'none';
-    const r = card.getBoundingClientRect();
-    card.style.transform = live;
+    // Lives on <body> so it survives the page replacing the card (e.g. a re-keyed component). The ghost lines up with the
+    // card where it RESTS: flyOut measured that before touching the card; measure it here only if it could not.
+    const r = restRect ?? measureAtRest(card);
     st.position = 'fixed';
     st.left = `${r.left}px`;
     st.top = `${r.top}px`;
@@ -266,7 +363,7 @@ function launchGhost(card: HTMLElement, from: string, to: string, ms: number, gh
   st.visibility = 'visible';
   st.opacity = '';
   st.transition = 'none';
-  st.transform = from;
+  st.transform = (frames && frames[0] && (frames[0].transform as string)) || from;
   if (detach) parent.appendChild(ghost);
   else parent.insertBefore(ghost, card.nextSibling);
   ghosts.add(ghost);
@@ -278,7 +375,11 @@ function launchGhost(card: HTMLElement, from: string, to: string, ms: number, gh
   // forced reflow to separate "start" from "end" the way a CSS transition needs.
   if (typeof ghost.animate === 'function') {
     try {
-      const anim = ghost.animate([{ transform: from }, { transform: to }], { duration: ms, easing: CARD_EXIT_EASE, fill: 'forwards' });
+      const anim =
+        frames && frames.length > 1
+          ? // the velocity-true throw: one keyframe per frame, played linearly
+            ghost.animate(frames, { duration: ms, easing: 'linear', fill: 'forwards' })
+          : ghost.animate([{ transform: from }, { transform: to }], { duration: ms, easing: CARD_EXIT_EASE, fill: 'forwards' });
       anim.onfinish = remove;
     } catch {
       st.transform = to;
@@ -334,6 +435,22 @@ interface Options {
   holdAfterCommit?: boolean;
   /** The page replaces the card element when the next profile arrives: let the falling copy live on <body>. */
   detachGhost?: boolean;
+  /**
+   * 'free' (default): the card follows the finger in both axes (Discover, Circle).
+   * 'x': horizontal only - for cards that must also scroll vertically (set `touch-action: pan-y` on the element; the
+   * browser then cancels the gesture on a vertical pan and the card springs back).
+   */
+  axis?: 'free' | 'x';
+  /** Touch feedback at the commit line and on release. Default true. */
+  haptics?: boolean;
+  /**
+   * A veto asked at the moment of release: return false when this swipe is not allowed right now (daily limit used up,
+   * not loaded yet...). A refused swipe is NOT thrown away and brought back a second later: the card springs back like
+   * any other short drag, and `onRefuse` tells the page why - the page owns the feedback (touch, toast or screen), because
+   * only it knows the reason ("still loading" should not buzz like "you are out of swipes").
+   */
+  canCommit?: (dir: SwipeDir) => boolean;
+  onRefuse?: (dir: SwipeDir) => void;
 }
 
 export function useCardSwipe(options: Options) {
@@ -351,14 +468,25 @@ export function useCardSwipe(options: Options) {
   const exiting = useRef(false);
   const rafId = useRef<number | null>(null);
   const exitTimer = useRef<number | null>(null);
+  // The frame between "the card was thrown" and "the page is told" (ghost path); unmounting inside it must cancel it too.
+  const throwFrame = useRef<number | null>(null);
   const lastPushed = useRef<{ dir: SwipeDir | null; dist: number }>({ dir: null, dist: 0 });
-  const velocity = useRef({ lastX: 0, lastT: 0, vx: 0 });
+  const velocity = useRef({ lastX: 0, lastY: 0, lastT: 0, vx: 0, vy: 0 });
   const maxMove = useRef(0);
   const sourceRef = useRef<'touch' | 'mouse'>('touch');
   const pointerId = useRef<number | null>(null);
   const captured = useRef(false);
   const ghosts = useRef<Set<HTMLElement>>(new Set());
   const previewUndo = useRef<(() => void) | null>(null);
+  /** Where the finger landed on the card: -1 top .. +1 bottom. Decides which way it leans. */
+  const grabRef = useRef<number | null>(null);
+  /** The finger is past the commit line: letting go commits. */
+  const armed = useRef(false);
+  const stampPopUntil = useRef(0);
+  /** The cards waiting behind this one (they rise a little as it is pulled away). */
+  const previewEls = useRef<HTMLElement[]>([]);
+  /** The spring-back in progress (so it can be caught mid-flight). */
+  const snap = useRef<{ raf: number | null; pose: { x: number; y: number; rot: number } }>({ raf: null, pose: { x: 0, y: 0, rot: 0 } });
   const undoPreviewReveal = () => {
     const undo = previewUndo.current;
     previewUndo.current = null;
@@ -372,26 +500,96 @@ export function useCardSwipe(options: Options) {
     }
   };
 
-  const snapBack = () => {
+  const stopSnap = () => {
+    const s = snap.current;
+    if (s.raf !== null) {
+      cancelAnimationFrame(s.raf);
+      s.raf = null;
+    }
+    opts.current.cardRef.current?.removeAttribute('data-dl-spring');
+  };
+
+  /**
+   * Let go short of the line: the card springs back to rest, starting at the speed the finger had (so it never stalls
+   * or kicks), overshooting a little and settling. Driven frame by frame so it can be caught again mid-flight.
+   */
+  const springBack = (x0: number, y0: number, vx: number, vy: number) => {
     const card = opts.current.cardRef.current;
     if (!card) return;
-    card.style.transition = SNAP_BACK;
-    card.style.transform = CARD_REST_TRANSFORM;
+    const swipeAxis = opts.current.axis === 'x';
+    const yStart = swipeAxis ? 0 : y0;
+    const rot0 = tiltFor(x0, grabRef.current);
+    if (prefersReducedMotion() || (Math.abs(x0) < 0.5 && Math.abs(yStart) < 0.5)) {
+      card.style.transition = SNAP_BACK;
+      card.style.transform = CARD_REST_TRANSFORM;
+      setPreviewProgress(previewEls.current, 0);
+      return;
+    }
+    ensureSpringStyle();
+    stopSnap();
+    card.setAttribute('data-dl-spring', '');
+    card.style.transition = 'none';
+    const vyEff = swipeAxis ? 0 : vy;
+    // the lean changes with x, so its rate follows the finger's horizontal speed
+    const vr = TILT_PER_PX * grabFactor(grabRef.current) * vx;
+    const settle = Math.max(
+      springSettleMs(SPRING_SNAP, x0, 0, vx),
+      springSettleMs(SPRING_SNAP, yStart, 0, vyEff),
+      springSettleMs(SPRING_SNAP, rot0, 0, vr),
+    );
+    const commit = minSwipeDistance(window.innerWidth, sourceRef.current);
+    const t0 = performance.now();
+    snap.current.pose = { x: x0, y: yStart, rot: rot0 };
+    const tick = (ts: number) => {
+      const s = snap.current;
+      const t = Math.max(0, (ts || performance.now()) - t0);
+      if (t >= settle) {
+        card.style.transform = CARD_REST_TRANSFORM;
+        s.raf = null;
+        s.pose = { x: 0, y: 0, rot: 0 };
+        card.removeAttribute('data-dl-spring');
+        setPreviewProgress(previewEls.current, 0);
+        return;
+      }
+      const px = springAt(SPRING_SNAP, x0, 0, vx, t).x;
+      const py = springAt(SPRING_SNAP, yStart, 0, vyEff, t).x;
+      const pr = springAt(SPRING_SNAP, rot0, 0, vr, t).x;
+      s.pose = { x: px, y: py, rot: pr };
+      card.style.transform = `translate3d(${px}px, ${py}px, 0) rotate(${pr}deg) scale(1)`;
+      setPreviewProgress(previewEls.current, Math.abs(px) / commit);
+      s.raf = requestAnimationFrame(tick);
+    };
+    snap.current.raf = requestAnimationFrame(tick);
   };
 
   const begin = (x: number, y: number, t: number, source: 'touch' | 'mouse') => {
     if (opts.current.isBlocked() || exiting.current) return false;
     sourceRef.current = source;
-    start.current = { x, y };
-    delta.current = { x: 0, y: 0 };
+    // Caught mid-spring: the card is where it is, the drag simply carries on from there (no jump to centre).
+    let offX = 0;
+    let offY = 0;
+    if (snap.current.raf !== null) {
+      offX = snap.current.pose.x;
+      offY = snap.current.pose.y;
+      stopSnap();
+    }
+    start.current = { x: x - offX, y: y - offY };
+    delta.current = { x: offX, y: offY };
     maxMove.current = 0;
-    velocity.current = { lastX: x, lastT: t, vx: 0 };
+    velocity.current = { lastX: x, lastY: y, lastT: t, vx: 0, vy: 0 };
+    armed.current = false;
+    stampPopUntil.current = 0;
     // Drop any snap-back still easing so the card tracks the finger 1:1.
     const card = opts.current.cardRef.current;
+    grabRef.current = null;
     if (card) {
       card.style.transition = 'none';
       try {
-        warmImages([card, ...Array.from(card.parentElement?.querySelectorAll('[data-next-card-preview]') ?? [])]);
+        // where on the card the finger landed decides which way it leans (top: with the travel, bottom: against it)
+        const r = card.getBoundingClientRect();
+        if (r.height > 0) grabRef.current = clamp((y - (r.top + r.height / 2)) / (r.height / 2), -1, 1);
+        previewEls.current = Array.from(card.parentElement?.querySelectorAll<HTMLElement>(':scope > [data-next-card-preview]') ?? []);
+        warmImages([card, ...previewEls.current]);
       } catch {
         /* cosmetic only */
       }
@@ -409,26 +607,42 @@ export function useCardSwipe(options: Options) {
     const dt = t - vel.lastT;
     if (dt > 0) {
       vel.vx = 0.8 * ((x - vel.lastX) / dt) + 0.2 * vel.vx;
+      vel.vy = 0.8 * ((y - vel.lastY) / dt) + 0.2 * vel.vy;
       vel.lastX = x;
+      vel.lastY = y;
       vel.lastT = t;
     }
     delta.current = { x: x - start.current.x, y: y - start.current.y };
     maxMove.current = Math.max(maxMove.current, Math.abs(delta.current.x), Math.abs(delta.current.y));
     if (rafId.current !== null) return;
-    rafId.current = requestAnimationFrame(() => {
+    rafId.current = requestAnimationFrame((ts) => {
       rafId.current = null;
       // The drag may have ended (and an exit started) before this frame ran;
       // writing now would stomp the exit transform.
       if (!dragging.current) return;
-      const { x: dx, y: dy } = delta.current;
+      const { x: dx, y: dyRaw } = delta.current;
       const o = opts.current;
-      if (o.cardRef.current) o.cardRef.current.style.transform = dragTransform(dx, dy);
+      const dy = o.axis === 'x' ? 0 : dyRaw;
+      if (o.cardRef.current) o.cardRef.current.style.transform = dragTransform(dx, dy, grabRef.current);
 
       const dir: SwipeDir = dx > 0 ? 'right' : 'left';
       const dist = Math.abs(dx);
+      const commit = minSwipeDistance(window.innerWidth, sourceRef.current);
+
+      // The commit line: crossing it is felt (haptic) and seen (the stamp locks bigger). A mostly-vertical drag never arms.
+      const wasArmed = armed.current;
+      const nowArmed = isArmed(wasArmed, dist, commit) && Math.abs(dyRaw) <= dist;
+      if (nowArmed !== wasArmed) {
+        armed.current = nowArmed;
+        stampPopUntil.current = ts + STAMP_POP_MS;
+        if (nowArmed && o.haptics !== false) haptic('arm');
+      }
+      const pop = ts < stampPopUntil.current;
+
       // Stamps follow the finger every frame, straight on the DOM.
-      setStamp(o.likeStampRef?.current, dir === 'right' ? stampLook(dist, 'right') : null);
-      setStamp(o.passStampRef?.current, dir === 'left' ? stampLook(dist, 'left') : null);
+      setStamp(o.likeStampRef?.current, dir === 'right' ? stampLook(dist, 'right', commit, armed.current) : null, pop);
+      setStamp(o.passStampRef?.current, dir === 'left' ? stampLook(dist, 'left', commit, armed.current) : null, pop);
+      setPreviewProgress(previewEls.current, dist / commit);
 
       // Coarse React updates: only when the direction flips or the distance
       // moved meaningfully while the overlays can still change (< ~112px).
@@ -444,10 +658,15 @@ export function useCardSwipe(options: Options) {
     setSwiping(false);
     const o = opts.current;
     for (const el of [o.likeStampRef?.current, o.passStampRef?.current]) {
-      if (el) el.style.transition = 'none';
+      if (el) {
+        stampPopping.set(el, false);
+        el.style.transition = 'none';
+      }
     }
     setStamp(o.likeStampRef?.current, null);
     setStamp(o.passStampRef?.current, null);
+    armed.current = false;
+    stampPopUntil.current = 0;
   }, []);
 
   /** While the card falls, the decision stays on it at full strength (heart = like, X = pass) so it is always clear what was chosen. */
@@ -456,15 +675,45 @@ export function useCardSwipe(options: Options) {
     lockStampEl(dir === 'right' ? o.likeStampRef?.current : o.passStampRef?.current, dir === 'right' ? o.passStampRef?.current : o.likeStampRef?.current, dir);
   }, []);
 
-  /** Fly the card away in `dir`, then hand the decision to the page. */
-  const flyOut = useCallback((dir: SwipeDir) => {
+  /**
+   * Fly the card away in `dir`, then hand the decision to the page. `release` = where the finger left the card and how
+   * fast it was moving: the throw starts exactly there, at exactly that speed.
+   */
+  const flyOut = useCallback((dir: SwipeDir, release?: { x: number; y: number; vx: number; vy: number }) => {
     if (exiting.current) return;
     exiting.current = true;
     const o = opts.current;
     const reduced = prefersReducedMotion();
-    const ms = reduced ? 140 : CARD_EXIT_MS;
     const card = o.cardRef.current;
+    const rel = release ?? { x: 0, y: 0, vx: 0, vy: 0 };
+
+    // The throw itself: starts where the hand let go, at the hand's speed, then gravity. Its duration is a result.
+    let path: ReturnType<typeof throwPath> | null = null;
+    let restRect: DOMRect | null = null;
+    if (card && !reduced) {
+      try {
+        // measured before the card is touched at all (and handed to the ghost, so it is not measured twice)
+        const r = measureAtRest(card);
+        restRect = r;
+        const box: ThrowBox | undefined = r.width > 0 && r.height > 0 ? { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width, h: r.height } : undefined;
+        path = throwPath({
+          dir: dir === 'right' ? 1 : -1,
+          x0: rel.x,
+          y0: o.axis === 'x' ? 0 : rel.y,
+          vx: rel.vx,
+          vy: o.axis === 'x' ? 0 : rel.vy,
+          grab: grabRef.current,
+          vw: window.innerWidth,
+          vh: window.innerHeight,
+          box,
+        });
+      } catch {
+        path = null;
+      }
+    }
+    const ms = reduced ? 140 : path ? Math.round(path.duration) : CARD_EXIT_MS;
     const liveTransform = card?.style.transform || CARD_REST_TRANSFORM; // where the finger left the card
+    if (o.haptics !== false) haptic(dir === 'right' ? 'medium' : 'light');
     if (card) {
       // Written directly: the live transform was set imperatively, so React's
       // own style update alone can land a frame late and the card would spring
@@ -487,7 +736,8 @@ export function useCardSwipe(options: Options) {
     // Fast path: drop a copy of the card and hand the decision on straight away.
     if (card && !reduced) {
       const from = liveTransform;
-      const ghost = launchGhost(card, from, exitTransform(dir, window.innerWidth, window.innerHeight), ms, ghosts.current, !!o.detachGhost);
+      const frames = path ? (throwKeyframes(path) as unknown as Keyframe[]) : undefined;
+      const ghost = launchGhost(card, from, exitTransform(dir, window.innerWidth, window.innerHeight), ms, ghosts.current, !!o.detachGhost, frames, restRect);
       if (ghost) {
         card.style.visibility = 'hidden';
         card.style.transition = 'none';
@@ -495,7 +745,8 @@ export function useCardSwipe(options: Options) {
         resetStamps(); // the live card's heart / X start clean for the next profile
         // Let the first frame of the fall paint BEFORE the page does its (heavy) re-render for the next profile,
         // so the drop starts instantly and the main thread is free for the next touch as soon as possible.
-        requestAnimationFrame(() => {
+        throwFrame.current = requestAnimationFrame(() => {
+          throwFrame.current = null;
           exitTimer.current = window.setTimeout(() => {
             exitTimer.current = null;
             opts.current.onCommit(dir);
@@ -533,6 +784,7 @@ export function useCardSwipe(options: Options) {
         c.style.opacity = '';
       }
       undoPreviewReveal();
+      setPreviewProgress(previewEls.current, 0);
       cur.onExitEnd();
       exiting.current = false;
     }, ms);
@@ -562,6 +814,8 @@ export function useCardSwipe(options: Options) {
       void c.offsetWidth;
     }
     undoPreviewReveal();
+    // The waiting card goes back to its resting size explicitly (undoing the reveal restores whatever it was mid-drag).
+    setPreviewProgress(previewEls.current, 0);
     cur.onExitEnd();
     exiting.current = false;
   }, [resetStamps]);
@@ -582,6 +836,7 @@ export function useCardSwipe(options: Options) {
       c.style.visibility = '';
     }
     undoPreviewReveal();
+    setPreviewProgress(previewEls.current, 0);
     o.onExitEnd();
     exiting.current = false;
   }, [resetStamps]);
@@ -592,27 +847,42 @@ export function useCardSwipe(options: Options) {
     };
   }, [restore]);
 
-  const finish = (endX: number, source: 'touch' | 'mouse') => {
+  /** True when the page vetoes this swipe (and has been told why through onRefuse). */
+  const refuses = (dir: SwipeDir): boolean => {
+    const o = opts.current;
+    if (!o.canCommit || o.canCommit(dir)) return false;
+    o.onRefuse?.(dir);
+    return true;
+  };
+
+  const finish = (endX: number, source: 'touch' | 'mouse', t: number) => {
     if (!dragging.current) return;
     dragging.current = false;
     cancelFrame(); // a frame left queued would overwrite the exit transform
     lastPushed.current = { dir: null, dist: 0 };
-    const endDy = delta.current.y;
+    const x0 = endX - start.current.x;
+    const y0 = delta.current.y;
     delta.current = { x: 0, y: 0 };
+    // A finger that paused before lifting is not flicking: only a release that is still moving carries speed.
+    const moving = t - velocity.current.lastT <= RELEASE_IDLE_MS;
+    const vx = moving ? velocity.current.vx : 0;
+    const vy = moving ? velocity.current.vy : 0;
     const o = opts.current;
-    const dir = decideSwipe({
-      deltaX: endX - start.current.x,
-      deltaY: endDy,
-      vx: velocity.current.vx,
+    const dir = decideRelease({
+      deltaX: x0,
+      deltaY: y0,
+      vx,
       viewportWidth: window.innerWidth,
       source,
+      armed: armed.current,
     });
     o.onUiChange({ isDragging: false, swipeDirection: null, swipeDistance: 0 });
-    if (dir) {
-      flyOut(dir);
+    // A refused swipe is handled exactly like a drag that did not reach the line: the card never leaves, it springs back.
+    if (dir && !refuses(dir)) {
+      flyOut(dir, { x: x0, y: y0, vx, vy });
     } else {
       resetStamps();
-      snapBack();
+      springBack(x0, y0, vx, vy);
     }
   };
 
@@ -621,9 +891,11 @@ export function useCardSwipe(options: Options) {
     dragging.current = false;
     cancelFrame();
     lastPushed.current = { dir: null, dist: 0 };
+    const x0 = delta.current.x;
+    const y0 = delta.current.y;
     delta.current = { x: 0, y: 0 };
     resetStamps();
-    snapBack();
+    springBack(x0, y0, 0, 0);
     opts.current.onUiChange({ isDragging: false, swipeDirection: null, swipeDistance: 0 });
   };
 
@@ -639,7 +911,15 @@ export function useCardSwipe(options: Options) {
   };
 
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLElement>) => {
-    if (!e.isPrimary || pointerId.current !== null) return;
+    if (!e.isPrimary) return;
+    if (pointerId.current !== null) {
+      // A new PRIMARY pointer can only go down once the previous one is gone, so that pointer's up/cancel never reached
+      // us (the card was hidden or unmounted mid-drag, or a mouse button was let go outside the window). Let go of the
+      // stale drag - otherwise this lock would ignore every future touch and the deck would be dead.
+      pointerId.current = null;
+      captured.current = false;
+      if (dragging.current) cancel();
+    }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (e.pointerType === 'touch') {
       const w = window.innerWidth;
@@ -648,7 +928,7 @@ export function useCardSwipe(options: Options) {
     if (!begin(e.clientX, e.clientY, e.timeStamp, e.pointerType === 'mouse' ? 'mouse' : 'touch')) return;
     pointerId.current = e.pointerId;
     captured.current = false;
-  }, []);  
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onPointerMove = useCallback((e: React.PointerEvent<HTMLElement>) => {
     if (e.pointerId !== pointerId.current) return;
@@ -661,13 +941,13 @@ export function useCardSwipe(options: Options) {
       }
     }
     move(e.clientX, e.clientY, e.timeStamp);
-  }, []);  
+  }, []);
 
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLElement>) => {
     if (e.pointerId !== pointerId.current) return;
     pointerId.current = null;
     releaseCapture(e.currentTarget, e.pointerId);
-    finish(e.clientX, sourceRef.current);
+    finish(e.clientX, sourceRef.current, e.timeStamp);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The browser/OS took the gesture over (system gesture, incoming call, capture lost):
@@ -683,8 +963,11 @@ export function useCardSwipe(options: Options) {
   useEffect(
     () => () => {
       cancelFrame();
+      stopSnap();
       setSwiping(false);
       if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
+      if (throwFrame.current !== null) cancelAnimationFrame(throwFrame.current);
+      if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
       ghosts.current.forEach((g) => { if (g.parentElement !== document.body) g.remove(); });
       ghosts.current.clear();
     },
@@ -697,6 +980,8 @@ export function useCardSwipe(options: Options) {
     commitSwipe: useCallback(
       (dir: SwipeDir) => {
         if (dragging.current || opts.current.isBlocked()) return;
+        if (refuses(dir)) return;
+        stopSnap();
         flyOut(dir);
       },
       [flyOut],

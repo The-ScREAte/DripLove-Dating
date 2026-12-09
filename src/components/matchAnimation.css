@@ -1,5 +1,17 @@
-/* "It's a match!" - full-screen celebration. Opacity/transform animations only. */
+/* "It's a match!" - full-screen celebration. Opacity/transform animations only.
+
+   The peak is one beat. At --mx-beat-at the heart pops, and MatchAnimation.tsx fires the heartbeat touch + the match sound on the
+   very same clock (BEAT_AT_MS is written to --mx-beat-at on the root, so the number lives in one place; the 560ms below is only
+   the fallback). The heart then keeps a lub-dub going (one cycle = --mx-beat) and a ring ripples out on every second lub. */
 .mx-root {
+  --mx-beat-at: 560ms;
+  --mx-beat: 1.2s;
+  /* the two people are the hero: 138px on a compact phone, ~156px on a 390px one, 168px from ~420px up (the small-screen query below shrinks it) */
+  --mx-face: clamp(138px, 40vw, 168px);
+  --mx-lap: calc(var(--mx-face) * 0.0725); /* how far the two photos overlap, each */
+  --mx-heart: calc(var(--mx-face) * 0.39);
+  --mx-heart-ico: calc(var(--mx-heart) * 0.48);
+  --mx-mono: calc(var(--mx-face) * 0.39);
   contain: layout paint;
   position: fixed; inset: 0; z-index: 10050; display: flex; align-items: center; justify-content: center;
   padding: calc(env(safe-area-inset-top, 0px) + 16px) 20px calc(env(safe-area-inset-bottom, 0px) + 20px);
@@ -16,10 +28,10 @@
 .mx-stage { position: relative; z-index: 2; width: 100%; max-width: 380px; display: flex; flex-direction: column; align-items: center; text-align: center; }
 
 /* photos */
-.mx-faces { position: relative; display: flex; align-items: center; justify-content: center; height: 168px; width: 100%; margin-bottom: 26px; }
-.mx-face { position: absolute; width: 138px; height: 138px; will-change: transform, opacity; }
-.mx-face-left { left: calc(50% - 128px); animation: mx-in-left 620ms cubic-bezier(0.34, 1.4, 0.5, 1) 120ms both; }
-.mx-face-right { right: calc(50% - 128px); animation: mx-in-right 620ms cubic-bezier(0.34, 1.4, 0.5, 1) 120ms both; }
+.mx-faces { position: relative; display: flex; align-items: center; justify-content: center; height: calc(var(--mx-face) + 30px); width: 100%; margin-bottom: 26px; }
+.mx-face { position: absolute; width: var(--mx-face); height: var(--mx-face); will-change: transform, opacity; }
+.mx-face-left { left: calc(50% - var(--mx-face) + var(--mx-lap)); animation: mx-in-left 620ms cubic-bezier(0.34, 1.4, 0.5, 1) 120ms both; }
+.mx-face-right { right: calc(50% - var(--mx-face) + var(--mx-lap)); animation: mx-in-right 620ms cubic-bezier(0.34, 1.4, 0.5, 1) 120ms both; }
 .mx-ring {
   width: 100%; height: 100%; border-radius: 50%; padding: 4px; box-sizing: border-box;
   background: linear-gradient(135deg, #f472b6, #c084fc 55%, #fb7185);
@@ -29,15 +41,18 @@
 .mx-ring { position: relative; }
 .mx-img { position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); border-radius: 50%; object-fit: cover; display: block; background: #1f1630; opacity: 0; transition: opacity 260ms ease; }
 .mx-img[data-loaded='true'] { opacity: 1; }
-.mx-mono { position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 54px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #7c3aed, #db2777); }
+.mx-mono { position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: var(--mx-mono); font-weight: 800; color: #fff; background: linear-gradient(135deg, #7c3aed, #db2777); }
 .mx-heart {
-  position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; z-index: 3;
+  position: absolute; left: 50%; top: 50%; width: var(--mx-heart); height: var(--mx-heart); margin: calc(var(--mx-heart) / -2) 0 0 calc(var(--mx-heart) / -2); z-index: 3;
   display: flex; align-items: center; justify-content: center; border-radius: 50%;
   background: linear-gradient(135deg, #ec4899, #a855f7); border: 3px solid #1a0a2a; box-shadow: 0 8px 24px -6px rgba(236, 72, 153, 0.9);
-  animation: mx-pop 560ms cubic-bezier(0.34, 1.7, 0.5, 1) 560ms both;
+  /* THE BEAT: starts at --mx-beat-at, the same instant the haptic + sound fire */
+  animation: mx-pop 560ms cubic-bezier(0.34, 1.7, 0.5, 1) var(--mx-beat-at) both;
 }
-.mx-heart-ico { width: 26px; height: 26px; color: #fff; fill: #fff; animation: mx-beat 1.5s ease-in-out 1.3s infinite; }
-.mx-pulse { position: absolute; inset: -3px; border-radius: 50%; border: 2px solid rgba(244, 114, 182, 0.7); animation: mx-ripple 2.6s ease-out 1.1s infinite; opacity: 0; }
+/* once the pop has settled the heart keeps a lub-dub going, in phase with the first beat (one full cycle after it) */
+.mx-heart-ico { width: var(--mx-heart-ico); height: var(--mx-heart-ico); color: #fff; fill: #fff; animation: mx-beat var(--mx-beat) ease-in-out calc(var(--mx-beat-at) + var(--mx-beat)) infinite; }
+/* the ring leaves with the beat, then on every second lub */
+.mx-pulse { position: absolute; inset: -3px; border-radius: 50%; border: 2px solid rgba(244, 114, 182, 0.7); animation: mx-ripple calc(var(--mx-beat) * 2) ease-out var(--mx-beat-at) infinite; opacity: 0; }
 
 /* text */
 .mx-title {
@@ -61,14 +76,10 @@
 .mx-bit:nth-child(3n) { color: rgba(192, 132, 252, 0.7); }
 .mx-bit:nth-child(4n) { color: rgba(255, 255, 255, 0.55); }
 
+/* small screens (320x568 and below): the same piece, a notch smaller - everything must still fit with no clipping */
 @media (max-width: 359px), (max-height: 600px) {
+  .mx-root { --mx-face: 104px; --mx-lap: 8px; --mx-heart: 44px; --mx-heart-ico: 21px; --mx-mono: 40px; }
   .mx-faces { height: 128px; margin-bottom: 18px; }
-  .mx-face { width: 104px; height: 104px; }
-  .mx-face-left { left: calc(50% - 96px); }
-  .mx-face-right { right: calc(50% - 96px); }
-  .mx-heart { width: 44px; height: 44px; margin: -22px 0 0 -22px; }
-  .mx-heart-ico { width: 21px; height: 21px; }
-  .mx-mono { font-size: 40px; }
   .mx-actions { margin-top: 20px; }
 }
 
@@ -77,7 +88,14 @@
 @keyframes mx-in-left { from { opacity: 0; transform: translate3d(-90px, 14px, 0) rotate(-14deg) scale(0.9); } to { opacity: 1; transform: translate3d(0, 0, 0) rotate(-5deg) scale(1); } }
 @keyframes mx-in-right { from { opacity: 0; transform: translate3d(90px, 14px, 0) rotate(14deg) scale(0.9); } to { opacity: 1; transform: translate3d(0, 0, 0) rotate(5deg) scale(1); } }
 @keyframes mx-pop { from { opacity: 0; transform: scale(0.2); } to { opacity: 1; transform: scale(1); } }
-@keyframes mx-beat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+/* lub-dub: a big beat, a smaller one right behind it, then a rest (the rhythm of the heartbeat haptic and sound). Transform only. */
+@keyframes mx-beat {
+  0%   { transform: scale(1);    animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1); }
+  6%   { transform: scale(1.24); animation-timing-function: ease-in-out; }
+  14%  { transform: scale(1.02); animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1); }
+  20%  { transform: scale(1.15); animation-timing-function: ease-in-out; }
+  34%, 100% { transform: scale(1); }
+}
 @keyframes mx-ripple { 0% { opacity: 0.8; transform: scale(1); } 100% { opacity: 0; transform: scale(2.3); } }
 @keyframes mx-rise { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
 @keyframes mx-float { 0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(0deg); } 12% { opacity: 0.9; } 100% { opacity: 0; transform: translate3d(0, -36vh, 0) rotate(24deg); } }
@@ -96,10 +114,5 @@ html[data-motion='reduced'] .mx-face-right { transform: rotate(5deg); }
   .mx-face-right { transform: rotate(5deg); }
 }
 .mx-title, .mx-sub { text-wrap: balance; }
-
-/* countdown hairline (transform only) */
-.mx-timer { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); z-index: 2; display: flex; justify-content: center; pointer-events: none; }
-.mx-timer span { display: block; width: min(120px, 32vw); height: 3px; border-radius: 9999px; background: rgba(255, 255, 255, 0.28); transform-origin: left center; animation-name: mx-count; animation-timing-function: linear; animation-fill-mode: both; }
-@keyframes mx-count { from { transform: scaleX(1); } to { transform: scaleX(0); } }
-html[data-motion='reduced'] .mx-timer span { animation: none; transform: scaleX(0.5); }
-@media (prefers-reduced-motion: reduce) { .mx-timer span { animation: none; transform: scaleX(0.5); } }
+/* a long name (or a long translation) wraps instead of pushing past the edge */
+.mx-title, .mx-sub { overflow-wrap: anywhere; word-break: break-word; }

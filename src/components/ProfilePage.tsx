@@ -38,6 +38,7 @@ import ImageManagement from './profile/ImageManagement';
 import AdvertisementSection from './profile/AdvertisementSection';
 
 import AccountActions from './profile/AccountActions';
+import FeelSettings from './profile/FeelSettings';
 import SocialLinks from './profile/SocialLinks';
 import ProfileSummaryCard from './ProfileSummaryCard';
 import ReportButton from './ReportButton';
@@ -1772,6 +1773,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             icon={Settings2}
             className="mt-3"
           >
+            <FeelSettings className="mb-4" />
             {/* Log out is the last item in here; terms/privacy links stay hidden */}
             <AccountActions 
               currentUser={currentUser} 

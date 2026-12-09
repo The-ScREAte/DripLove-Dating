@@ -312,7 +312,10 @@
       "swipeLeft": "Papasa Kushoto",
       "like": "Penda",
       "swipeRight": "Papasa Kulia",
-      "tapToClose": "Gusa mahali popote kufunga"
+      "tapToClose": "Gusa mahali popote kufunga",
+      "tagline": "Mapenzi yanakusubiri — safari nzuri huanza kwa kuswipe kwenye DripLove.",
+      "caption": "Swipe ili kuungana",
+      "gotIt": "Umeelewa"
     },
     "likeOverlay": "PENDA",
     "nopeOverlay": "HAPANA",
@@ -381,7 +384,9 @@
       "funQuestions": "Maswali ya kufurahisha",
       "funFact": "Ukweli wa kuvutia",
       "perfectDate": "Miadi kamili ya kwanza",
-      "lastGoogled": "Nilichotafuta mwisho kwenye Google"
+      "lastGoogled": "Nilichotafuta mwisho kwenye Google",
+      "topArtist": "Msanii anayependwa zaidi: {{artists}}",
+      "topArtists": "Wasanii wanaopendwa zaidi: {{artists}}"
     },
     "modeForYou": "Kwako",
     "modeSignMatch": "Sign Match",
@@ -393,7 +398,11 @@
     "refreshFailedDesc": "Angalia muunganisho wako kisha ujaribu tena.",
     "adjustFilters": "Rekebisha vichujio",
     "playGames": "Cheza michezo",
-    "tryPremiumFree": "Jaribu Premium bila malipo"
+    "tryPremiumFree": "Jaribu Premium bila malipo",
+    "caption": {
+      "sharedInterest": "Nyote wawili mnapenda {{interest}}",
+      "youBothLike": "Nyote wawili mnapenda"
+    }
   },
   "matches": {
     "matches": "Mechi",
@@ -656,7 +665,11 @@
     "contactSupport": "Wasiliana na timu yetu ya usaidizi kwa maswali yoyote au msaada:",
     "termsOfService": "Masharti ya Huduma",
     "privacyPolicy": "Sera ya Faragha",
-    "cancelSubscription": "Ghairi usajili"
+    "cancelSubscription": "Ghairi usajili",
+    "sounds": "Sauti",
+    "soundsHint": "Sauti ndogo kwa mechi na ujumbe.",
+    "touchFeedback": "Mtetemo wa mguso",
+    "touchFeedbackHint": "Mtetemo mwanana kwa mechi, kupenda na kutuma ujumbe."
   },
   "errors": {
     "somethingWentWrong": "Kitu kimekwenda vibaya",
@@ -1080,7 +1093,8 @@
     "itsAMatch": "Ni Mechi! 🎉",
     "youAndLikedEachOther": "Wewe na {{name}} mmependana!",
     "startChatting": "Anza Kugonga",
-    "keepSwiping": "Endelea Kupiga"
+    "keepSwiping": "Endelea Kupiga",
+    "keepChatting": "Endelea Kuzungumza"
   },
   "privacyPolicy": {
     "title": "Sera ya Faragha",
@@ -1288,7 +1302,7 @@
       "artistPlaceholder": "mf. Burna Boy",
       "link": "Shiriki wimbo au orodha",
       "linkHelp": "Huchezwa moja kwa moja kwenye wasifu wako.",
-      "linkInvalid": "Bandika kiungo cha Spotify, Apple Music, YouTube au SoundCloud."
+      "linkInvalid": "Bandika kiungo cha Spotify, Apple Music, YouTube, SoundCloud, Deezer, Audiomack au TIDAL."
     }
   },
   "circleUp": {
@@ -1557,5 +1571,27 @@
       "dance": "Kuwa mkweli: unacheza vizuri au unajifanya vizuri? 💃",
       "love": "Miadi kamilifu ya kwanza ingekuwaje kwako? 💕"
     }
+  },
+  "music": {
+    "theyLove": "Muziki anaoupenda",
+    "music": "Muziki",
+    "playTheirSong": "Cheza wimbo wake",
+    "playTheirSongOn": "Cheza wimbo wake kwenye {{provider}}",
+    "play": "Cheza {{label}}",
+    "playOn": "Cheza {{label}} kwenye {{provider}}",
+    "playerTitle": "Kicheza cha {{provider}}",
+    "tapToPlay": "Gusa ili kucheza",
+    "tapToPlayOn": "{{provider}} - gusa ili kucheza",
+    "close": "Funga kicheza",
+    "openIn": "Fungua kwenye {{provider}}",
+    "openLink": "Fungua kiungo",
+    "loading": "Inapakia kicheza",
+    "loadError": "Imeshindwa kupakia kicheza",
+    "loadErrorHint": "Angalia muunganisho wako kisha ujaribu tena.",
+    "loadSlow": "Inachukua muda kidogo",
+    "loadSlowHint": "Angalia muunganisho wako, au sikiliza kwenye {{provider}} badala yake.",
+    "retry": "Jaribu tena",
+    "cantPlay": "Kiungo hiki hakiwezi kuchezwa ndani ya programu",
+    "cantPlayHint": "Kifungue kwenye kivinjari chako au programu yake yenyewe."
   }
 }

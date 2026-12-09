@@ -10,6 +10,7 @@ import MatchExpirationAvatar from './MatchExpirationAvatar';
 import { formatListTime, previewText } from './chatFormat';
 import { IcebreakerClocksLoader, IcebreakerListClock } from '../icebreaker/IcebreakerListClock';
 import { BoostWinBadge } from '../boost/BoostWinBadge';
+import { listRowPress } from './pressFeedback';
 
 // The enter stagger is a first-load nicety - replaying it every time the user
 // comes back from a conversation would just be motion for motion's sake.
@@ -32,6 +33,8 @@ interface ChatListProps {
   listRef: React.RefObject<HTMLDivElement>;
   pullHandlers: React.HTMLAttributes<HTMLDivElement>;
   pullIndicator: React.ReactNode;
+  /** The pull-to-refresh moves this wrapper (the rows) down with the finger, revealing the indicator above it. */
+  pullContentRef?: React.RefObject<HTMLDivElement>;
 }
 
 const partnerIdOf = (match: ChatMatch, currentUserId: string) =>
@@ -64,6 +67,7 @@ const ChatList: React.FC<ChatListProps> = ({
   listRef,
   pullHandlers,
   pullIndicator,
+  pullContentRef,
 }) => {
   const { t, i18n } = useTranslation();
   const [showDormant, setShowDormant] = useState(false);
@@ -131,6 +135,7 @@ const ChatList: React.FC<ChatListProps> = ({
         aria-label={t('chat.openConversation', { name: fullName(match) })}
         onClick={() => onSelectMatch(match)}
         onKeyDown={(e) => activate(e, () => onSelectMatch(match))}
+        {...listRowPress}
         className={`dl-press group flex min-h-[72px] w-full cursor-pointer items-center gap-3 border-b border-white/5 px-5 py-3 outline-none transition-colors hover:bg-white/[0.03] focus-visible:bg-white/[0.06] ${
           unread ? 'bg-brand/[0.07]' : ''
         } ${muted ? 'opacity-75' : ''}`}
@@ -244,6 +249,7 @@ const ChatList: React.FC<ChatListProps> = ({
                   aria-label={t('chat.openConversation', { name: fullName(match) })}
                   onClick={() => onSelectMatch(match)}
                   onKeyDown={(e) => activate(e, () => onSelectMatch(match))}
+                  {...listRowPress}
                   className="dl-press flex w-[84px] shrink-0 snap-start cursor-pointer flex-col items-center rounded-2xl py-1 outline-none focus-visible:bg-white/[0.06]"
                 >
                   <div className="relative">
@@ -286,10 +292,12 @@ const ChatList: React.FC<ChatListProps> = ({
       >
         {pullIndicator}
 
+        {/* One wrapper around everything the list shows, so a pull moves it all (and only it) with a transform. */}
+        <div ref={pullContentRef} className="flex min-h-full flex-col">
         {!matchesLoaded && nothingAtAll ? (
           <ListSkeleton rows={7} />
         ) : nothingAtAll ? (
-          <div className="relative flex min-h-full flex-col items-center px-8 pt-16 text-center dl-rise">
+          <div className="relative flex flex-1 flex-col items-center px-8 pt-16 text-center dl-rise">
             {/* faint icons drifting in the background, like the DripCheck info cards */}
             <IconBackdrop watermark={MessageCircle} />
             <div className="relative z-[1] flex flex-col items-center">
@@ -337,6 +345,7 @@ const ChatList: React.FC<ChatListProps> = ({
             )}
           </>
         )}
+        </div>
       </div>
     </div>
   );

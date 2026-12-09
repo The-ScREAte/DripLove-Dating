@@ -4,6 +4,7 @@ import { containsBadWords } from '@/utils/textModeration';
 import { useTranslation } from 'react-i18next';
 import { ChatMessage } from '@/types';
 import { useBackClose } from '@/utils/backStack';
+import { buttonPress } from './pressFeedback';
 
 // A small, curated set rather than a full emoji-picker library - enough to
 // react quickly without pulling in a picker dependency for what's meant to
@@ -254,6 +255,7 @@ const MessageInput: React.FC<MessageInputProps> = ({
               type="button"
               onClick={() => setShowEmojiPicker((prev) => !prev)}
               disabled={disabled}
+              {...buttonPress}
               className="dl-press grid h-11 w-11 shrink-0 place-items-center rounded-full text-brand-ink transition-colors hover:bg-brand/10 disabled:opacity-50"
               aria-label={t('chat.addEmoji')}
               aria-expanded={showEmojiPicker}
@@ -283,6 +285,8 @@ const MessageInput: React.FC<MessageInputProps> = ({
             onClick={submit}
             // Keep the focus (and so the phone keyboard) in the message field when Send is tapped.
             onMouseDown={(e) => e.preventDefault()}
+            // Looks pressed on the frame the finger lands, not when the WebView gets around to :active.
+            {...buttonPress}
             disabled={!canSend}
             key={canSend ? 'send-on' : 'send-off'}
             className={`grid h-11 w-11 shrink-0 place-items-center rounded-full transition-[background-color,box-shadow,color] duration-150 disabled:pointer-events-none [&_svg]:pointer-events-none ${

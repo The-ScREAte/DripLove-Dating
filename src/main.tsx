@@ -15,6 +15,7 @@ import { ensureNotificationTapListener } from "./services/pushNotifications";
 import { initBoostLiveActivityBridge } from "./native/boostLiveActivityBridge";
 import { startLaunchPrefetch } from "./utils/launchPrefetch";
 import { skipAnimationIterationListeners } from "./utils/animationIterationListeners";
+import { initFeel } from "./lib/feel";
 
 // QA aid for "Break the ice": ?icebreakerPreview=1 turns on a mocked, network-free preview of the send
 // popup (quota of 3 chances, fake successful send) and remembers it; ?icebreakerPreview=0 turns it off.
@@ -42,6 +43,10 @@ ensureNotificationTapListener();
 // The running Boost's countdown lives at the top of the device (iOS Live Activity in the Dynamic Island / Lock
 // Screen, Android ongoing notification) - see src/native/boostLiveActivityBridge.ts. No-ops on web.
 initBoostLiveActivityBridge();
+
+// The "feel" layer (src/lib/feel): browsers only allow sound after a tap, so the first touch primes audio here, once,
+// and from then on a match that arrives from the network can be heard. Touch feedback needs no setup.
+initFeel();
 
 // Mark web (browser) sessions before first paint so index.css can center the app in a
 // phone-width column on wide viewports. Runs synchronously off the capacitor:/file: URL

@@ -37,6 +37,8 @@ public class MainActivity extends BridgeActivity {
         // The app's own (local) Capacitor plugins must be registered before super.onCreate.
         // BoostLiveActivity = the running Boost's countdown as an ongoing status-bar notification.
         registerPlugin(BoostLiveActivityPlugin.class);
+        // DripHaptics = touch feedback for the app's "feel" layer (swipe commit line, likes, matches, tabs...).
+        registerPlugin(DripHapticsPlugin.class);
 
         super.onCreate(savedInstanceState);
 

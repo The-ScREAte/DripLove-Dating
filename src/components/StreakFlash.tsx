@@ -9,8 +9,10 @@ interface StreakFlashProps {
   onClose: () => void;
 }
 
-const ENTER_DURATION = 400; // ms
-const EXIT_DURATION = 300; // ms
+// Motion is the shared pop-up vocabulary (src/motion.css): the scrim fades, the card pops in with the one
+// celebratory overshoot (.dl-modal-spring) and leaves with .dl-modal-out. EXIT_DURATION just outlasts that exit
+// (--dl-dur-exit = 150ms) so the card is unmounted the moment it has finished leaving.
+const EXIT_DURATION = 160; // ms
 const AUTO_CLOSE_MS = 30_000;
 const LEVEL_SIZE = 5;
 
@@ -57,9 +59,7 @@ const StreakFlash: React.FC<StreakFlashProps> = ({ currentStreak, onClose }) => 
     >
       <div
         onClick={handleClose}
-        className={`absolute inset-0 bg-black/75 transition-opacity ${
-          isVisible ? 'opacity-100' : 'opacity-0'
-        }`}
+        className={`absolute inset-0 bg-black/75 ${isClosing ? 'dl-scrim-out' : 'dl-scrim-in'}`}
         style={{ willChange: 'opacity' }}
       />
 
@@ -67,7 +67,7 @@ const StreakFlash: React.FC<StreakFlashProps> = ({ currentStreak, onClose }) => 
         role="dialog"
         aria-modal
         className={`max-w-sm w-full relative z-10 transform overflow-hidden rounded-3xl border border-pink-500/20 ${
-          isVisible ? 'animate-streak-enter' : 'animate-streak-exit'
+          isClosing ? 'dl-modal-out' : 'dl-modal-spring'
         }`}
         style={{
           willChange: 'transform, opacity',
@@ -86,7 +86,7 @@ const StreakFlash: React.FC<StreakFlashProps> = ({ currentStreak, onClose }) => 
           type="button"
           onClick={handleClose}
           aria-label={t('common.close')}
-          className="absolute top-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full text-white/70 hover:text-white hover:bg-white/10 transition-colors"
+          className="absolute top-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full text-white/70 hover:text-white hover:bg-white/10 transition-[color,background-color,transform] [transition-duration:var(--dl-dur-fast)] active:scale-90 active:bg-white/15 active:text-white"
         >
           <X className="w-4 h-4" />
         </button>
@@ -140,20 +140,10 @@ const StreakFlash: React.FC<StreakFlashProps> = ({ currentStreak, onClose }) => 
       </Card>
 
       <style>{`
-        @keyframes streak-enter {
-          0% { transform: translateY(16px) scale(.98); opacity: 0 }
-          100% { transform: translateY(0) scale(1); opacity: 1 }
-        }
-        @keyframes streak-exit {
-          0% { transform: translateY(0) scale(1); opacity: 1 }
-          100% { transform: translateY(8px) scale(.995); opacity: 0 }
-        }
-        .animate-streak-enter { animation: streak-enter ${ENTER_DURATION}ms ease-out both; }
-        .animate-streak-exit { animation: streak-exit ${EXIT_DURATION}ms ease-in both; }
-
         @keyframes streak-pulse { 0% { transform: scale(1) } 50% { transform: scale(1.06) } 100% { transform: scale(1) } }
         .animate-streak-pulse { animation: streak-pulse 1400ms ease-in-out infinite both; }
         @media (prefers-reduced-motion: reduce) { .animate-streak-pulse { animation: none; } }
+        html[data-motion="reduced"] .animate-streak-pulse { animation: none; }
       `}</style>
     </div>
   );

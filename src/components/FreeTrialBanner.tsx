@@ -70,7 +70,7 @@ const FreeTrialBanner = ({ userId, onDismiss, dismissible, className = '' }: Fre
           type="button"
           onClick={hide}
           aria-label="Dismiss"
-          className="absolute right-3 top-3 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-white/70 transition hover:bg-white/20 hover:text-white"
+          className="absolute right-3 top-3 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-white/70 transition-[background-color,color,transform] [transition-duration:var(--dl-dur-fast)] hover:bg-white/20 hover:text-white active:scale-90 active:bg-white/20 active:text-white"
         >
           <X className="h-4 w-4" />
         </button>
@@ -78,7 +78,7 @@ const FreeTrialBanner = ({ userId, onDismiss, dismissible, className = '' }: Fre
 
       <div className="relative px-5 py-5">
         <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-pink-500/20 to-purple-500/20 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-pink-300">
-          <Sparkles className="h-3 w-3 animate-pulse" />
+          <Sparkles className="h-3 w-3 animate-pulse motion-reduce:animate-none" />
           {offerInfo.trialPeriodLabel ? `${offerInfo.trialPeriodLabel} free` : 'Free trial'}
         </div>
         <h3 className="text-lg font-bold text-white">Try DripLove Premium, free</h3>

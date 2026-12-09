@@ -49,7 +49,7 @@ import { trackLikedYouShown, trackLikedYouSwiped } from '@/utils/discoverTelemet
 
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Heart, X, Crown, Gamepad2, Hand, Loader2 } from 'lucide-react';
+import { Heart, X, Crown, Gamepad2, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
@@ -66,6 +66,7 @@ import { getLanguageName } from '@/utils/languageNames';
 import MatchCard from './discover/MatchCard';
 import SwipeButtons from './discover/SwipeButtons';
 import { NextCardPreview } from './discover/NextCardPreview';
+import SwipeGuide from './discover/SwipeGuide';
 import { DiscoverSkeleton, DiscoverEmptyState } from './discover/DiscoverStates';
 import { useBackClose } from '@/utils/backStack';
 import { buildSlides } from './discover/MatchCardHelpers';
@@ -75,6 +76,7 @@ import { layoutBoostedDeck, emptyBoostDeckState, type BoostDeckState, type Boost
 import { noteBoostSwipe } from '@/components/boost/boostAttention';
 import { noteCheckinSwipe } from '@/rating/checkinSwipe';
 import { useCardSwipe, CARD_EXIT_MS, CARD_EXIT_EASE, CARD_REST_TRANSFORM, exitTransform, type SwipeDir } from './discover/useCardSwipe';
+import { haptic } from '@/lib/feel';
 import AdCard from './discover/AdCard';
 import DiscoverTopBar, { type DiscoverCategory } from './discover/DiscoverTopBar';
 // The filters sheet pulls in the profile editors (location search, chips) - ~40 KB that the first card does not need.
@@ -1093,78 +1095,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     if (currentUser?.id && hasFirstCard) requestPopup('swipe-guide');
   }, [currentUser?.id, hasFirstCard]);
 
-  // The guide overlay is swipeable, but ONLY itself - it has its own fully
-  // separate drag state/handlers here, completely decoupled from the real
-  // card's cardElRef/swipeUI/handleLike/handlePass. Swiping the guide slides
-  // the guide's own tagline+icons off screen and dismisses it; the real card
-  // underneath is never touched, dragged, or swiped for real, so there's no
-  // way for this to ever count as an actual like/pass no matter how it's used.
-  const [guideDrag, setGuideDrag] = useState({ x: 0, y: 0 });
-  const [guideExitDir, setGuideExitDir] = useState<'left' | 'right' | null>(null);
-  const guideDragActiveRef = useRef(false);
-  const guideDragXRef = useRef(0);
-  const guideStartRef = useRef({ x: 0, y: 0 });
-  const GUIDE_SWIPE_THRESHOLD = 80;
-
-  const finishGuideDrag = useCallback((finalX: number) => {
-    guideDragActiveRef.current = false;
-    if (Math.abs(finalX) > GUIDE_SWIPE_THRESHOLD) {
-      const dir: 'left' | 'right' = finalX > 0 ? 'right' : 'left';
-      setGuideExitDir(dir);
-      // Let the CSS transition play the fly-off before actually dismissing/
-      // unmounting - matches the same 300ms feel as the real card's own exit.
-      setTimeout(() => {
-        dismissSwipeGuide();
-        setGuideExitDir(null);
-        setGuideDrag({ x: 0, y: 0 });
-      }, 300);
-    } else {
-      setGuideDrag({ x: 0, y: 0 });
-    }
-  }, [dismissSwipeGuide]);
-
-  const handleGuideTouchStart = useCallback((e: React.TouchEvent) => {
-    const t = e.touches[0];
-    guideStartRef.current = { x: t.clientX, y: t.clientY };
-    guideDragXRef.current = 0;
-    guideDragActiveRef.current = true;
-  }, []);
-
-  const handleGuideTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!guideDragActiveRef.current) return;
-    const t = e.touches[0];
-    const x = t.clientX - guideStartRef.current.x;
-    const y = t.clientY - guideStartRef.current.y;
-    guideDragXRef.current = x;
-    setGuideDrag({ x, y });
-  }, []);
-
-  const handleGuideTouchEnd = useCallback(() => {
-    if (!guideDragActiveRef.current) return;
-    finishGuideDrag(guideDragXRef.current);
-  }, [finishGuideDrag]);
-
-  const handleGuideMouseDown = useCallback((e: React.MouseEvent) => {
-    const startX = e.clientX;
-    const startY = e.clientY;
-    guideDragActiveRef.current = true;
-    guideDragXRef.current = 0;
-
-    const onMove = (ev: MouseEvent) => {
-      const x = ev.clientX - startX;
-      const y = ev.clientY - startY;
-      guideDragXRef.current = x;
-      setGuideDrag({ x, y });
-    };
-    const onUp = (ev: MouseEvent) => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-      finishGuideDrag(ev.clientX - startX);
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  }, [finishGuideDrag]);
-  // --- END: Swipe Guide Popup State ---
+  // The guide itself (its drag, demo and throw) lives in ./discover/SwipeGuide; this page only decides WHEN it shows.
+  // --- END: Swipe Guide ---
 
   // Check for premium activation from payment success (run once on mount)
   const handledPremiumActivatedRef = useRef(false);
@@ -4087,6 +4019,57 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     return () => window.removeEventListener('resize', measureContentHeight);
   }, [showMoreInfo, currentIndex, potentialMatches]);
 
+  // The "not yet" refusals speak the same way whether a swipe was refused at release (below) or reached handleLike /
+  // executePassLogic through another door (the buttons, a stale gesture).
+  const toastSwipeBalanceLoading = () => {
+    toast({
+      title: (
+        <span className="inline-flex items-center gap-1.5">
+          <Loader2 className="w-4 h-4 animate-spin" /> One Moment
+        </span>
+      ),
+      description: 'Checking your swipe balance...',
+      duration: 1500,
+    });
+  };
+  const toastProfileCompletionRequired = () => {
+    toast({
+      title: t('discover.errors.profileCompletionRequired'),
+      description: (
+        <div className="flex items-center justify-between gap-3">
+          <span className="flex-1">
+            {t('discover.errors.profileCompletionMessage')}
+          </span>
+          {onNavigateToProfile && (
+            <button
+              type="button"
+              className="shrink-0 underline font-semibold"
+              onClick={onNavigateToProfile}
+            >
+              Profile
+            </button>
+          )}
+        </div>
+      ),
+      variant: 'destructive'
+    });
+  };
+
+  // A swipe that cannot count never leaves: the card springs back at once and the page says why, instead of the card
+  // flying away and the refusal arriving a moment later (with the card coming back after a second). Same numbers and the
+  // same order as handleLike / executePassLogic: not loaded yet, then (for a real profile) the profile-completion rule,
+  // then the daily limit. An ad is skipped, not counted, so it is never refused for those two.
+  type SwipeRefusal = 'loading' | 'completion' | 'limit';
+  const swipeRefusal = (): SwipeRefusal | null => {
+    const card = potentialMatches[currentIndex];
+    if (!card) return null;
+    if (!hasLoadedSwipeCountFromDb || todaySwipeCount === null || (!premiumResolved && !premiumActive)) return 'loading';
+    if (isAd(card)) return null;
+    const effective = todaySwipeCount + pendingSwipesRef.current;
+    if (effectiveProfileCompletion < PROFILE_COMPLETION_REQUIRED_PERCENT && effective >= PROFILE_COMPLETION_GRACE_SWIPES) return 'completion';
+    return effective >= (premiumActive ? PREMIUM_DAILY_SWIPE_LIMIT : FREE_DAILY_SWIPE_LIMIT) ? 'limit' : null;
+  };
+
   // One gesture core for touch, mouse and keyboard (see discover/useCardSwipe). The card
   // movement, fly-off and spring-back are written straight to the DOM, so they never wait on
   // React; the coarse UI state below is pushed as a transition so this very large page
@@ -4114,6 +4097,19 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     // profile has rendered (see the effect below). Before, it snapped back to centre showing the old profile for a
     // frame, then switched - a flicker on every swipe.
     holdAfterCommit: true,
+    // Checked at the moment of release (see swipeRefusal): a refused swipe springs back and the page says why.
+    canCommit: () => swipeRefusal() === null,
+    onRefuse: () => {
+      const why = swipeRefusal();
+      if (why === 'limit') {
+        haptic('warning'); // the card did not leave and the day is used up: say so with the hand, not only the screen
+        setIsOutOfSwipes(true);
+      } else if (why === 'completion') {
+        toastProfileCompletionRequired(); // a destructive toast: it brings its own touch
+      } else if (why === 'loading') {
+        toastSwipeBalanceLoading(); // quiet: the balance is simply not here yet
+      }
+    },
   });
   const cardSwipeHandlers = cardSwipe.handlers;
   const settleSwipedCard = cardSwipe.settle;
@@ -4995,15 +4991,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     // cached status already makes premiumActive true) - otherwise a fast DB-count load racing
     // ahead of a slower premium check would get evaluated against the free cap.
     if (!hasLoadedSwipeCountFromDb || todaySwipeCount === null || (!premiumResolved && !premiumActive)) {
-      toast({
-        title: (
-          <span className="inline-flex items-center gap-1.5">
-            <Loader2 className="w-4 h-4 animate-spin" /> One Moment
-          </span>
-        ),
-        description: 'Checking your swipe balance...',
-        duration: 1500,
-      });
+      toastSwipeBalanceLoading();
       return;
     }
 
@@ -5040,26 +5028,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         todaySwipeCount,
         effectiveSwipeCount,
       });
-      toast({
-        title: t('discover.errors.profileCompletionRequired'),
-        description: (
-          <div className="flex items-center justify-between gap-3">
-            <span className="flex-1">
-              {t('discover.errors.profileCompletionMessage')}
-            </span>
-            {onNavigateToProfile && (
-              <button
-                type="button"
-                className="shrink-0 underline font-semibold"
-                onClick={onNavigateToProfile}
-              >
-                Profile
-              </button>
-            )}
-          </div>
-        ),
-        variant: 'destructive'
-      });
+      toastProfileCompletionRequired();
       return;
     }
 
@@ -5069,6 +5038,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
     // Block purely based on the authoritative swipe count.
     if (effectiveSwipeCount >= swipeLimit) {
+      haptic('warning'); // the card was thrown and refused: say so with the hand, not only the screen
       setIsOutOfSwipes(true);
       return;
     }
@@ -5140,6 +5110,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         if (server.available && server.limitReached) {
           // Refused by the server: the swipe didn't happen. Show the real count and let the card come back.
           reconcileSwipeCountFromServer(server.usage);
+          haptic('warning');
           setIsOutOfSwipes(true);
           locallySwipedProfileIds.current.delete(likedId);
           persistSwipedIds();
@@ -5332,15 +5303,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     // cached status already makes premiumActive true) - otherwise a fast DB-count load racing
     // ahead of a slower premium check would get evaluated against the free cap.
     if (!hasLoadedSwipeCountFromDb || todaySwipeCount === null || (!premiumResolved && !premiumActive)) {
-      toast({
-        title: (
-          <span className="inline-flex items-center gap-1.5">
-            <Loader2 className="w-4 h-4 animate-spin" /> One Moment
-          </span>
-        ),
-        description: 'Checking your swipe balance...',
-        duration: 1500,
-      });
+      toastSwipeBalanceLoading();
       return;
     }
 
@@ -5369,26 +5332,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         todaySwipeCount,
         effectiveSwipeCount,
       });
-      toast({
-        title: t('discover.errors.profileCompletionRequired'),
-        description: (
-          <div className="flex items-center justify-between gap-3">
-            <span className="flex-1">
-              {t('discover.errors.profileCompletionMessage')}
-            </span>
-            {onNavigateToProfile && (
-              <button
-                type="button"
-                className="shrink-0 underline font-semibold"
-                onClick={onNavigateToProfile}
-              >
-                Profile
-              </button>
-            )}
-          </div>
-        ),
-        variant: 'destructive'
-      });
+      toastProfileCompletionRequired();
       return;
     }
 
@@ -5398,6 +5342,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
     // Block purely based on the authoritative swipe count.
     if (effectiveSwipeCount >= swipeLimit) {
+      haptic('warning'); // the card was thrown and refused: say so with the hand, not only the screen
       setIsOutOfSwipes(true);
       return;
     }
@@ -5462,6 +5407,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         const serverCounted = server.available && !server.error;
         if (server.available && server.limitReached) {
           reconcileSwipeCountFromServer(server.usage);
+          haptic('warning');
           setIsOutOfSwipes(true);
           locallySwipedProfileIds.current.delete(passedId);
           persistSwipedIds();
@@ -5622,6 +5568,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
           if (refundOk) bumpLocalSwipeCount(-1);
         }
       }
+      haptic('medium'); // the undo landed
       // Find the passed user data and bring them back to the front
       const passedUserData = potentialMatches.find(match => match.id === lastPassedUser.user_id);
       
@@ -5973,160 +5920,15 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
   // it, well before its own 5s timer was up. It's plain JSX computed off
   // state, not a hook, so it's safe to build here ahead of the conditionals.
   // Suppressed while the user is genuinely out of swipes - this overlay's
-  // z-[9999] otherwise visually covers the "out of swipes" modal for its
+  // z-[10000] otherwise visually covers the "out of swipes" modal for its
   // first ~5s (pointerEvents:none means the modal is still clickable
   // underneath, but the user can't read its message or see its buttons
   // during that window, which reads as the message not showing at all).
   const swipeGuideOverlay = showSwipeGuide && !isOutOfSwipes ? (
-    // Interactive, and fully self-contained: dragging this overlay moves ONLY
-    // its own tagline+icons card (guideDrag/guideExitDir below), never the
-    // real card underneath (no cardElRef, no handleLike/handlePass involved
-    // anywhere in this). Swiping it far enough sends it flying off screen and
-    // dismisses the guide for good; a short drag just snaps it back to
-    // center. Either way the real card is never touched, so this can never
-    // count as an actual like/pass.
-    <div
-      // Plain absolute inset-0, same pattern as the "Double Date coming
-      // soon" overlay a few lines below - both need to render as a child of
-      // discover-container (position: relative, h-full w-full), not fixed
-      // to the viewport. discover-container's own height already excludes
-      // MainApp's small paddingBottom gap above the nav (that gap only
-      // applies to the dripcheck tab - see the "Small breathing room"
-      // comment in MainApp.tsx), because it's sized via ordinary
-      // percentage-height inheritance through normal-flow ancestors, not a
-      // fixed/calc'd offset - so inset-0 here lands in exactly the same
-      // place the real card's own edges do, gap included, automatically.
-      //
-      // z-[10000], one above DiscoverTopBar's z-[9999]: DiscoverTopBar
-      // portals its filter icon/category tabs to document.body as a later
-      // DOM sibling of the whole app root, so on an equal z-index it wins
-      // the paint-order tie and shows through on top of this overlay's top
-      // strip. A strictly higher z-index here removes the tie instead of
-      // depending on DOM order.
-      className="absolute inset-0 z-[10000]"
-      onTouchStart={handleGuideTouchStart}
-      onTouchMove={handleGuideTouchMove}
-      onTouchEnd={handleGuideTouchEnd}
-      onMouseDown={handleGuideMouseDown}
-    >
-      <style>{`
-        @keyframes swipeGuideIn {
-          0% { opacity: 0; transform: scale(0.9) translateY(12px); }
-          100% { opacity: 1; transform: scale(1) translateY(0); }
-        }
-        @keyframes ringPulseWhite {
-          0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.35); }
-          70% { box-shadow: 0 0 0 14px rgba(255, 255, 255, 0); }
-          100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
-        }
-        @keyframes ringPulseRed {
-          0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.45); }
-          70% { box-shadow: 0 0 0 14px rgba(225, 29, 72, 0); }
-          100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0); }
-        }
-        @keyframes handSwipeNudge {
-          0%, 100% { transform: translateX(-13px); opacity: 0.7; }
-          50% { transform: translateX(13px); opacity: 1; }
-        }
-        .swipe-guide-card {
-          animation: swipeGuideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-        .swipe-guide-icon-left {
-          animation: ringPulseWhite 1.6s ease-out infinite;
-        }
-        .swipe-guide-icon-right {
-          animation: ringPulseRed 1.6s ease-out infinite;
-        }
-        .swipe-guide-hand-icon { animation: handSwipeNudge 1.8s ease-in-out infinite; }
-      `}</style>
-      {/* This is the whole "card" being swiped - the dark blurred scrim itself,
-          with a visible border around it, not just the tagline/icons floating
-          on a static backdrop. It carries the drag transform, so the entire
-          blurred surface follows the finger and flies off screen together,
-          the same way the real photo card does. */}
-      <div
-        className="absolute inset-0 flex items-center justify-center"
-        style={{
-          background: 'rgba(0,0,0,0.62)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-          border: '2px solid rgba(236,72,153,0.65)',
-          borderRadius: 24,
-          ...(guideExitDir
-            ? {
-                transform: `translate3d(${guideExitDir === 'right' ? window.innerWidth * 1.2 : -window.innerWidth * 1.2}px, ${guideDrag.y}px, 0) rotate(${guideExitDir === 'right' ? 24 : -24}deg)`,
-                transition: 'transform 0.3s ease-out, opacity 0.3s ease-out',
-                opacity: 0,
-              }
-            : {
-                transform: `translate3d(${guideDrag.x}px, ${guideDrag.y}px, 0) rotate(${guideDrag.x * 0.06}deg)`,
-                transition: guideDrag.x === 0 && guideDrag.y === 0 ? 'transform 0.2s ease-out' : 'none',
-              }),
-        }}
-      >
-      <div className="swipe-guide-card flex flex-col items-center gap-5">
-        <p
-          className="font-brush text-center text-white font-bold px-8"
-          style={{ textShadow: '0 2px 10px rgba(0,0,0,0.6)', maxWidth: 320, fontSize: '26px' }}
-        >
-          Love awaits — a beautiful journey begins by swiping on DripLove.
-        </p>
-        {/* Subtle cue between the message and the buttons, replacing the
-            previous large side arrows: a thin curved double-headed arrow
-            with a small hand icon riding along it, nudging left-right, plus
-            a short caption. The X/heart pair below is unchanged - it's
-            teaching the real actions, not decoration. */}
-        <div className="flex flex-col items-center gap-2">
-          <div
-            className="relative flex items-center justify-center"
-            style={{ width: 72, height: 28, filter: 'drop-shadow(0 0 6px rgba(255,255,255,0.45))' }}
-          >
-            <svg width="72" height="28" viewBox="0 0 72 28" fill="none" className="absolute inset-0 text-white/70">
-              <path d="M8 16 Q36 2 64 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-              <path d="M8 16 L13.5 12 M8 16 L13.5 20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M64 16 L58.5 12 M64 16 L58.5 20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <Hand
-              className="swipe-guide-hand-icon absolute w-4 h-4 text-white"
-              style={{ top: 0 }}
-              strokeWidth={2}
-            />
-          </div>
-          <p
-            className="text-white/85 text-[13px] font-medium tracking-wide"
-            style={{ textShadow: '0 1px 6px rgba(0,0,0,0.5)' }}
-          >
-            Swipe to connect
-          </p>
-        </div>
-        <div className="flex flex-row items-center gap-6">
-          <div
-            className="swipe-guide-icon-left rounded-full flex items-center justify-center shrink-0"
-            style={{
-              width: 72,
-              height: 72,
-              background: 'rgba(255,255,255,0.95)',
-              boxShadow: '0 4px 20px rgba(0,0,0,0.4)',
-            }}
-          >
-            <X className="w-9 h-9" style={{ color: '#ef4444' }} strokeWidth={3} />
-          </div>
-          <div className="w-4" />
-          <div
-            className="swipe-guide-icon-right rounded-full flex items-center justify-center shrink-0"
-            style={{
-              width: 72,
-              height: 72,
-              background: '#e11d48',
-              boxShadow: '0 4px 20px rgba(225,29,72,0.5)',
-            }}
-          >
-            <Heart className="w-9 h-9" style={{ color: 'white' }} strokeWidth={0} fill="white" />
-          </div>
-        </div>
-      </div>
-      </div>
-    </div>
+    // Self-contained (see discover/SwipeGuide): it is swiped with its own gesture engine and has no access to the
+    // deck, so it can never count as a like / pass. It renders `absolute inset-0` at z-[10000] (above the top
+    // bar's 9999) wherever this element is placed, so it must stay a child of the discover container.
+    <SwipeGuide onDismiss={dismissSwipeGuide} />
   ) : null;
 
 

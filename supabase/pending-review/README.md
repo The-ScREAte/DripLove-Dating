@@ -31,3 +31,14 @@ move it into `supabase/migrations/` (same name without `_for_review`) and run it
 
 ## Applied 2026-11-28
 `20261128120000_icebreakers_weekly_24h` was approved by the owner and applied; it now lives in `supabase/migrations/`.
+
+
+## A reply to a hello is a match, one queue rule, like-back push (added 2026-12-09)
+Three files, **in this order**, each run as ONE batch (SQL editor "Run", `supabase db push` or `apply_migration`), not statement by statement:
+1. `20261209000000_icebreaker_reply_is_a_match_for_review.sql` - when the person a hello was sent to replies in the chat, the hello becomes a REAL mutual like (their like is recorded, not charged to their daily limit), and the person who said hi first gets one "It's a match" push. Also adds the missing like for hellos answered before this fix (2 on production today). A failure inside never blocks the reply.
+2. `20261209010000_queue_rules_one_source_of_truth_for_review.sql` - `queue_hidden_ids()`, the ONE definition of who is never shown to a member (liked, recently passed, matched, blocked either way, cool-down, waiting or declined hello); the deck, both Circle overloads, Sign and Energy subtract it on the server instead of trusting the phone's list; a like-back also answers a waiting hello. Patches the live function bodies by exact text and aborts, changing nothing, if a body is not what was reviewed.
+3. (optional) `20261209020000_icebreaker_like_back_push_for_review.sql` - the person who said hi first also gets the "It's a match" push when the other person likes back instead of replying. A product choice, so it is its own file.
+
+Tested 2026-12-09 on a local replica (PostgreSQL 17.4) holding byte-identical copies of the live function bodies and ACLs: every check passed, the files are idempotent, and the replica could not show real concurrency, `pg_net` delivery or RLS. Run each file's VERIFY queries afterwards, then do a real test with two TEST accounts.
+Apply file 2 **before** `supabase/migrations_staged/20261201000000_profiles_column_privacy.sql`: that file renames the same RPCs, so the queue patch would abort.
+After applying, move each file to `supabase/migrations/` without the `_for_review` suffix.

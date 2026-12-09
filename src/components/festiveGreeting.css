@@ -1,4 +1,6 @@
-/* Festive greeting popup: dim backdrop + one light card. */
+/* Festive greeting popup: dim backdrop + one light card.
+   Motion = the shared pop-up vocabulary in src/motion.css (tokens, so lite/reduced tiers apply): the backdrop fades,
+   the card rises with the one celebratory overshoot (--dl-ease-spring). */
 .dl-festive {
   position: fixed;
   inset: 0;
@@ -8,7 +10,7 @@
   justify-content: center;
   padding: calc(env(safe-area-inset-top, 0px) + 20px) 20px calc(env(safe-area-inset-bottom, 0px) + 20px);
   background: radial-gradient(90% 70% at 50% 45%, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.74));
-  animation: dlFestiveFade 220ms ease-out backwards;
+  animation: dl-fade var(--dl-dur) var(--dl-ease-out) backwards;
 }
 .dl-festive__card {
   position: relative;
@@ -21,7 +23,7 @@
   background: radial-gradient(120% 90% at 50% 0%, #9b1055 0%, #5a0a33 55%, #2a0216 100%);
   border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  animation: dlFestivePop 460ms cubic-bezier(0.34, 1.4, 0.5, 1) backwards;
+  animation: dl-modal-spring var(--dl-dur-slow) var(--dl-ease-spring) backwards;
 }
 .dl-festive[data-season='christmas'] .dl-festive__card { background: radial-gradient(120% 90% at 50% 0%, #a3182f 0%, #5c0f2c 55%, #0d1c36 100%); }
 .dl-festive[data-season='newyear'] .dl-festive__card { background: radial-gradient(120% 90% at 50% 0%, #9a1568 0%, #4c1266 55%, #16093a 100%); }
@@ -58,7 +60,7 @@
   color: #fff;
   background: linear-gradient(135deg, #ff4fa3, #9b3cff);
   box-shadow: 0 8px 22px rgba(255, 79, 163, 0.35);
-  transition: transform 120ms ease-out, filter 120ms ease-out;
+  transition: transform var(--dl-dur-fast) var(--dl-ease-out), filter var(--dl-dur-fast) var(--dl-ease-out);
 }
 .dl-festive__btn:active { transform: scale(0.97); filter: brightness(0.95); }
 .dl-festive__x {
@@ -74,7 +76,10 @@
   border-radius: 50%;
   color: rgba(255, 255, 255, 0.8);
   background: rgba(255, 255, 255, 0.12);
+  transition: transform var(--dl-dur-fast) var(--dl-ease-out), background-color var(--dl-dur-fast) var(--dl-ease-out);
 }
+/* pressed on touch-DOWN, not on release */
+.dl-festive__x:active { transform: scale(0.9); background: rgba(255, 255, 255, 0.22); }
 
 .dl-festive__particles { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .dl-festive__glyph, .dl-festive__confetti { position: absolute; top: 0; animation: dlFestiveFall var(--dur, 6s) linear var(--delay, 0s) infinite; }
@@ -82,8 +87,6 @@
 .dl-festive__glyph { line-height: 1; opacity: 0.6; }
 .dl-festive__particles--up .dl-festive__glyph { top: auto; bottom: 0; animation-name: dlFestiveRise; }
 
-@keyframes dlFestiveFade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes dlFestivePop { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.95); } to { opacity: 1; transform: none; } }
 @keyframes dlFestiveFall {
   0% { transform: translate3d(0, -20px, 0) rotate(0deg); opacity: 0; }
   12% { opacity: 0.85; }
@@ -103,8 +106,10 @@
 /* weaker phones: half the particles; reduced motion: still */
 html[data-motion='lite'] .dl-festive__particles > :nth-child(n + 5) { display: none; }
 html[data-motion='lite'] .dl-festive__logo { animation: none; }
+html[data-motion='reduced'] .dl-festive, html[data-motion='reduced'] .dl-festive__card, html[data-motion='reduced'] .dl-festive__logo { animation: none; }
 html[data-motion='reduced'] .dl-festive__glyph, html[data-motion='reduced'] .dl-festive__confetti { animation: none; opacity: 0.3; top: 12%; }
 @media (prefers-reduced-motion: reduce) {
   .dl-festive, .dl-festive__card, .dl-festive__logo { animation: none; }
   .dl-festive__glyph, .dl-festive__confetti { animation: none; opacity: 0.3; top: 12%; }
+  .dl-festive__btn, .dl-festive__x { transition: none; }
 }

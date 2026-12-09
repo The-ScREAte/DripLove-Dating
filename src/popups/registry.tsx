@@ -42,6 +42,8 @@ interface MatchPayload {
   matchedUserId: string;
   matchedUserName: string;
   matchedUserImage?: string;
+  /** Made by replying to a hello: the person is already in the chat. */
+  afterReply?: boolean;
 }
 registerPopup<MatchPayload>(
   { id: 'match', tier: 'transactional', userInitiated: true, ignoreDataReady: true, ttlMs: 5 * 60_000 },
@@ -58,6 +60,7 @@ registerPopup<MatchPayload>(
         matchedUserName={payload.matchedUserName}
         matchedUserImage={payload.matchedUserImage}
         matchedUserId={payload.matchedUserId}
+        afterReply={payload.afterReply}
         onClose={() => {
           close('dismissed');
           askForRating();
@@ -82,7 +85,7 @@ registerPopup<PremiumPayload>(
   { id: 'premium-upgrade', tier: 'transactional', userInitiated: true, ignoreDataReady: true, ttlMs: 30_000 },
   ({ payload, close, services }: PopupRenderArgs<PremiumPayload>) => (
     <div
-      className="fixed inset-0 z-[60] overflow-y-auto bg-black"
+      className="fixed inset-0 z-[60] overflow-y-auto bg-black dl-view-in"
       style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <PremiumUpgrade

@@ -357,8 +357,12 @@ html[data-dl-hidden] .dl-boost-btn[data-state="active"] .dl-seal-edge { animatio
   color: #fff;
   text-align: left;
   -webkit-tap-highlight-color: transparent;
-  animation: dl-boost-pop-in 380ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+  /* shared pop-up vocabulary (src/motion.css): a celebratory pill gets the one small overshoot. "backwards" (not
+     "both") so the pressed state below is not pinned under a held final keyframe. */
+  animation: dl-boost-pop-in var(--dl-dur-slow) var(--dl-ease-spring) backwards;
+  transition: transform var(--dl-dur-fast) var(--dl-ease-out);
 }
+.dl-boost-pop:active { transform: scale(0.97); }
 @keyframes dl-boost-pop-in {
   0% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.96); }
   100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }

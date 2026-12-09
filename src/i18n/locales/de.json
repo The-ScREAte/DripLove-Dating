@@ -316,7 +316,10 @@
       "swipeLeft": "Nach links swipen",
       "like": "Gefällt mir",
       "swipeRight": "Nach rechts swipen",
-      "tapToClose": "Tippe irgendwo zum Schließen"
+      "tapToClose": "Tippe irgendwo zum Schließen",
+      "tagline": "Die Liebe wartet — eine wunderbare Reise beginnt mit einem Swipe auf DripLove.",
+      "caption": "Swipe, um dich zu verbinden",
+      "gotIt": "Du hast es raus"
     },
     "likeOverlay": "GEFÄLLT MIR",
     "nopeOverlay": "NEIN",
@@ -385,7 +388,9 @@
       "funQuestions": "Kleine Fragen",
       "funFact": "Fun Fact",
       "perfectDate": "Perfektes erstes Date",
-      "lastGoogled": "Zuletzt gegoogelt"
+      "lastGoogled": "Zuletzt gegoogelt",
+      "topArtist": "Top-Artist: {{artists}}",
+      "topArtists": "Top-Artists: {{artists}}"
     },
     "modeForYou": "Für dich",
     "modeSignMatch": "Sign Match",
@@ -397,7 +402,11 @@
     "refreshFailedDesc": "Prüfe deine Verbindung und versuche es erneut.",
     "adjustFilters": "Filter anpassen",
     "playGames": "Spiele spielen",
-    "tryPremiumFree": "Premium kostenlos testen"
+    "tryPremiumFree": "Premium kostenlos testen",
+    "caption": {
+      "sharedInterest": "Ihr mögt beide {{interest}}",
+      "youBothLike": "Ihr mögt beide"
+    }
   },
   "matches": {
     "title": "Matches",
@@ -660,7 +669,11 @@
     "contactSupport": "Kontaktieren Sie unser Support-Team bei Fragen oder Hilfe:",
     "termsOfService": "Nutzungsbedingungen",
     "privacyPolicy": "Datenschutzrichtlinie",
-    "cancelSubscription": "Abonnement kündigen"
+    "cancelSubscription": "Abonnement kündigen",
+    "sounds": "Töne",
+    "soundsHint": "Kleine Töne bei Matches und Nachrichten.",
+    "touchFeedback": "Haptisches Feedback",
+    "touchFeedbackHint": "Ein sanftes Vibrieren bei Matches, Likes und gesendeten Nachrichten."
   },
   "errors": {
     "noUserData": "Keine Benutzerdaten",
@@ -1004,7 +1017,8 @@
     "itsAMatch": "Es ist ein Match! 🎉",
     "youAndLikedEachOther": "Du und {{name}} mögen sich gegenseitig!",
     "startChatting": "Chat Starten",
-    "keepSwiping": "Weiter Swipen"
+    "keepSwiping": "Weiter Swipen",
+    "keepChatting": "Weiter chatten"
   },
   "privacyPolicy": {
     "title": "DripLove Datenschutzrichtlinie",
@@ -1201,7 +1215,7 @@
       "artistPlaceholder": "z. B. Burna Boy",
       "link": "Teile einen Song oder eine Playlist",
       "linkHelp": "Er spielt direkt auf deinem Profil.",
-      "linkInvalid": "Füge einen Spotify-, Apple-Music-, YouTube- oder SoundCloud-Link ein."
+      "linkInvalid": "Füge einen Spotify-, Apple-Music-, YouTube-, SoundCloud-, Deezer-, Audiomack- oder TIDAL-Link ein."
     }
   },
   "circleUp": {
@@ -1470,5 +1484,27 @@
       "dance": "Ehrlich: tanzt du richtig gut oder tust du nur so? 💃",
       "love": "Wie fühlt sich für dich ein perfektes erstes Date an? 💕"
     }
+  },
+  "music": {
+    "theyLove": "Lieblingsmusik",
+    "music": "Musik",
+    "playTheirSong": "Song abspielen",
+    "playTheirSongOn": "Song auf {{provider}} abspielen",
+    "play": "{{label}} abspielen",
+    "playOn": "{{label}} auf {{provider}} abspielen",
+    "playerTitle": "{{provider}}-Player",
+    "tapToPlay": "Zum Abspielen tippen",
+    "tapToPlayOn": "{{provider}} - zum Abspielen tippen",
+    "close": "Player schließen",
+    "openIn": "In {{provider}} öffnen",
+    "openLink": "Link öffnen",
+    "loading": "Player wird geladen",
+    "loadError": "Der Player konnte nicht geladen werden",
+    "loadErrorHint": "Prüfe deine Verbindung und versuche es erneut.",
+    "loadSlow": "Das dauert etwas länger",
+    "loadSlowHint": "Prüfe deine Verbindung oder höre stattdessen in {{provider}}.",
+    "retry": "Erneut versuchen",
+    "cantPlay": "Dieser Link kann nicht in der App abgespielt werden",
+    "cantPlayHint": "Öffne ihn in deinem Browser oder in der passenden App."
   }
 }

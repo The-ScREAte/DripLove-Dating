@@ -344,7 +344,10 @@
       "swipeLeft": "Swipe Left",
       "like": "Like",
       "swipeRight": "Swipe Right",
-      "tapToClose": "Tap anywhere to close"
+      "tapToClose": "Tap anywhere to close",
+      "tagline": "Love awaits — a beautiful journey begins by swiping on DripLove.",
+      "caption": "Swipe to connect",
+      "gotIt": "You've got it"
     },
     "likeOverlay": "LIKE",
     "nopeOverlay": "NOPE",
@@ -414,7 +417,9 @@
       "funQuestions": "Fun questions",
       "funFact": "Fun fact",
       "perfectDate": "Perfect first date",
-      "lastGoogled": "Last thing I googled"
+      "lastGoogled": "Last thing I googled",
+      "topArtist": "Top artist: {{artists}}",
+      "topArtists": "Top artists: {{artists}}"
     },
     "modeForYou": "For You",
     "modeSignMatch": "Sign Match",
@@ -433,7 +438,11 @@
     "refreshFailedDesc": "Check your connection and try again.",
     "adjustFilters": "Adjust filters",
     "playGames": "Play games",
-    "tryPremiumFree": "Try Premium free"
+    "tryPremiumFree": "Try Premium free",
+    "caption": {
+      "sharedInterest": "You both like {{interest}}",
+      "youBothLike": "You both like"
+    }
   },
   "matches": {
     "matches": "Matches",
@@ -745,7 +754,11 @@
     "contactSupport": "Questions? Our team is happy to help:",
     "termsOfService": "Terms of Service",
     "privacyPolicy": "Privacy Policy",
-    "cancelSubscription": "Cancel Subscription"
+    "cancelSubscription": "Cancel Subscription",
+    "sounds": "Sounds",
+    "soundsHint": "Little sounds for matches and messages.",
+    "touchFeedback": "Touch feedback",
+    "touchFeedbackHint": "A soft buzz when you match, like and send."
   },
   "errors": {
     "noUserData": "Couldn't load your account",
@@ -1198,7 +1211,8 @@
     "itsAMatch": "It's a Match!",
     "youAndLikedEachOther": "You and {{name}} like each other.",
     "startChatting": "Say hello",
-    "keepSwiping": "Keep swiping"
+    "keepSwiping": "Keep swiping",
+    "keepChatting": "Keep chatting"
   },
   "privacyPolicy": {
     "title": "DripLove Privacy Policy",
@@ -1456,7 +1470,7 @@
       "artistPlaceholder": "e.g. Burna Boy",
       "link": "Share a song or playlist",
       "linkHelp": "It plays right on your profile.",
-      "linkInvalid": "Paste a Spotify, Apple Music, YouTube or SoundCloud link."
+      "linkInvalid": "Paste a Spotify, Apple Music, YouTube, SoundCloud, Deezer, Audiomack or TIDAL link."
     }
   },
   "circleUp": {
@@ -1845,5 +1859,27 @@
       "endedTitle": "Boost ended",
       "endedSubtitle": "You were seen first for {{count}} min"
     }
+  },
+  "music": {
+    "theyLove": "Music they love",
+    "music": "Music",
+    "playTheirSong": "Play their song",
+    "playTheirSongOn": "Play their song on {{provider}}",
+    "play": "Play {{label}}",
+    "playOn": "Play {{label}} on {{provider}}",
+    "playerTitle": "{{provider}} player",
+    "tapToPlay": "Tap to play",
+    "tapToPlayOn": "{{provider}} - tap to play",
+    "close": "Close player",
+    "openIn": "Open in {{provider}}",
+    "openLink": "Open link",
+    "loading": "Loading the player",
+    "loadError": "Couldn't load the player",
+    "loadErrorHint": "Check your connection and try again.",
+    "loadSlow": "This is taking a while",
+    "loadSlowHint": "Check your connection, or listen in {{provider}} instead.",
+    "retry": "Try again",
+    "cantPlay": "This link can't play inside the app",
+    "cantPlayHint": "Open it in your browser or its own app."
   }
 }

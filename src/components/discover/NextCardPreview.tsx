@@ -62,6 +62,8 @@ export const NextCardPreview: React.FC<NextCardPreviewProps> = React.memo(({
       data-next-card-preview
       // read by useCardSwipe, which reveals this card on the DOM the instant a swipe commits (see revealPreviews)
       data-revealed-radius={revealedRadius}
+      // ...and which raises it a little as the front card is pulled toward the commit line (setPreviewProgress)
+      data-rest-scale={REST_SCALE}
       className="absolute inset-0 overflow-hidden bg-black"
       style={{
         transform: `scale(${revealed ? 1 : REST_SCALE})`,
