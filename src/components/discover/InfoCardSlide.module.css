@@ -391,7 +391,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 16px;
+  padding: 9px 18px 9px 9px;
   min-height: 44px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.94);
@@ -400,6 +400,37 @@
   font-size: 14px;
   border: 0;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+  transition: transform var(--dl-dur-fast, 140ms) var(--dl-ease-out, ease-out);
+}
+/* the brand pink -> purple orb with the play triangle: the same glyph language as the chip on a photo */
+.playOrb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(135deg, hsl(var(--dl-brand-from, 330 81% 60%)), hsl(var(--dl-brand-to, 271 81% 56%)));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 8px rgba(236, 72, 153, 0.5);
+}
+.playOrb svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+  stroke: none;
+  margin-inline-start: 1px;
+}
+/* pressed at touch-down (pressHandlers sets data-pressed) */
+.playBtn[data-pressed] { transform: scale(0.97); }
+:global(html[data-motion='reduced']) .playBtn { transition: none; }
+:global(html[data-motion='reduced']) .playBtn[data-pressed] { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .playBtn { transition: none; }
+  .playBtn[data-pressed] { transform: none; }
 }
 
 /* Short phones (320x568, landscape): tighten so nothing is clipped */

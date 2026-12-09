@@ -1,0 +1,575 @@
+/* ------------------------------------------------------------------ *
+ * Music: the chip on a profile and the bottom sheet it opens.
+ *
+ * Dark glass + the brand pink -> purple, rounded, calm. Motion comes from the shared tokens in motion.css
+ * (--dl-ease-out, --dl-dur*, .dl-sheet / .dl-overlay); this file only adds what is specific to music.
+ * Transform + opacity only; no blur is animated (the sheet itself is opaque dark glass, so nothing re-samples the
+ * page behind it while it moves).
+ * ------------------------------------------------------------------ */
+
+/* ======================= the chip (caption / header) ======================= */
+
+.dl-music-chip {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  /* index.css gives every <button> min-height 44px on phones; the chip is 32px to look like its neighbours, and gets its
+     44px tap target from .dl-hit's ::after instead */
+  min-height: 0;
+  max-width: min(100%, 272px);
+  min-width: 0;
+  margin: 0;
+  padding: 0 6px 0 4px;
+  border: 0;
+  border-radius: 9999px;
+  color: #fff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  text-align: start;
+  text-shadow: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  background:
+    linear-gradient(135deg, rgb(244 114 182 / 0.3), rgb(168 85 247 / 0.22)),
+    rgb(14 8 24 / 0.46);
+  /* (the glow stays within ~8px: the caption's fold clips overflow, and a longer shadow ends in a hard edge) */
+  box-shadow: inset 0 0 0 1px rgb(249 168 212 / 0.5), 0 3px 9px -4px rgb(236 72 153 / 0.65);
+  transition:
+    transform var(--dl-dur-fast, 140ms) var(--dl-ease-out, ease-out),
+    box-shadow var(--dl-dur-fast, 140ms) var(--dl-ease-out, ease-out);
+}
+.dl-music-chip[data-size='md'] {
+  height: 36px;
+  font-size: 13.5px;
+  gap: 8px;
+  padding-inline-start: 5px;
+}
+/* "you both like music" - a brighter ring, same shape */
+.dl-music-chip[data-shared] {
+  box-shadow: inset 0 0 0 1.5px rgb(251 207 232 / 0.9), 0 3px 9px -4px rgb(236 72 153 / 0.75);
+}
+@media (hover: hover) {
+  .dl-music-chip:hover { box-shadow: inset 0 0 0 1px rgb(251 207 232 / 0.85), 0 3px 9px -4px rgb(236 72 153 / 0.8); }
+}
+.dl-music-chip[data-pressed],
+.dl-music-row[data-pressed],
+.dl-music-btn[data-pressed] {
+  transform: scale(0.97);
+}
+
+.dl-music-orb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, hsl(var(--dl-brand-from, 330 81% 60%)), hsl(var(--dl-brand-to, 271 81% 56%)));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 2px 8px rgb(236 72 153 / 0.55);
+}
+.dl-music-chip[data-size='md'] .dl-music-orb { width: 28px; height: 28px; }
+
+.dl-music-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dl-music-play {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.16);
+}
+.dl-music-play svg {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+  stroke: none;
+  margin-inline-start: 1px;
+}
+
+/* ======================= informational chip (no link to play) =======================
+   Looks like the other highlight chips (it IS one, with a music glyph) so it never reads as a button. */
+.dl-music-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: min(100%, 220px);
+  min-width: 0;
+}
+.dl-music-info svg { flex: none; width: 12px; height: 12px; color: rgb(249 168 212); }
+.dl-music-info > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A highlight the viewer picked too: brand-pink fill + a brighter ring + its icon. */
+.dl-chip.dl-chip-shared {
+  background: linear-gradient(135deg, rgb(244 114 182 / 0.4), rgb(168 85 247 / 0.28));
+  box-shadow: inset 0 0 0 1px rgb(251 207 232 / 0.78);
+}
+.dl-chip-shared svg { flex: none; width: 12px; height: 12px; color: rgb(251 207 232); }
+
+/* ======================= the row (details panel, favorites) ======================= */
+
+.dl-music-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  margin: 0;
+  padding: 8px 10px 8px 8px;
+  border: 0;
+  border-radius: 18px;
+  color: #fff;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  background: linear-gradient(135deg, rgb(244 114 182 / 0.18), rgb(168 85 247 / 0.12));
+  box-shadow: inset 0 0 0 1px rgb(244 114 182 / 0.3), inset 0 1px 0 rgb(255 255 255 / 0.06);
+  transition: transform var(--dl-dur-fast, 140ms) var(--dl-ease-out, ease-out);
+}
+.dl-music-row .dl-music-orb { width: 40px; height: 40px; }
+.dl-music-row__text { flex: 1 1 auto; min-width: 0; }
+.dl-music-row__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.25;
+  /* each line is ordered by its own script (Arabic title, English sub-line) but both sit on the SAME side of the row */
+  unicode-bidi: plaintext;
+}
+.dl-music-row__sub {
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: rgb(255 255 255 / 0.6);
+  unicode-bidi: plaintext;
+}
+.dl-music-row .dl-music-play {
+  width: 36px;
+  height: 36px;
+  background: linear-gradient(135deg, hsl(var(--dl-brand-from, 330 81% 60%)), hsl(var(--dl-brand-to, 271 81% 56%)));
+  box-shadow: 0 6px 16px -6px rgb(236 72 153 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.3);
+}
+.dl-music-row .dl-music-play svg { width: 14px; height: 14px; }
+
+/* a quiet "Open link" for a link the player cannot play (never dressed up as music) */
+.dl-music-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  margin-inline-start: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9999px;
+  color: rgb(251 207 232);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgb(255 255 255 / 0.1);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dl-music-open svg { width: 12px; height: 12px; }
+
+/* ======================= the sheet ======================= */
+
+/* The scrim and the sheet sit above everything that floats over the deck (top bar / dots / report button 9999, Undo
+   100000 is hidden while open) and below the match celebration (10050) and toasts. */
+.dl-music-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 10040;
+  background: rgb(8 4 16 / 0.68);
+}
+
+.dl-music-sheet {
+  position: fixed;
+  z-index: 10041;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin-inline: auto;
+  width: 100%;
+  max-width: 420px;
+  max-height: 92vh;
+  max-height: min(92dvh, 760px);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
+  border-radius: var(--dl-r-sheet, 28px) var(--dl-r-sheet, 28px) 0 0;
+  color: #fff;
+  outline: none;
+  /* Radix sets pointer-events:none on <body> while a modal dialog is open (a profile dialog in chat is one);
+     the sheet portals to <body>, so it must opt back in. */
+  pointer-events: auto;
+  background:
+    radial-gradient(120% 55% at 50% 0%, rgb(236 72 153 / 0.18), transparent 62%),
+    linear-gradient(180deg, #1d1228 0%, #0e0916 100%);
+  box-shadow:
+    0 -18px 50px -14px rgb(0 0 0 / 0.7),
+    inset 0 1px 0 rgb(255 255 255 / 0.1),
+    inset 0 0 0 1px rgb(244 114 182 / 0.12);
+}
+/* a swipe-dismissed sheet is already off the screen: its CSS exit would restart from rest and jump it back */
+.dl-music-sheet[data-swiped] { animation: none !important; }
+.dl-music-sheet[data-dragging] { will-change: transform; }
+
+/* wide screens: a floating card above the bottom edge instead of a full-bleed sheet */
+@media (min-width: 640px) {
+  .dl-music-sheet {
+    bottom: 20px;
+    border-radius: var(--dl-r-sheet, 28px);
+    padding-bottom: 6px;
+  }
+  .dl-sheet.dl-sheet-bottom.dl-music-sheet { --dl-sy: calc(100% + 40px); }
+}
+
+.dl-music-grab {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  cursor: grab;
+  touch-action: none;
+}
+.dl-music-grab::before {
+  content: '';
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.26);
+}
+
+.dl-music-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 8px 4px 20px;
+  touch-action: none;
+}
+.dl-music-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: rgb(var(--brand-rgb, 249 168 212));
+  background: rgb(var(--brand-rgb, 249 168 212) / 0.14);
+  box-shadow: inset 0 0 0 1px rgb(var(--brand-rgb, 249 168 212) / 0.5);
+}
+.dl-music-mark svg { width: 18px; height: 18px; }
+.dl-music-head__text { flex: 1 1 auto; min-width: 0; }
+.dl-music-eyebrow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  color: rgb(255 255 255 / 0.6);
+}
+.dl-music-title {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+/* 44px hit area around a 34px glass circle */
+.dl-music-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.dl-music-close > span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  transition: transform var(--dl-dur-fast, 140ms) var(--dl-ease-out, ease-out), background-color var(--dl-dur-fast, 140ms) var(--dl-ease-out, ease-out);
+}
+.dl-music-close svg { width: 16px; height: 16px; }
+/* a round focus ring (the global one is a rectangle around a circle) */
+.dl-music-close:focus-visible { outline: none; }
+.dl-music-close:focus-visible > span { box-shadow: 0 0 0 2px #0e0916, 0 0 0 4px rgb(236 72 153 / 0.95); }
+.dl-music-close[data-pressed] > span { transform: scale(0.92); background: rgb(255 255 255 / 0.18); }
+@media (hover: hover) {
+  .dl-music-close:hover > span { background: rgb(255 255 255 / 0.16); }
+}
+
+.dl-music-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px 20px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dl-music-now {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 14px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.dl-music-now .dl-music-now__eq {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgb(244 114 182 / 0.14);
+  box-shadow: inset 0 0 0 1px rgb(244 114 182 / 0.32);
+}
+.dl-music-now .dl-music-now__eq > span { height: 12px; }
+.dl-music-now__text {
+  min-width: 0;
+  unicode-bidi: plaintext;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.dl-music-embed {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.04);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+}
+.dl-music-embed[data-shape='video'] { aspect-ratio: 16 / 9; }
+.dl-music-embed iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  /* a dark page with a light embed otherwise gets an opaque white rectangle behind the rounded corners */
+  color-scheme: normal;
+}
+.dl-music-spotify { width: 100%; }
+.dl-music-spotify > * { border-radius: 16px; }
+
+/* while the player loads: the shared skeleton shimmer with the provider mark in the middle */
+.dl-music-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  pointer-events: none;
+  background: rgb(255 255 255 / 0.05);
+  transition: opacity var(--dl-dur, 220ms) var(--dl-ease-out, ease-out);
+}
+.dl-music-loading[data-done] { opacity: 0; }
+.dl-music-loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.07), transparent);
+  animation: dl-shimmer 1.4s var(--dl-ease-in-out, ease-in-out) infinite;
+}
+.dl-music-loading .dl-music-mark { width: 44px; height: 44px; opacity: 0.85; }
+
+/* load failed / slow: a calm message with a way out - never an empty box */
+.dl-music-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 12px 16px;
+  text-align: center;
+  background: rgb(14 8 24 / 0.92);
+}
+/* While the player loads, the message is laid over it. Once a message shows (slow / failed) it decides the height: the box is
+   at least as tall as the player but grows to fit the message (a 320px phone wraps the two buttons), and the player underneath
+   is taken out of the flow so it cannot hold the box open. */
+.dl-music-embed > .dl-music-state { position: absolute; inset: 0; }
+.dl-music-embed[data-status='slow'],
+.dl-music-embed[data-status='error'] {
+  height: auto !important;
+  min-height: var(--dl-embed-h, 152px);
+}
+.dl-music-embed[data-status='slow'] > iframe,
+.dl-music-embed[data-status='error'] > iframe,
+.dl-music-embed[data-status='slow'] > .dl-music-spotify,
+.dl-music-embed[data-status='error'] > .dl-music-spotify {
+  position: absolute;
+  inset: 0;
+}
+.dl-music-embed[data-status='slow'] > .dl-music-state,
+.dl-music-embed[data-status='error'] > .dl-music-state {
+  position: relative;
+  inset: auto;
+  min-height: var(--dl-embed-h, 152px);
+  box-sizing: border-box;
+}
+/* the same message when there is no player at all (a link we cannot play): a card in the normal flow */
+.dl-music-state--card {
+  padding: 18px 16px 16px;
+  border-radius: 16px;
+  background: rgb(14 8 24 / 0.7);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+}
+.dl-music-state__icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  color: rgb(249 168 212);
+  background: rgb(244 114 182 / 0.14);
+  box-shadow: inset 0 0 0 1px rgb(244 114 182 / 0.3);
+}
+.dl-music-state__icon svg { width: 17px; height: 17px; }
+/* a 320px phone has no room for the icon next to two stacked buttons: the words and the buttons say it all */
+@media (max-width: 359px) {
+  .dl-music-embed > .dl-music-state .dl-music-state__icon { display: none; }
+}
+.dl-music-state__title { font-size: 15px; font-weight: 650; line-height: 1.3; }
+.dl-music-state__hint { font-size: 13px; line-height: 1.35; color: rgb(255 255 255 / 0.6); }
+.dl-music-state__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+
+.dl-music-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 9999px;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  background: rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  transition: transform var(--dl-dur-fast, 140ms) var(--dl-ease-out, ease-out);
+}
+.dl-music-btn[data-primary] {
+  background: linear-gradient(135deg, hsl(var(--dl-brand-from, 330 81% 60%)), hsl(var(--dl-brand-to, 271 81% 56%)));
+  box-shadow: 0 8px 20px -8px rgb(236 72 153 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.3);
+}
+.dl-music-btn svg { width: 16px; height: 16px; }
+/* 40px to look at, 44px to tap */
+.dl-music-btn::after { content: ''; position: absolute; inset: -2px; }
+
+.dl-music-foot {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 4px 20px 0;
+}
+.dl-music-foot a,
+.dl-music-foot button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: rgb(255 255 255 / 0.62);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--dl-dur-fast, 140ms) var(--dl-ease-out, ease-out);
+}
+.dl-music-foot svg { width: 14px; height: 14px; }
+@media (hover: hover) {
+  .dl-music-foot button:hover { color: #fff; }
+}
+
+/* ======================= reduced motion ======================= */
+
+html[data-motion='reduced'] .dl-music-chip,
+html[data-motion='reduced'] .dl-music-row,
+html[data-motion='reduced'] .dl-music-btn,
+html[data-motion='reduced'] .dl-music-close > span,
+html[data-motion='reduced'] .dl-music-loading {
+  transition: none;
+}
+html[data-motion='reduced'] .dl-music-chip[data-pressed],
+html[data-motion='reduced'] .dl-music-row[data-pressed],
+html[data-motion='reduced'] .dl-music-btn[data-pressed] {
+  transform: none;
+}
+html[data-motion='reduced'] .dl-music-loading::after,
+html[data-motion='reduced'] .eq-bar {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dl-music-chip,
+  .dl-music-row,
+  .dl-music-btn,
+  .dl-music-close > span,
+  .dl-music-loading {
+    transition: none;
+  }
+  .dl-music-chip[data-pressed],
+  .dl-music-row[data-pressed],
+  .dl-music-btn[data-pressed] {
+    transform: none;
+  }
+  .dl-music-loading::after {
+    animation: none;
+  }
+}

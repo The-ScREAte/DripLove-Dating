@@ -7,3 +7,18 @@
 html[data-popup-blocking] .dl-under-popup {
   visibility: hidden;
 }
+
+/*
+ * The same for overlays that are not part of the popup queue (the music player sheet, via useOverlayOpen in
+ * src/components/music). data-overlay-open is a separate, ref-counted attribute on purpose: PopupHost rewrites
+ * data-popup-blocking whenever its own queue changes and would fight an overlay that set it.
+ * These controls fade out with the scrim arriving instead of vanishing in a frame, then stop being hit-testable.
+ */
+html[data-overlay-open] .dl-under-popup {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--dl-dur-fast, 140ms) var(--dl-ease-out, ease-out),
+    visibility 0s linear var(--dl-dur-fast, 140ms);
+}

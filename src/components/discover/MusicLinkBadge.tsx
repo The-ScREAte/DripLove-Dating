@@ -1,58 +1,17 @@
-import React, { useState } from 'react';
-import MusicPlayerModal from '../MusicPlayerModal';
-import EqualizerBars from './EqualizerBars';
+import React from 'react';
+import { MusicChip } from '../music/MusicChip';
 
 interface MusicLinkBadgeProps {
   link: string;
   label?: string;
-  // 'circle' = the standalone circular badge in the compact preview row
-  // (mirrors the Adinkra symbol badge). 'inline' = the small icon appended
-  // inside an existing Favorites chip.
+  // Kept so existing imports still type-check. 'circle' was the standalone 24px badge in the preview row and 'inline'
+  // the 10px glyph inside a Favorites chip; both are now the one labelled MusicChip (a real 44px tap target that says
+  // what it plays), so the value no longer changes anything.
   variant?: 'circle' | 'inline';
 }
 
-// A tappable music-link indicator - static until tapped (the actual
-// "now playing" pulse only happens inside MusicPlayerModal once playback
-// is confirmed, since this badge itself has no way to know if the track
-// is actually playing). Opens the in-app player on tap instead of
-// navigating away.
-const MusicLinkBadge = ({ link, label, variant = 'circle' }: MusicLinkBadgeProps) => {
-  const [showPlayer, setShowPlayer] = useState(false);
-
-  if (variant === 'inline') {
-    return (
-      <>
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); setShowPlayer(true); }}
-          aria-label="Play shared music in-app"
-          className="ml-0.5 inline-flex items-center text-pink-400 hover:text-pink-300 transition-colors"
-        >
-          <EqualizerBars />
-        </button>
-        {showPlayer && (
-          <MusicPlayerModal link={link} label={label} onClose={() => setShowPlayer(false)} />
-        )}
-      </>
-    );
-  }
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); setShowPlayer(true); }}
-        title={label}
-        aria-label="Play shared music in-app"
-        className="dl-chip flex items-center justify-center rounded-full w-6 h-6 shrink-0"
-      >
-        <EqualizerBars />
-      </button>
-      {showPlayer && (
-        <MusicPlayerModal link={link} label={label} onClose={() => setShowPlayer(false)} />
-      )}
-    </>
-  );
-};
+// Thin wrapper over the shared music chip (src/components/music): opens the shared player sheet on tap instead of
+// navigating away. The profile surfaces use MusicChip directly; this stays for anything that still imports the badge.
+const MusicLinkBadge = ({ link, label }: MusicLinkBadgeProps) => <MusicChip link={link} label={label} />;
 
 export default MusicLinkBadge;

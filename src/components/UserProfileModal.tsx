@@ -21,7 +21,8 @@ import { getCountriesList } from '@/constants/locationData';
 import { getDetailImageUrl } from '@/utils/imageOptimizer';
 import CachedImage from '@/components/common/CachedImage';
 import { calculateProfileCompletion } from '@/utils/profileCompletion';
-import { parseFavorites } from '@/constants/favorites';
+import { findPlayableMusic, musicChipLabel, parseFavorites } from '@/constants/favorites';
+import { MusicChip } from '@/components/music/MusicChip';
 import { withThumbnailPaths } from '@/utils/photoThumbnails';
 import { calculateAge } from '@/utils/dateUtils';
 import { formatHeightLabel } from '@/utils/profileFormat';
@@ -289,6 +290,8 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
   const showVerifiedBadge = profile ? calculateProfileCompletion(profile, userImages).showVerifiedBadge : false;
 
   const favorites = parseFavorites(profile?.favorites);
+  // Their music, if they shared a link the in-app player can play: a chip right under the name (see MusicChip).
+  const playableMusic = findPlayableMusic(favorites);
 
   const handleImageClick = (index: number) => {
     setSelectedImageIndex(index);
@@ -457,6 +460,12 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
                         <span className="ml-2">• {formatHeightLabel(profile.height_cm)}</span>
                       )}
                     </span>
+                  </div>
+                )}
+
+                {playableMusic?.link && (
+                  <div className="mt-3 flex justify-center">
+                    <MusicChip link={playableMusic.link} label={musicChipLabel(playableMusic)} size="md" />
                   </div>
                 )}
               </div>
@@ -844,6 +853,8 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
               <ProfileDetailsPanel
                 profile={{ ...profile, favorites: parseFavorites(profile?.favorites) }}
                 showFunQuestions
+                // the music chip under the name already plays their song: no second play row in Favorites
+                musicRows={false}
                 className="px-0 pb-0 pt-0"
               />
 

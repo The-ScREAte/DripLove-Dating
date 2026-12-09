@@ -20,6 +20,7 @@ import {
   orderCardsForNoPhotos,
 } from '../profile-card/infoCards';
 import { getViewerVibe } from '@/utils/viewerVibe';
+import { pinnedSharedInterests } from '@/constants/interestIcons';
 import { dayKey, mulberry32, seedFromString, seededShuffle } from '@/utils/seededRandom';
 
 // Re-exported so every existing import keeps working (the implementations moved to utils/seededRandom).
@@ -105,7 +106,7 @@ const personalitySliderLabel = (
 // relationship/family/communication/love-style traits, pets, a favorite (with
 // or without a share link), and lifestyle fillers. Not all of these are shown
 // at once - getPreviewHighlights below draws a handful out of this pool.
-const buildHighlightPool = (match: PotentialMatch): string[] => {
+export const buildHighlightPool = (match: PotentialMatch): string[] => {
   const pool: string[] = [];
 
   // DB json columns can hold unexpected shapes (e.g. {} instead of []) - a
@@ -164,10 +165,21 @@ const buildHighlightPool = (match: PotentialMatch): string[] => {
 // personality trait, language, hobby, favorite, whatever - instead of the
 // same two fields, or the same handful reshuffled and re-shown out of order.
 // Only repeats once every field in the pool has already been shown once.
-export const getPreviewHighlights = (match: PotentialMatch, variant: number = 0): string[] => {
+//
+// What the viewer and this person BOTH picked is pinned at the front of every page (max 3: exactly the icon badges
+// the Circle overview card advertised for them, same order), so the promise made on the overview is still there once the
+// profile is opened. The rotating chips follow, without repeating a pinned one. With no viewer interests loaded (or
+// none in common) nothing is pinned and the result is exactly what it always was.
+export const getPreviewHighlights = (
+  match: PotentialMatch,
+  variant: number = 0,
+  viewerInterests: unknown = getViewerVibe().interests
+): string[] => {
   const pool = buildHighlightPool(match);
-  const total = pool.length;
-  if (total === 0) return [];
+  if (pool.length === 0) return [];
+
+  const pinned = pinnedSharedInterests(match.interests, viewerInterests).filter((label) => pool.includes(label));
+  const pinnedSet = new Set(pinned);
 
   // Shuffle once per profile (not per variant) so paging through it below
   // advances through disjoint chunks instead of re-randomizing every tap.
@@ -178,16 +190,18 @@ export const getPreviewHighlights = (match: PotentialMatch, variant: number = 0)
     const j = Math.floor(rand() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
+  const rotating = pinnedSet.size > 0 ? shuffled.filter((label) => !pinnedSet.has(label)) : shuffled;
+  if (rotating.length === 0) return pinned;
 
   // Non-wrapping pages of 4: page 0 is items [0-3], page 1 is [4-7], etc, so
   // nothing repeats until every item has appeared once and the cycle restarts
   // from page 0 - no overlap between consecutive pages like a modulo-wrapped
-  // window would produce once `total` isn't a clean multiple of the page size.
+  // window would produce once the pool isn't a clean multiple of the page size.
   const pageSize = 4;
-  const pageCount = Math.ceil(total / pageSize);
+  const pageCount = Math.ceil(rotating.length / pageSize);
   const pageIndex = variant % pageCount;
   const startIdx = pageIndex * pageSize;
-  return shuffled.slice(startIdx, startIdx + pageSize);
+  return [...pinned, ...rotating.slice(startIdx, startIdx + pageSize)];
 };
 
 // Cycled per chip (by index) across the highlight-chip row on Discover, Liked

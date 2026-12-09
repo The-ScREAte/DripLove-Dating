@@ -9,9 +9,8 @@
 import type { PotentialMatch } from '@/types';
 import { PETS_OPTIONS } from '@/constants/profileTraits';
 import { FREE_OPENER_IDS } from '@/utils/icebreaker';
-import { findFavoriteWithLink } from '@/constants/favorites';
+import { findPlayableMusic, musicChipLabel } from '@/constants/favorites';
 import { getVibe, sharedVibe, hasShared } from '@/constants/vibe';
-import { isPlayableMusicLink } from '@/utils/musicLink';
 import { mulberry32, seedFromString, seededShuffle } from '@/utils/seededRandom';
 import { asList, displayValue, isSpecified, toTitleCase, traitText } from './profileCardUtils';
 
@@ -47,7 +46,9 @@ export interface InfoCardData {
   chips?: ChipRef[];
   extra?: number;
   artists?: string[];
+  /** A share link the in-app player can play (never an unplayable one), and what to call it ("Burna Boy - Last Last"). */
   musicLink?: string;
+  musicLabel?: string;
   musicShared?: boolean;
   traits?: Array<{ key: string; value: string }>;
   activity?: 'now' | 'today' | 'week' | null;
@@ -238,14 +239,16 @@ export function buildInfoCards(match: PotentialMatch, ctx: CardContext): InfoCar
   if (vibe.values.length > 0) {
     add(7 + jitter(), 'values', { name, chips: vibe.values.map((id) => ({ type: 'value' as const, id })) });
   }
-  const link = findFavoriteWithLink(match.favorites)?.link;
-  const playable = link && isPlayableMusicLink(link) ? link : undefined;
+  // Only a link the player can really play reaches the card (a movie link or a Boomplay link is not "their song").
+  const playableFavorite = findPlayableMusic(match.favorites);
+  const playable = playableFavorite?.link;
   if (vibe.genres.length > 0 || vibe.artists.length > 0 || playable) {
     add(8 + jitter(), 'music', {
       name,
       chips: vibe.genres.map((id) => ({ type: 'genre' as const, id })),
       artists: vibe.artists.slice(0, 3),
       musicLink: playable,
+      musicLabel: playable ? musicChipLabel(playableFavorite) || undefined : undefined,
       musicShared: sharedMusic,
     });
   }

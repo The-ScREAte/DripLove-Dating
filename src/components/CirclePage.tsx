@@ -149,7 +149,6 @@ import { fetchCircleTeaserPhotos } from '@/utils/circleTeaserPhotos';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import {
   Plane,
-  Clapperboard,
   Dumbbell,
   Palette,
   BadgeCheck,
@@ -159,22 +158,10 @@ import {
   PartyPopper,
   Handshake,
   Music,
-  Trophy,
-  BookOpen,
-  ChefHat,
-  Camera,
-  Disc3,
   Gamepad2,
-  Trees,
-  Cpu,
-  Shirt,
-  UtensilsCrossed,
   PawPrint,
   Share2,
   Compass,
-  Laugh,
-  Waves,
-  Mountain,
   Lock,
   RefreshCw,
   Crown,
@@ -192,31 +179,8 @@ import { isRecentlyOnline, SWIPE_ONLINE_WINDOW_MS } from '@/utils/onlineStatus';
 import ThumbnailImage from '@/components/common/ThumbnailImage';
 import { getGenderFilter } from '@/utils/genderPreference';
 import { recordProfileView } from '@/utils/profileViews';
-
-// One icon per interest tag (see src/constants/formData.ts) - shown as the
-// shared-thing badge on a card instead of spelling the interest out as text.
-const INTEREST_ICONS: Record<string, LucideIcon> = {
-  Travel: Plane,
-  Music: Music,
-  Movies: Clapperboard,
-  Sports: Trophy,
-  Reading: BookOpen,
-  Cooking: ChefHat,
-  Photography: Camera,
-  Dancing: Disc3,
-  Gaming: Gamepad2,
-  Art: Palette,
-  Fitness: Dumbbell,
-  Nature: Trees,
-  Technology: Cpu,
-  Fashion: Shirt,
-  Food: UtensilsCrossed,
-  Animals: PawPrint,
-  Adventure: Compass,
-  Comedy: Laugh,
-  Beach: Waves,
-  Mountains: Mountain,
-};
+// The "you both like" badges: the same map and the same selection the opened profile pins (so the two never disagree).
+import { interestIconFor, sharedInterestsWithIcon } from '@/constants/interestIcons';
 
 interface SharedTrait {
   icon: LucideIcon;
@@ -266,7 +230,10 @@ const getCompatibility = (me: ProfileTraits, other: ProfileTraits): Compatibilit
   // 1. Interests
   const myInterests = new Set(me.interests || []);
   const sharedInterests = (other.interests || []).filter((i) => myInterests.has(i));
-  sharedInterests.forEach((i) => { if (INTEREST_ICONS[i]) interestIcons.push({ icon: INTEREST_ICONS[i], label: i }); });
+  sharedInterestsWithIcon(other.interests, me.interests).forEach((i) => {
+    const icon = interestIconFor(i);
+    if (icon) interestIcons.push({ icon, label: i });
+  });
   if (sharedInterests.length > 0) matchedCategories += 1;
 
   // 2. Pets
@@ -699,9 +666,10 @@ const PeopleRow = ({
   // one "lucky swipe" among 3 locked previews).
   items: { p: CircleProfile; interestIcons: SharedTrait[]; percent: number; locked?: boolean }[];
   onSelect: (p: CircleProfile) => void;
-  // Interest icons only make sense on the "Similar interests" row - showing
-  // them on "Recommended for you" too was confusing since that row isn't
-  // specifically about shared interests.
+  // The shared-interest icons are part of the card itself, so EVERY row shows them (Recommended for you and Similar
+  // interests are the same card; only the people differ). They used to be Similar-only, which made the two rows look
+  // like two different designs. The opened profile always shows the same shared interests again (see
+  // getPreviewHighlights), so the card's promise is kept.
   showIcons?: boolean;
   onLockedTap?: () => void;
   // Appended after the real cards - see RefillCard.
@@ -2560,7 +2528,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
           <>
             <div className={entranceClass}>
               <div style={{ '--i': 0 } as React.CSSProperties}>
-                {renderCircleRow('recommended', 'Recommended for you', recommendedItems, recommendedBatch, false)}
+                {renderCircleRow('recommended', 'Recommended for you', recommendedItems, recommendedBatch, true)}
               </div>
               <div style={{ '--i': 1 } as React.CSSProperties}>
                 {renderCircleRow('similar', 'Similar interests', similarItems, similarBatch, true)}

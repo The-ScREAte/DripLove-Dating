@@ -22,7 +22,8 @@ export interface FavoriteEntry {
   genres?: string[];
 }
 
-import { VIBE_CATEGORY } from '@/constants/vibe';
+import { VIBE_CATEGORY, getVibe } from '@/constants/vibe';
+import { isPlayableMusicLink } from '@/utils/musicLink';
 
 /** The favorites a person can SEE and edit as favorites (the reserved Vibe entry is hidden). */
 export const displayFavorites = (favorites: readonly FavoriteEntry[] | undefined | null): FavoriteEntry[] =>
@@ -225,9 +226,63 @@ export const parseFavorites = (value: unknown): FavoriteEntry[] => {
   return vibe ? [...visible, vibe] : visible;
 };
 
-// The one favorite (if any) with a usable share link - used to decide
-// whether to show the compact 🎵-style link badge in the highlight row.
-export const findFavoriteWithLink = (favorites: FavoriteEntry[] | undefined | null): FavoriteEntry | null => {
+// ---------------------------------------------------------------------------
+// Music highlight: which favorite a card surfaces as "their music"
+// ---------------------------------------------------------------------------
+
+const isEntry = (f: unknown): f is FavoriteEntry => !!f && typeof f === 'object' && typeof (f as FavoriteEntry).category === 'string';
+
+const cleanText = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
+
+/**
+ * The favorite whose share link the in-app player can actually play. A Music favorite wins; failing that, any
+ * other favorite that carries a playable link. A link we cannot play (a movie trailer on Movies, a Boomplay link)
+ * is never returned, so it can never masquerade as "their music". Tolerates raw jsonb (garbage in, null out).
+ */
+export const findPlayableMusic = (favorites: unknown): FavoriteEntry | null => {
   if (!Array.isArray(favorites)) return null;
-  return favorites.find((f) => f?.link) || null;
+  const playable = favorites.filter((f): f is FavoriteEntry => isEntry(f) && typeof f.link === 'string' && isPlayableMusicLink(f.link));
+  return playable.find((f) => f.category === 'Music') ?? playable[0] ?? null;
+};
+
+/**
+ * The music a card should surface for this person, best first:
+ *   1. a favorite with a PLAYABLE link (the entry itself, link included) -> a play chip,
+ *   2. otherwise their music info without any link (the Music favorite's artist/album + top artists, plus the music
+ *      genres of their Vibe) as a synthesised `Music` entry -> an informational chip,
+ *   3. otherwise null.
+ */
+export const findMusicHighlight = (favorites: unknown): FavoriteEntry | null => {
+  const playable = findPlayableMusic(favorites);
+  if (playable) return playable;
+  if (!Array.isArray(favorites)) return null;
+  const music = favorites.find((f): f is FavoriteEntry => isEntry(f) && f.category === 'Music');
+  const detail = cleanText(music?.detail);
+  const topArtists = (Array.isArray(music?.topArtists) ? music.topArtists : []).map(cleanText).filter(Boolean).slice(0, 3);
+  const genres = getVibe(favorites).genres;
+  if (!detail && topArtists.length === 0 && genres.length === 0) return null;
+  return {
+    category: 'Music',
+    detail: detail || undefined,
+    topArtists: topArtists.length > 0 ? topArtists : undefined,
+    genres: genres.length > 0 ? genres : undefined,
+  };
+};
+
+// Kept under its old name so every call site (MatchCard, LikedMePage, ProfilePreviewModal, the info cards) needs no
+// edit. It used to return the first favorite with ANY link (a movie link became the "music" badge and opened a dead
+// end); it now returns the music highlight above: a playable link first, then link-free music info, else null.
+export const findFavoriteWithLink = (favorites: FavoriteEntry[] | undefined | null): FavoriteEntry | null =>
+  findMusicHighlight(favorites);
+
+/**
+ * Short label for a music favorite's chip: what they typed as their favorite artist / album ("Burna Boy - Last Last"),
+ * else their top artists ("Burna Boy · Tems"), else '' (the caller shows "Play their song").
+ */
+export const musicChipLabel = (favorite: FavoriteEntry | null | undefined): string => {
+  if (!favorite) return '';
+  const detail = cleanText(favorite.detail);
+  if (detail) return detail;
+  const artists = (Array.isArray(favorite.topArtists) ? favorite.topArtists : []).map(cleanText).filter(Boolean);
+  return artists.slice(0, 2).join(' · ');
 };

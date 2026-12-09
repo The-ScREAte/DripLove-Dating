@@ -16,7 +16,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { displayFavorites, favoriteEmoji, formatFavoriteLabel } from '@/constants/favorites';
+import { displayFavorites, favoriteEmoji, formatFavoriteLabel, musicChipLabel, type FavoriteEntry } from '@/constants/favorites';
 import {
   COMMUNICATION_STYLE_OPTIONS,
   FAMILY_PLANS_OPTIONS,
@@ -25,7 +25,8 @@ import {
   SOCIAL_MEDIA_OPTIONS,
 } from '@/constants/profileTraits';
 import { formatHeightLabel } from '@/utils/profileFormat';
-import MusicLinkBadge from '../discover/MusicLinkBadge';
+import { isPlayableMusicLink } from '@/utils/musicLink';
+import { MusicChip, MusicOpenLink } from '../music/MusicChip';
 import { CaptionPhotoCard } from './CaptionPhotoCard';
 import { SharedWithYou, VibeProfileSections } from './VibeSections';
 import { FactRow, LabelValueRow, PersonalityBar, ProfileSection, RowList, TraitChips } from './ProfileSection';
@@ -44,8 +45,25 @@ interface ProfileDetailsPanelProps {
   showFunQuestions?: boolean;
   /** When given, the "Break the ice" button sits at the top of the expanded details. */
   iceTarget?: IcebreakerTarget | null;
+  /**
+   * A favorite with a playable link becomes a labelled play row. Turn off where the screen already has its own music
+   * control (the chat profile shows a chip under the name), so the same song is not offered twice.
+   */
+  musicRows?: boolean;
   className?: string;
 }
+
+/** Second line of a music row: their top artists when they typed a title too, else nothing (the row adds the provider). */
+const musicRowSubtitle = (
+  favorite: FavoriteEntry,
+  tr: (key: string, fallback: string, vars?: Record<string, unknown>) => string
+): string | undefined => {
+  const artists = (favorite.topArtists ?? []).filter(Boolean);
+  if (!favorite.detail?.trim() || artists.length === 0) return undefined;
+  return artists.length === 1
+    ? tr('discover.matchCard.topArtist', 'Top artist: {{artists}}', { artists: artists[0] })
+    : tr('discover.matchCard.topArtists', 'Top artists: {{artists}}', { artists: artists.join(', ') });
+};
 
 /** Bio with a "Read more" toggle - long bios are never clipped, just folded. */
 const BioText: React.FC<{ text: string }> = ({ text }) => {
@@ -90,10 +108,13 @@ export const ProfileDetailsPanel: React.FC<ProfileDetailsPanelProps> = ({
   preferredLanguageName,
   showFunQuestions = false,
   iceTarget,
+  musicRows = true,
   className,
 }) => {
   const { t } = useTranslation();
   const label = (key: string, fallback: string) => t(`discover.matchCard.${key}`, fallback);
+  const tr = (key: string, fallback: string, vars?: Record<string, unknown>) =>
+    t(key, { defaultValue: fallback, ...(vars ?? {}) }) as string;
 
   const bio = profile.bio?.trim();
   const intent = relationshipIntentLabel(profile.relationship_intent, t as never);
@@ -119,6 +140,10 @@ export const ProfileDetailsPanel: React.FC<ProfileDetailsPanelProps> = ({
   const love = asList(profile.love_style);
   const interests = asList(profile.interests);
   const favorites = displayFavorites(asList(profile.favorites));
+  // Favorites whose link the in-app player can play get their own labelled row; every other favorite stays a chip
+  // (one with a link we cannot play keeps an honest "Open link" that leaves the app - it is never dressed up as music).
+  const playableFavorites = musicRows ? favorites.filter((f) => !!f.link && isPlayableMusicLink(f.link)) : [];
+  const otherFavorites = favorites.filter((f) => !playableFavorites.includes(f));
   const pets = asList(profile.pets);
   const languages = asList(profile.languages);
 
@@ -230,17 +255,35 @@ export const ProfileDetailsPanel: React.FC<ProfileDetailsPanelProps> = ({
 
       {favorites.length > 0 && (
         <ProfileSection title={label('favorites', 'Favorites')}>
-          <TraitChips
-            items={favorites.map((favorite) => (
-              <span className="inline-flex items-center gap-1.5">
-                <span aria-hidden="true">{favoriteEmoji(favorite.category)}</span>
-                <span>{formatFavoriteLabel(favorite)}</span>
-                {favorite.link && (
-                  <MusicLinkBadge link={favorite.link} label={formatFavoriteLabel(favorite)} variant="inline" />
-                )}
-              </span>
-            ))}
-          />
+          {playableFavorites.length > 0 && (
+            <div className={cn('space-y-2.5', otherFavorites.length > 0 && 'mb-3')}>
+              {playableFavorites.map((favorite) => (
+                <MusicChip
+                  key={`${favorite.category}-${favorite.link}`}
+                  variant="row"
+                  link={favorite.link as string}
+                  label={musicChipLabel(favorite)}
+                  subtitle={musicRowSubtitle(favorite, tr)}
+                />
+              ))}
+            </div>
+          )}
+          {otherFavorites.length > 0 && (
+            <TraitChips
+              items={otherFavorites.map((favorite) => {
+                // a link we cannot play gets a small "Open link" that may wrap under the label; a plain favorite keeps
+                // the one-line-with-emoji layout it always had
+                const external = !!favorite.link && !isPlayableMusicLink(favorite.link);
+                return (
+                  <span className={cn('inline-flex items-center gap-x-1.5', external && 'flex-wrap gap-y-1')}>
+                    <span aria-hidden="true">{favoriteEmoji(favorite.category)}</span>
+                    <span>{formatFavoriteLabel(favorite)}</span>
+                    {external && <MusicOpenLink link={favorite.link as string} />}
+                  </span>
+                );
+              })}
+            />
+          )}
         </ProfileSection>
       )}
 

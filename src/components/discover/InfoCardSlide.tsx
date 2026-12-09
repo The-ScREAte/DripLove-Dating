@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { placeShort } from '@/utils/countryShort';
 import { useTranslation } from 'react-i18next';
 import {
@@ -27,12 +27,15 @@ import {
   Search,
   Lightbulb,
   Cigarette,
+  Play,
 } from 'lucide-react';
 import type { InfoCard, ChipRef } from '../profile-card/infoCards';
 import { CARD_PALETTES } from '../profile-card/infoCards';
 import { relationshipIntentLabel } from '../profile-card/profileCardUtils';
 import { GENRE_OPTIONS, VALUE_OPTIONS, vibeLabel } from '@/constants/vibe';
-import MusicPlayerModal from '../MusicPlayerModal';
+import { useMusicPlayer } from '../music/useMusicPlayer';
+import { pressHandlers } from '../music/press';
+import { getMusicProvider } from '@/utils/musicLink';
 import IcebreakerButton from '../icebreaker/IcebreakerButton';
 import { openerLines } from '@/utils/icebreaker';
 import styles from './InfoCardSlide.module.css';
@@ -116,6 +119,38 @@ const TRAIT_LABELS: Record<string, [string, string]> = {
   pets: ['cards.lifestyle.pets', 'Pets'],
 };
 
+/** "Play their song": opens the one shared music player (the same sheet as the caption chip and the details row). */
+const PlayTheirSong: React.FC<{ link: string; label?: string; text: string; tr: Tr }> = ({ link, label, text, tr }) => {
+  const { show, sheet } = useMusicPlayer(link, label);
+  const provider = getMusicProvider(link);
+  return (
+    <div>
+      <button
+        type="button"
+        className={styles.playBtn}
+        aria-haspopup="dialog"
+        aria-label={
+          provider
+            ? label
+              ? tr('music.playOn', 'Play {{label}} on {{provider}}', { label, provider: provider.name })
+              : tr('music.playTheirSongOn', 'Play their song on {{provider}}', { provider: provider.name })
+            : undefined
+        }
+        onClick={(e) => {
+          // this card sits on the swipe deck: the tap is for the music, not for the next photo
+          e.stopPropagation();
+          show();
+        }}
+        {...pressHandlers}
+      >
+        <span className={styles.playOrb} aria-hidden="true"><Play /></span>
+        {text}
+      </button>
+      {sheet}
+    </div>
+  );
+};
+
 export interface InfoCardSlideProps {
   card: InfoCard;
 }
@@ -130,7 +165,6 @@ export const InfoCardSlide: React.FC<InfoCardSlideProps> = React.memo(({ card })
   const tr: Tr = (key, fallback, options) => t(key, { defaultValue: fallback, ...(options || {}) }) as string;
   const { data } = card;
   const palette = CARD_PALETTES[card.palette % CARD_PALETTES.length];
-  const [playing, setPlaying] = useState(false);
   const name = data.name || '';
 
   // Fit-to-space: dense cards on short phones scale down instead of colliding with the top bar / caption.
@@ -306,12 +340,7 @@ export const InfoCardSlide: React.FC<InfoCardSlideProps> = React.memo(({ card })
           )}
           {data.musicShared && <p className={styles.sub}>🎵 {tr('vibe.musicMatch', 'Music match - you have taste in common')}</p>}
           {data.musicLink && (
-            <div>
-              <button type="button" className={styles.playBtn} onClick={(e) => { e.stopPropagation(); setPlaying(true); }}>
-                ▶ {tr('cards.music.play', 'Play their song')}
-              </button>
-              {playing && <MusicPlayerModal link={data.musicLink} onClose={() => setPlaying(false)} />}
-            </div>
+            <PlayTheirSong link={data.musicLink} label={data.musicLabel} text={tr('cards.music.play', 'Play their song')} tr={tr} />
           )}
         </>
       );

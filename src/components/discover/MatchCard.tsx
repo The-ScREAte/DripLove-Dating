@@ -147,9 +147,11 @@ const MatchCard: React.FC<MatchCardProps> = ({
     }),
     [stableMatch, memoUserImages, viewerVibe, currentUserAdinkraSymbols, showVerifiedBadge, distanceKm]
   );
+  // (viewerVibe is a dependency because the first chips are the interests you and this person share - they must follow
+  // the viewer's interests if those load or change after the card is already on screen)
   const previewHighlights = useMemo(
-    () => getPreviewHighlights(stableMatch, currentSlide),
-    [stableMatch, currentSlide]
+    () => getPreviewHighlights(stableMatch, currentSlide, viewerVibe.interests),
+    [stableMatch, currentSlide, viewerVibe.interests]
   );
 
   // "Break the ice" under the info area: who it is for + the personal openers the starter card already worked out.
@@ -204,8 +206,8 @@ const MatchCard: React.FC<MatchCardProps> = ({
     return [ordered[start], ordered[(start + 1) % ordered.length]];
   }, [stableMatch, currentUserAdinkraSymbols, currentSlide]);
 
-  // A favorite carrying a share link (e.g. a music track/album) surfaces as
-  // its own circular badge in the compact preview row, mirroring signHighlights.
+  // Their music (findFavoriteWithLink): a favorite with a playable link becomes the labelled play chip on its own row of
+  // the caption (shown whether or not there is a bio); link-free artists / genres become an informational chip.
   const musicHighlight = useMemo(
     () => findFavoriteWithLink(stableMatch.favorites),
     [stableMatch]

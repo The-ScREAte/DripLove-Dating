@@ -1,12 +1,16 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { placeShort } from '@/utils/countryShort';
 import { useTranslation } from 'react-i18next';
 import { Heart, MapPin } from 'lucide-react';
-import { formatFavoriteLabel, type FavoriteEntry } from '@/constants/favorites';
+import type { FavoriteEntry } from '@/constants/favorites';
+import { INTEREST_ICONS } from '@/constants/interestIcons';
+import { vibeLabel } from '@/constants/vibe';
+import { useViewerVibe } from '@/utils/viewerVibe';
 import { formatHeightShort } from '@/utils/profileFormat';
 import { truncateChipLabel } from '../discover/MatchCardHelpers';
-import MusicLinkBadge from '../discover/MusicLinkBadge';
 import UserAdinkraDisplay from '../discover/UserAdinkraDisplay';
+import { MusicChip, MusicInfoChip } from '../music/MusicChip';
+import { buildCaptionModel, type CaptionChip, type CaptionMusic } from './captionModel';
 import { relationshipIntentLabel } from './profileCardUtils';
 import { BoostButton } from '../boost/BoostButton';
 
@@ -25,6 +29,10 @@ export interface ProfileCaptionProps {
   bio?: string | null;
   highlights: string[];
   signHighlights: string[];
+  /**
+   * The person's music (findFavoriteWithLink): a favorite with a PLAYABLE link -> a play chip, or just their artists /
+   * genres (no link) -> an informational chip. Shown on every photo, whether the caption is showing the bio or the chips.
+   */
   musicHighlight?: FavoriteEntry | null;
   /** Photo index; location / "looking for" alternate by photo. */
   currentSlide: number;
@@ -56,6 +64,51 @@ const CAPTION_SCRIM =
   'linear-gradient(to bottom, rgba(0,0,0,0.000) 0.0%, rgba(0,0,0,0.000) 5.0%, rgba(0,0,0,0.002) 10.0%, rgba(0,0,0,0.008) 15.0%, rgba(0,0,0,0.022) 20.0%, rgba(0,0,0,0.047) 25.0%, rgba(0,0,0,0.085) 30.0%, rgba(0,0,0,0.137) 35.0%, rgba(0,0,0,0.202) 40.0%, rgba(0,0,0,0.280) 45.0%, rgba(0,0,0,0.366) 50.0%, rgba(0,0,0,0.456) 55.0%, rgba(0,0,0,0.548) 60.0%, rgba(0,0,0,0.635) 65.0%, rgba(0,0,0,0.714) 70.0%, rgba(0,0,0,0.781) 75.0%, rgba(0,0,0,0.833) 80.0%, rgba(0,0,0,0.869) 85.0%, rgba(0,0,0,0.890) 90.0%, rgba(0,0,0,0.899) 95.0%, rgba(0,0,0,0.900) 100.0%)';
 const CAPTION_TEXT_SHADOW = '0 1px 2px rgba(0,0,0,0.45), 0 0 12px rgba(0,0,0,0.25)';
 
+// On narrow phones the later highlight chips drop away so the caption (now with a music row) never grows over the photo:
+// the first three always show, the 4th needs a phone >= 360px wide, the 5th and 6th >= 400px, and no page shows a 7th.
+// (A chip you both like is never dropped - it is the promise the overview card made.)
+const chipVisibility = (index: number): string => {
+  if (index < 3) return '';
+  if (index === 3) return ' max-[359px]:hidden';
+  if (index < 6) return ' max-[399px]:hidden';
+  return ' hidden';
+};
+
+/** One highlight chip. A chip the viewer picked too (a "you both like" interest) gets its icon and a brand-pink fill. */
+const HighlightChip: React.FC<{ chip: CaptionChip; index: number }> = ({ chip, index }) => {
+  const { t } = useTranslation();
+  const Icon = chip.shared && Object.prototype.hasOwnProperty.call(INTEREST_ICONS, chip.label) ? INTEREST_ICONS[chip.label] : undefined;
+  if (!chip.shared) {
+    return (
+      <span
+        className={`max-w-[100px] shrink-0 truncate rounded-full dl-chip px-2.5 py-0.5 text-[clamp(9px,2.8vw,12px)] font-medium text-white/95 min-[400px]:max-w-[140px]${chipVisibility(index)}`}
+      >
+        {truncateChipLabel(chip.label)}
+      </span>
+    );
+  }
+  return (
+    <span
+      className="inline-flex max-w-[124px] shrink-0 items-center gap-1 rounded-full dl-chip dl-chip-shared px-2.5 py-0.5 text-[clamp(9px,2.8vw,12px)] font-medium text-white min-[400px]:max-w-[150px]"
+      title={t('discover.caption.sharedInterest', { defaultValue: 'You both like {{interest}}', interest: chip.label })}
+    >
+      <span className="sr-only">{t('discover.caption.youBothLike', 'You both like')} </span>
+      {Icon ? <Icon aria-hidden="true" /> : null}
+      <span className="min-w-0 truncate">{truncateChipLabel(chip.label)}</span>
+    </span>
+  );
+};
+
+/** Their music when all we know is the names (no link): a highlight chip with a music glyph, first in the chips row. */
+const CaptionInfoChip: React.FC<{ music: Extract<CaptionMusic, { kind: 'info' }> }> = ({ music }) => {
+  const { t } = useTranslation();
+  const tr = (key: string, fallback: string) => t(key, fallback);
+  const genres = music.genres.slice(0, 2).map((id) => vibeLabel('genres', id, tr));
+  const text =
+    music.names.length > 0 ? music.names.slice(0, 2).join(' · ') : genres.length > 0 ? genres.join(' · ') : t('music.music', 'Music');
+  return <MusicInfoChip text={text} shared={music.shared} />;
+};
+
 export const ProfileCaption: React.FC<ProfileCaptionProps> = ({
   name,
   age,
@@ -86,7 +139,17 @@ export const ProfileCaption: React.FC<ProfileCaptionProps> = ({
   // Never alongside About - a bio excerpt already speaks for the person.
   const showIntent = !showAbout && hasIntent && (!hasLocation || currentSlide % 2 === 1);
   const hasHeight = typeof heightCm === 'number' && heightCm > 0;
-  const hasChips = highlights.length > 0 || signHighlights.length > 0 || !!musicHighlight;
+  // What the viewer and this person both like is marked, and their music gets its own chip (see captionModel).
+  const viewer = useViewerVibe();
+  const model = useMemo(
+    () => buildCaptionModel({ highlights, musicHighlight, viewerInterests: viewer.interests }),
+    [highlights, musicHighlight, viewer.interests]
+  );
+  // Names only (no link) is one more chip, first in the row; a song they shared gets its own play row below.
+  const infoMusic = model.music?.kind === 'info' ? model.music : null;
+  const playMusic = model.music?.kind === 'play' ? model.music : null;
+  const chipOffset = infoMusic ? 1 : 0;
+  const hasChips = model.chips.length > 0 || signHighlights.length > 0 || !!infoMusic;
 
   return (
     <div
@@ -141,28 +204,39 @@ export const ProfileCaption: React.FC<ProfileCaptionProps> = ({
           <div className="dl-fold" data-folded={expanded ? 'true' : 'false'} aria-hidden={expanded || undefined}>
             <div>
               {showAbout && bio ? (
-                <p dir="auto" className="mt-2 line-clamp-2 pr-8 text-[clamp(11px,3.2vw,13px)] text-white/85">
-                  {bio}
-                </p>
+                <>
+                  <p dir="auto" className="mt-2 line-clamp-2 pr-8 text-[clamp(11px,3.2vw,13px)] text-white/85">
+                    {bio}
+                  </p>
+                  {/* the bio takes the chips' place on this photo, but what you both like stays in view */}
+                  {(model.sharedChips.length > 0 || infoMusic?.shared) && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 pr-8">
+                      {infoMusic?.shared && <CaptionInfoChip music={infoMusic} />}
+                      {model.sharedChips.map((chip, index) => (
+                        <HighlightChip key={chip.label} chip={chip} index={index} />
+                      ))}
+                    </div>
+                  )}
+                </>
               ) : (
                 hasChips && (
                   <div className="mt-2 flex flex-wrap items-center gap-1.5 pr-8">
-                    {highlights.map((highlight, index) => (
-                      <span
-                        key={index}
-                        className="max-w-[100px] shrink-0 truncate rounded-full dl-chip px-2.5 py-0.5 text-[clamp(9px,2.8vw,12px)] font-medium text-white/95 min-[400px]:max-w-[140px]"
-                      >
-                        {truncateChipLabel(highlight)}
-                      </span>
+                    {infoMusic && <CaptionInfoChip music={infoMusic} />}
+                    {model.chips.map((chip, index) => (
+                      <HighlightChip key={chip.label} chip={chip} index={index + chipOffset} />
                     ))}
                     {signHighlights.map((sign) => (
                       <UserAdinkraDisplay key={sign} adinkraSymbols={[sign]} showLabel />
                     ))}
-                    {musicHighlight?.link && (
-                      <MusicLinkBadge link={musicHighlight.link} label={formatFavoriteLabel(musicHighlight)} />
-                    )}
                   </div>
                 )
+              )}
+              {/* A song they shared: its own row, always there - with or without a bio. */}
+              {playMusic && (
+                // (padding, not margin: the fold clips overflow, and the chip's shadow + 44px hit area reach past its box)
+                <div className="mt-0.5 flex pb-2 pr-8 pt-1.5">
+                  <MusicChip link={playMusic.link} label={playMusic.label} shared={playMusic.shared} tabIndex={expanded ? -1 : undefined} />
+                </div>
               )}
             </div>
           </div>

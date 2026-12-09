@@ -262,7 +262,7 @@ export function validateStep(step: StepId, ctx: StepContext): StepErrors {
     case 'music':
       // The only check: a share link must be one we can actually play (the person can still Skip).
       if (f.musicLink.trim() && !isPlayableMusicLink(f.musicLink)) {
-        e.musicLink = tr(ctx, 'onboarding.music.linkInvalid', 'Paste a Spotify, Apple Music, YouTube or SoundCloud link.');
+        e.musicLink = tr(ctx, 'onboarding.music.linkInvalid', 'Paste a Spotify, Apple Music, YouTube, SoundCloud, Deezer, Audiomack or TIDAL link.');
       }
       break;
     case 'interests':
