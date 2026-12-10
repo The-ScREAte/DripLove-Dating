@@ -2322,7 +2322,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
                   onClick={() => { setShowCircleOutOfLikes(false); openPremiumUpgrade(); }}
                 >
                   <Crown className="w-3.5 h-3.5 mr-1.5" />
-                  {eligibleForTrial ? t('circle.unlockCtaTrial', 'Start free trial') : t('circle.upgradeCta', 'Upgrade to Premium')}
+                  {eligibleForTrial ? t('circle.unlockCtaTrial', 'Start free trial') : t('circle.upgradeCta', 'See plans')}
                 </Button>
               )}
               <Button variant="line" size="sm" className="text-white"

@@ -30,7 +30,9 @@ export function Toaster() {
     <ToastProvider>
       {toasts.map(function ({ id, title, description, action, ...props }) {
         return (
-          <Toast key={id} {...props} className="toast-safe">
+          // Toast adds toast-safe itself and merges a toast's own className (the upgrade toast's dark surface and
+          // gold edge); a fixed className here, placed after the spread, used to throw that styling away.
+          <Toast key={id} {...props}>
             <ToastFeel kind={feelFor(props.variant, title, description)} />
             <div className="grid gap-1">
               {title && <ToastTitle>{title}</ToastTitle>}
