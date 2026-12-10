@@ -47,3 +47,11 @@ After applying, move each file to `supabase/migrations/` without the `_for_revie
 ## Applied 2026-12-09
 `20261209000000_icebreaker_reply_is_a_match` was applied to production (verified: 5 copy rows, 0 answered hellos missing the replier's like) and now lives in `supabase/migrations/`.
 `20261209010000_queue_rules_one_source_of_truth` was applied later the same day and verified (queue_hidden_ids locked down, 5 builders patched, like-back trigger present); it now lives in `supabase/migrations/`. Only the optional like-back push file (`20261209020000_...`) is still waiting here.
+
+
+## People with a photo come first + admin "No photos" list (added 2026-12-09)
+`20261209030000_photos_first_and_admin_no_photo_list_for_review.sql` - NOT applied (the production apply was blocked). Members without a live photo
+(`is_approved = true and image_order <> -1`, 376 of 5,134 at the time) get 0.35 of the normal weight on the DripCheck deck and both Circle overloads
+(still shown, further down; live boosts untouched), and adds `admin_users_without_photos(limit, offset, search)` for the Content tab. Patches are exact-text
+replacements that abort if a live body differs (all three anchors verified once each on 2026-12-09). Run the whole file in one go; then move it to
+`supabase/migrations/` without `_for_review`. Until it is applied the admin "No Photos" tab uses a direct-query fallback (same list, no reason labels).

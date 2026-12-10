@@ -25,10 +25,12 @@ import {
   storageObjectPath,
   summarizeBulk,
 } from '@/utils/reportModeration';
-import { Eye, Trash2, CheckCircle, XCircle, Clock, AlertTriangle, User, Pencil, ImageOff, Loader2, X, Check } from 'lucide-react';
+import { Eye, Trash2, CheckCircle, XCircle, Clock, AlertTriangle, User, Pencil, ImageOff, Loader2, X, Check, Camera } from 'lucide-react';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import ImageViewer from '@/components/ImageViewer';
 import { getRawStorageUrl } from '@/utils/imageOptimizer';
+import { fetchUsersWithoutPhotos } from '@/utils/adminNoPhotoUsers';
+import NoPhotoUsersTab from './NoPhotoUsersTab';
 // Lazy, not a static import: PhotoCropModal needs its own isolated build
 // chunk (see vite.config.ts) to avoid a circular-chunk crash with this
 // component's own 'admin-tools' chunk.
@@ -135,6 +137,8 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
   const [loadingReported, setLoadingReported] = useState(false);
   // Pending reports load 50 at a time ("Load more" fetches the next 50); the tab shows the real total.
   const [reportedTotal, setReportedTotal] = useState(0);
+  // Members with no live profile photo (the "No photos" tab); null until the first count arrives.
+  const [noPhotoTotal, setNoPhotoTotal] = useState<number | null>(null);
   const [loadingMoreReported, setLoadingMoreReported] = useState(false);
   const [approvingImages, setApprovingImages] = useState<Record<string, boolean>>({});
   const [rejectingImages, setRejectingImages] = useState<Record<string, boolean>>({});
@@ -376,6 +380,17 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
     fetchReportedImages();
     fetchReportCounts();
   }, [fetchPendingImages, fetchFaceReviewImages, fetchReportedImages, fetchReportCounts]);
+
+  // The "No photos" tab label shows the real total from the first moment (the tab loads its own list when opened).
+  useEffect(() => {
+    let cancelled = false;
+    void fetchUsersWithoutPhotos({ limit: 1 }).then((page) => {
+      if (!cancelled && !page.error) setNoPhotoTotal(page.total);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const dismissReport = (reportId: string) => {
     setReportedImages((prev) => prev.filter((r) => r.id !== reportId));
@@ -914,6 +929,10 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
             <AlertTriangle className="w-3 h-3" />
             Reported Images ({reportCounts.all ?? (reportFilter === 'all' ? reportedTotal : '...')})
           </TabsTrigger>
+          <TabsTrigger value="no-photos" className="flex items-center gap-2 text-xs shrink-0">
+            <Camera className="w-3 h-3" />
+            No Photos ({noPhotoTotal ?? '...'})
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="pending" className="mt-4">
@@ -1035,6 +1054,10 @@ const ImageModerationPanel = ({ onViewProfile, deletedUserIds }: ImageModeration
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="no-photos" className="mt-4">
+          <NoPhotoUsersTab onViewProfile={onViewProfile} deletedUserIds={deletedUserIds} onTotal={setNoPhotoTotal} />
         </TabsContent>
 
         <TabsContent value="face-review" className="mt-4">
