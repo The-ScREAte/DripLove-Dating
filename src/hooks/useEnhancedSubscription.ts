@@ -1,4 +1,5 @@
 import { maybeRequestPaymentIssuePopup } from '@/components/premium/PaymentIssueDialog'
+import { allProductIds } from '@/constants/premiumPlans';
 import { useEffect, useState, useRef } from 'react'
 import { supabase } from '@/integrations/supabase/client'
 import { useToast } from '@/hooks/use-toast'
@@ -55,12 +56,8 @@ export function useEnhancedSubscription() {
       hasVerifiedWithStore.current = true;
       
       // Check for owned products
-      const PRODUCT_IDS = [
-        'com.driplove.dating.premium.monthlysub3',
-        'com.driplove.dating.premium.monthlysub2',
-        'premium_monthly',
-        'com.driplove.dating.premium.monthly'
-      ];
+      // every plan we sell, on both stores (an Annual subscriber must count as owning their product too)
+      const PRODUCT_IDS = [...allProductIds('ios'), ...allProductIds('android')];
       
       let hasActiveStoreSubscription = false;
       

@@ -737,6 +737,24 @@
       "until": "يبقى اشتراكك المميز نشطًا حتى {{date}}.",
       "update": "تحديث طريقة الدفع",
       "later": "ليس الآن"
+    },
+    "plans": {
+      "silver": {
+        "name": "فضي",
+        "tagline": "جميع ميزات بريميوم"
+      },
+      "gold": {
+        "name": "ذهبي",
+        "tagline": "كل ما في الفضي وأكثر"
+      },
+      "perMonth": "شهريًا",
+      "bestValue": "الأكثر شعبية",
+      "perks": {
+        "priority": "أولوية الظهور في اكتشف وCircle"
+      },
+      "freeThen": "{{days}} مجانًا، ثم {{price}}",
+      "trial": "تجربة مجانية",
+      "choose": "اختر خطتك"
     }
   },
   "notifications": {

@@ -3,6 +3,8 @@
 // BULLETPROOF: Works with or without user session - uses user_id from request body as fallback
 // by Henry Dean Bondah, updated for session-independent activation
 
+import { amountForProduct, tierForProduct } from '../_shared/premium-plans.ts'
+import { tierColumnFields } from '../_shared/tier-column.ts'
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 
@@ -269,6 +271,7 @@ serve(async (req) => {
         .upsert({
           user_id: userId,
           plan_name: 'premium',
+          ...(await tierColumnFields(supabaseClient, tierForProduct(latest.product_id))),
           status: 'active',
           starts_at: new Date().toISOString(),
           expires_at: expiresDate.toISOString(),
@@ -357,7 +360,7 @@ serve(async (req) => {
           .from('subscription_payments')
           .insert({
             user_id: userId,
-            amount: paymentAmount,
+            amount: amountForProduct(paymentAmount, latest.product_id),
             currency: paymentCurrency,
             payment_method: 'apple',
             transaction_id: `iap_${latest.transaction_id}`,
@@ -371,7 +374,7 @@ serve(async (req) => {
           // Process referral commission
           const { data: commissionResult, error: commissionError } = await supabaseClient.rpc('process_referral_commission', {
             p_user_id: userId,
-            p_payment_amount: paymentAmount,
+            p_payment_amount: amountForProduct(paymentAmount, latest.product_id),
             p_payment_id: paymentRecord.id
           })
           

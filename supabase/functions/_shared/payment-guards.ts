@@ -138,3 +138,90 @@ export async function isAcceptableGhsPayment(
   const min = await getMinimumPremiumAmountGhs(supabase)
   return evaluateGhsPayment(amountMajor, currency, min)
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Web (Paystack) tiers: Silver = payment_config.default_international_price, Gold = payment_config.gold_price (both in
+// default_international_currency, charged in GHS). A Gold payment is recognised by its amount, never by what the browser
+// says: the client may ask for Gold, but only an amount that matches the Gold price is stamped and activated as Gold.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** How close to the converted Gold price a charge must be to count as Gold (Silver must sit below this line). */
+export const GOLD_AMOUNT_TOLERANCE = 0.9
+
+/** Pure: is this GHS charge a Gold payment? `ghsPerUnit` = GHS per 1 unit of the price currency. */
+export function evaluateGoldAmount(paidGhs: number, goldPrice: number | null, ghsPerUnit: number): boolean {
+  if (!(goldPrice && goldPrice > 0) || !(ghsPerUnit > 0) || !Number.isFinite(paidGhs)) return false
+  return paidGhs >= goldPrice * ghsPerUnit * GOLD_AMOUNT_TOLERANCE
+}
+
+async function fetchGhsPerUnit(currency: string): Promise<number> {
+  const cur = (currency || 'USD').toUpperCase()
+  if (cur === 'GHS') return 1
+  const fallback: Record<string, number> = { USD: 16, EUR: 17, GBP: 20 }
+  try {
+    const res = await fetch(`https://api.exchangerate-api.com/v4/latest/${cur}`, { signal: AbortSignal.timeout(4000) })
+    if (res.ok) {
+      const data = (await res.json()) as { rates?: Record<string, number> }
+      const rate = Number(data?.rates?.GHS)
+      if (Number.isFinite(rate) && rate > 0) return rate
+    }
+  } catch (e) {
+    console.warn('[payment-guards] exchange rate fetch failed, using fallback:', e)
+  }
+  return fallback[cur] ?? 16
+}
+
+export interface WebTierConfig {
+  silverPrice: number
+  /** null = Gold is not offered on the web (no price set, or the column does not exist yet). */
+  goldPrice: number | null
+  currency: string
+}
+
+// deno-lint-ignore no-explicit-any
+export async function getWebTierConfig(supabase: any): Promise<WebTierConfig> {
+  let silverPrice = 5
+  let currency = 'USD'
+  try {
+    const { data } = await supabase
+      .from('payment_config')
+      .select('default_international_price, default_international_currency')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (Number(data?.default_international_price) > 0) silverPrice = Number(data.default_international_price)
+    if (data?.default_international_currency) currency = String(data.default_international_currency).toUpperCase()
+  } catch (e) {
+    console.warn('[payment-guards] could not read payment_config:', e)
+  }
+  let goldPrice: number | null = null
+  try {
+    // separate query: if the gold_price column is not there yet this fails alone and Gold is simply not offered
+    const { data, error } = await supabase
+      .from('payment_config')
+      .select('gold_price')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    const g = Number(data?.gold_price)
+    if (!error && Number.isFinite(g) && g > 0) goldPrice = g
+  } catch { /* Gold not offered */ }
+  return { silverPrice, goldPrice, currency }
+}
+
+/** Is this GHS charge a Gold payment under the current web prices? */
+// deno-lint-ignore no-explicit-any
+export async function isGoldPaymentGhs(supabase: any, paidGhs: number): Promise<boolean> {
+  const cfg = await getWebTierConfig(supabase)
+  if (!cfg.goldPrice) return false
+  return evaluateGoldAmount(paidGhs, cfg.goldPrice, await fetchGhsPerUnit(cfg.currency))
+}
+
+/** GHS amount to charge for a renewal of this tier (rounded to whole cedis, like the first payment). */
+export async function renewalAmountGhs(supabase: any, tier: string, silverGhs: number): Promise<number> {
+  if (tier !== 'gold') return silverGhs
+  const cfg = await getWebTierConfig(supabase)
+  if (!cfg.goldPrice) return silverGhs
+  const rate = await fetchGhsPerUnit(cfg.currency)
+  return Math.max(silverGhs, Math.round(cfg.goldPrice * rate))
+}

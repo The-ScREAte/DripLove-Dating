@@ -64,3 +64,8 @@ Deliberately NOT applied: `20261126130000_payment_hardening` (its EXECUTE revoke
 are duplicated - clean those first), `20261127000000_icebreakers` (superseded, must never be applied), the two swipe-limit files (already consolidated and live),
 `migrations_staged/20261201000000_profiles_column_privacy` (breaks every installed old app build; follow its runbook after adoption) and
 `migrations_staged/20261205010000_three_daily_pushes` (the owner declined it on 2026-12-05; it changes how many pushes every member gets).
+
+
+## Applied 2026-12-09: Silver / Gold tiers
+`20261210000000_subscription_tiers_gold_priority` is live (moved to `supabase/migrations/`): `user_subscriptions.tier` (all 5,135 rows = silver), `payment_config.gold_price`,
+`is_gold_member()` (not callable by app users), Gold 1.5x weight on the deck and both Circle overloads (deck and Circle still return rows). Deploy the edge functions next.

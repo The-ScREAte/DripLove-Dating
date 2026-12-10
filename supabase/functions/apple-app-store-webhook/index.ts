@@ -17,6 +17,8 @@
 // Apple's real root certificate before being trusted. See
 // ../_shared/apple-jws-verify.ts for that verification.
 
+import { amountForProduct, tierForProduct } from '../_shared/premium-plans.ts'
+import { tierColumnFields } from '../_shared/tier-column.ts'
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { verifyAppleSignedPayload } from '../_shared/apple-jws-verify.ts'
@@ -79,6 +81,7 @@ async function recordPaymentAndCommission(
   supabase: any,
   userId: string,
   transactionId: string,
+  productId?: string,
 ) {
   try {
     const { data: profile } = await supabase
@@ -110,7 +113,7 @@ async function recordPaymentAndCommission(
       .from('subscription_payments')
       .insert({
         user_id: userId,
-        amount: paymentAmount,
+        amount: amountForProduct(paymentAmount, productId),
         currency: paymentCurrency,
         payment_method: 'apple',
         transaction_id: `apple_${transactionId}`,
@@ -121,7 +124,7 @@ async function recordPaymentAndCommission(
     if (!paymentError && (paymentRecord as { id?: string } | null)?.id) {
       await supabase.rpc('process_referral_commission', {
         p_user_id: userId,
-        p_payment_amount: paymentAmount,
+        p_payment_amount: amountForProduct(paymentAmount, productId),
         p_payment_id: (paymentRecord as { id: string }).id,
       })
     }
@@ -244,6 +247,7 @@ serve(async (req) => {
           .from('user_subscriptions')
           .update({
             plan_name: 'premium',
+            ...(await tierColumnFields(supabase, tierForProduct(productId))),
             status: 'active',
             expires_at: expiresAt.toISOString(),
             next_billing_date: expiresAt.toISOString(),
@@ -267,7 +271,7 @@ serve(async (req) => {
         // Record payment + commission for actual charges only - recording the
         // INITIAL_BUY transaction again here would double-commission it.
         if (!isInitialBuy) {
-          await recordPaymentAndCommission(supabase, userId, transactionId)
+          await recordPaymentAndCommission(supabase, userId, transactionId, productId)
         }
 
         return json(200, { message: 'Subscription activated', user_id: userId })

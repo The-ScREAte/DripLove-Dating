@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { convertToGHS } from '@/services/exchangeRateService';
 import { selectPurchasableProduct } from '@/utils/iapOfferInfo';
+import { allProductIds } from '@/constants/premiumPlans';
 
 interface PricingConfig {
   price: string;
@@ -94,18 +95,9 @@ async function loadWebPricingFromDB(): Promise<void> {
   }
 }
 
-// Google Play product IDs (must match iap-google.ts)
-const GOOGLE_PRODUCT_IDS = [
-  'premium_monthly',
-  'monthly',
-  'com.driplove.dating.premium.monthly',
-];
-
-// Apple product IDs (must match iap.ts)
-const APPLE_PRODUCT_IDS = [
-  'com.driplove.dating.premium.monthlysub3',
-  'com.driplove.dating.premium.monthlysub2',
-];
+// The store product ids of every tier, Silver first (the single list lives in constants/premiumPlans.ts)
+const GOOGLE_PRODUCT_IDS = allProductIds('android');
+const APPLE_PRODUCT_IDS = allProductIds('ios');
 
 // Helper functions using dynamic Capacitor import
 const getCapacitor = async () => {

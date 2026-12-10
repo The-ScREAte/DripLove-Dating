@@ -159,6 +159,8 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
   // All state hooks first - consistent order
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>(defaultPaymentMethods);
   const [defaultInternationalPrice, setDefaultInternationalPrice] = useState('5');
+  // Gold tier price for web payments (same currency); empty = Gold is not offered on the web
+  const [goldPrice, setGoldPrice] = useState('');
   const [defaultInternationalCurrency, setDefaultInternationalCurrency] = useState('USD');
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [showPaymentConfig, setShowPaymentConfig] = useState(false);
@@ -290,6 +292,10 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
         setPaymentMethods(paymentMethodsValue);
         setDefaultInternationalPrice(data.default_international_price?.toString() || '5');
         setDefaultInternationalCurrency(data.default_international_currency || 'USD');
+        // separate read: the gold_price column arrives with the tiers migration
+        const goldRes = await (supabase as unknown as { from: (t: string) => { select: (c: string) => { order: (c: string, o: object) => { limit: (n: number) => { maybeSingle: () => Promise<{ data: { gold_price?: number | string | null } | null; error: unknown }> } } } } })
+          .from('payment_config').select('gold_price').order('created_at', { ascending: false }).limit(1).maybeSingle();
+        if (!goldRes.error) setGoldPrice(goldRes.data?.gold_price != null ? String(goldRes.data.gold_price) : '');
       } catch (error) {
         console.error('Error fetching payment config:', error);
         setPaymentMethods(defaultPaymentMethods);
@@ -352,8 +358,16 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
         if (error) throw error;
       }
 
+      // Gold price (web): its own write, so a database without the column yet cannot block saving the rest
+      const goldValue = goldPrice.trim() === '' ? null : Number(goldPrice);
+      const goldWrite = await (supabase as unknown as { from: (t: string) => { update: (v: object) => { not: (c: string, o: string, v: unknown) => Promise<{ error: { message?: string } | null }> } } })
+        .from('payment_config')
+        .update({ gold_price: goldValue != null && Number.isFinite(goldValue) && goldValue > 0 ? goldValue : null })
+        .not('id', 'is', null);
       setShowPaymentConfig(false);
-      toast({ title: 'Saved', description: 'Payment methods and prices updated.' });
+      toast(goldWrite.error
+        ? { title: 'Saved, but not the Gold price', description: 'The database needs the Premium tiers update first (see docs/PREMIUM_PLANS_SETUP.md).', variant: 'destructive' }
+        : { title: 'Saved', description: 'Payment methods and prices updated.' });
     } catch (error) {
       console.error('Error saving payment config:', error);
       toast({ title: 'Error', description: 'Failed to save payment config', variant: 'destructive' });
@@ -408,6 +422,17 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                   />
                 </div>
                 <p className="text-xs text-blue-600 mt-1">This price will be shown to all users for web payments and serves as fallback for Android/iOS IAP</p>
+                <label className="mt-3 block text-sm font-semibold text-blue-700">Gold price (web, same currency)</label>
+                <Input
+                  value={goldPrice}
+                  onChange={e => setGoldPrice(e.target.value)}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="e.g. 16.99 (leave empty for no Gold on the web)"
+                  className="mt-1 border-2 border-blue-300 focus:border-blue-400 rounded-lg"
+                />
+                <p className="text-xs text-blue-600 mt-1">The usual price above is Silver. Set this to also offer Gold on the web; Silver stays as is.</p>
               </div>
             </div>
             <div className="mb-6">

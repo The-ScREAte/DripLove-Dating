@@ -727,6 +727,24 @@
       "until": "您的高级会员将在 {{date}} 前保持有效。",
       "update": "更新付款方式",
       "later": "稍后"
+    },
+    "plans": {
+      "silver": {
+        "name": "白银",
+        "tagline": "全部高级功能"
+      },
+      "gold": {
+        "name": "黄金",
+        "tagline": "包含白银全部权益，另有更多"
+      },
+      "perMonth": "每月",
+      "bestValue": "最受欢迎",
+      "perks": {
+        "priority": "在发现和圈子中优先展示"
+      },
+      "freeThen": "免费 {{days}}，之后 {{price}}",
+      "trial": "免费试用",
+      "choose": "选择您的方案"
     }
   },
   "notifications": {

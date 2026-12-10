@@ -729,7 +729,25 @@
       "update": "Mettre à jour le paiement",
       "later": "Plus tard"
     },
-    "goPremium": "Passer à Premium"
+    "goPremium": "Passer à Premium",
+    "plans": {
+      "silver": {
+        "name": "Silver",
+        "tagline": "Toutes les fonctions Premium"
+      },
+      "gold": {
+        "name": "Gold",
+        "tagline": "Tout Silver, et plus encore"
+      },
+      "perMonth": "par mois",
+      "bestValue": "Le plus populaire",
+      "perks": {
+        "priority": "Placement prioritaire dans Découvrir et Cercle"
+      },
+      "freeThen": "{{days}} offerts, puis {{price}}",
+      "trial": "Essai gratuit",
+      "choose": "Choisissez votre formule"
+    }
   },
   "notifications": {
     "notifications": "Notifications",

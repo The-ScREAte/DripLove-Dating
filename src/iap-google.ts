@@ -4,6 +4,7 @@ import { selectPurchasableProduct } from '@/utils/iapOfferInfo';
 import { toast } from '@/hooks/use-toast';
 import { isTransientInvokeError, withTransientRetry } from '@/utils/iapRetry';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
+import { DEFAULT_PLAN_ID, allProductIds, planProductIds, type PremiumPlanId } from '@/constants/premiumPlans';
 
 // Tell the user what happened instead of failing silently, and decide whether the
 // purchase may be finished (acknowledged). A transient failure (network/5xx) means
@@ -56,11 +57,8 @@ declare global {
 }
 
 // Google Play product IDs - MUST match exactly what's in Google Play Console
-const GOOGLE_PRODUCT_IDS = [
-  'premium_monthly',  // Main subscription product ID from Google Play Console
-  'monthly',          // Base plan ID (Google Play Billing v5+)
-  'com.driplove.dating.premium.monthly', // Alternative format
-];
+// Every plan we sell (monthly + annual); the ids live in constants/premiumPlans.ts.
+const GOOGLE_PRODUCT_IDS = allProductIds('android');
 
 export const isAndroid = () => {
   return Capacitor.getPlatform() === 'android';
@@ -652,7 +650,9 @@ export function canUseGoogleIAP(): boolean {
 }
 
 // Purchase subscription
-export const buyGoogleMonthly = async () => {
+export const buyGooglePlan = async (plan: PremiumPlanId = DEFAULT_PLAN_ID) => {
+  // the products of the chosen plan only (monthly: the existing ids; annual: its own subscription)
+  const PLAN_PRODUCT_IDS = planProductIds(plan, 'android');
   // @ts-ignore
   const store = window.CdvPurchase?.store;
   
@@ -689,7 +689,7 @@ export const buyGoogleMonthly = async () => {
   // usePricingConfig) uses - only ever a purchasable product, preferring
   // whichever one actually carries a free-trial offer. Sharing this exact
   // selector keeps what's shown and what's charged structurally in sync.
-  for (const id of GOOGLE_PRODUCT_IDS) {
+  for (const id of PLAN_PRODUCT_IDS) {
     const p = store.get ? store.get(id) : null;
     noopLog(`[Google IAP] Checking product ${id}:`, p ? {
       id: p.id,
@@ -697,7 +697,7 @@ export const buyGoogleMonthly = async () => {
       hasOffer: !!p.getOffer?.()
     } : 'not found');
   }
-  const product = selectPurchasableProduct((id) => (store.get ? store.get(id) : null), GOOGLE_PRODUCT_IDS);
+  const product = selectPurchasableProduct((id) => (store.get ? store.get(id) : null), PLAN_PRODUCT_IDS);
 
   if (product) {
     // p.getOffer() is a shortcut to offers[0] - explicitly prefer whichever
@@ -746,6 +746,9 @@ export const buyGoogleMonthly = async () => {
     throw error;
   }
 };
+
+/** Kept for the existing callers: buying "Premium" with no tier chosen is Silver (or the only tier the store has). */
+export const buyGoogleMonthly = async () => buyGooglePlan((await import('@/hooks/usePlanOffers')).readPlanOffers().only ?? 'silver');
 
 // Find the real Transaction for an owned product among the store's locally
 // held receipts. Product has no `.transaction`/`.latestTransaction` field --

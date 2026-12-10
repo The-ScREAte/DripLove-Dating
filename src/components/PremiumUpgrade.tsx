@@ -4,8 +4,8 @@ import PaystackPaymentModal from './PaystackPaymentModal';
 import PaywallLegal from './premium/PaywallLegal';
 import { usePopupBusy } from '@/popups/hooks';
 import { isIOS, isNativeApp } from '@/utils/iap';
-import { buyMonthly, restorePurchases } from '../iap';
-import { buyGoogleMonthly, canUseGoogleIAP, restoreGooglePurchases, isAndroid, getGoogleProducts } from '../iap-google';
+import { buyPlan, restorePurchases } from '../iap';
+import { buyGooglePlan, canUseGoogleIAP, restoreGooglePurchases, isAndroid, getGoogleProducts } from '../iap-google';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Crown, Heart, RotateCcw, Users, Check, X, Globe, CheckCircle, Sparkles, ChevronLeft, Circle, SlidersHorizontal, Zap, Lock } from 'lucide-react';
@@ -14,6 +14,9 @@ import { useToast } from '@/hooks/use-toast';
 import { useEnhancedSubscription } from '@/hooks/useEnhancedSubscription';
 import { usePricingConfig } from '@/hooks/usePricingConfig';
 import { useFreeTrialOffer } from '@/hooks/useFreeTrialOffer';
+import { usePlanOffers } from '@/hooks/usePlanOffers';
+import PlanPicker from '@/components/premium/PlanPicker';
+import { DEFAULT_PLAN_ID, type PremiumPlanId } from '@/constants/premiumPlans';
 import { convertCurrency } from '@/services/exchangeRateService';
 import { useTranslation } from 'react-i18next';
 import { Capacitor } from '@capacitor/core';
@@ -310,6 +313,15 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   // Pass currentUser.id for country-specific pricing from DB
   const pricingConfig = usePricingConfig(currentUser?.id);
   const { eligibleForTrial: pageTrialEligible, offerInfo: pageTrialOfferInfo } = useFreeTrialOffer(currentUser?.id);
+
+  // Two tiers, Silver and Gold. The choice appears only when the store really sells both; otherwise the screen is the
+  // single offer it always was (and buys whichever tier the store has).
+  const planOffers = usePlanOffers();
+  const [chosenPlan, setChosenPlan] = useState<PremiumPlanId>(DEFAULT_PLAN_ID);
+  const activePlan: PremiumPlanId = planOffers.canChoose ? chosenPlan : (planOffers.only ?? 'silver');
+  const activeOffer = planOffers.canChoose ? planOffers.offers[activePlan] : undefined;
+  const headerTrialEligible = activeOffer ? activeOffer.trial.hasFreeTrial : pageTrialEligible;
+  const headerTrialLabel = activeOffer ? activeOffer.trial.trialPeriodLabel : pageTrialOfferInfo.trialPeriodLabel;
   
   // Extract pricing info - displayPrice contains the full localized price from IAP
   const displayPrice = pricingConfig.displayPrice; // e.g., "$4.99", "₵39.99", "₦4,499"
@@ -321,8 +333,10 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   // Paystack pricing (special case):
   // Primary = DB "default international" price (USD) from Admin → converted to GHS via exchange-rate API.
   // Fallback (Android only) = Android localized pricing (Google Play) + its precomputed GHS conversion.
-  const defaultInternationalPrice = pricingConfig.defaultInternationalPrice;
   const defaultInternationalCurrency = pricingConfig.defaultInternationalCurrency;
+  // On the web the price follows the chosen tier (Silver = the usual price, Gold = the Gold price from Admin).
+  const defaultInternationalPrice =
+    activeOffer && showPaystackOption ? String(activeOffer.priceMicros / 1_000_000) : pricingConfig.defaultInternationalPrice;
 
   const [paystackGhsAmount, setPaystackGhsAmount] = useState<number | null>(null);
   const [paystackUseAndroidFallback, setPaystackUseAndroidFallback] = useState(false);
@@ -438,7 +452,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
         });
       }, 180000);
       try {
-        await buyMonthly();
+        await buyPlan(activePlan);
         clearTimeout(timeoutId);
         // Success: let the purchase flow complete
       } catch (err: unknown) {
@@ -465,7 +479,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
         });
       }, 180000);
       try {
-        await buyGoogleMonthly();
+        await buyGooglePlan(activePlan);
         clearTimeout(timeoutId);
         // Success: let the purchase flow complete
       } catch (err: unknown) {
@@ -484,7 +498,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
       setShowPaymentOptions(false);
       setShowPaymentModal(true);
     }
-  }, [canBuy, canBuyGoogle, toast]);
+  }, [canBuy, canBuyGoogle, toast, activePlan]);
 
   const handlePaymentSuccess = () => {
     // Removed: Premium activated toast
@@ -738,10 +752,10 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
                 </div>
 
               <CardHeader className="text-center pb-3 md:pb-5 pt-4 md:pt-7 px-2 md:px-4">
-                {pageTrialEligible && (
+                {headerTrialEligible && (
                   <div className="mx-auto mb-2 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-pink-500/20 to-purple-500/20 border border-pink-500/40 px-2.5 py-1 text-[10px] md:text-xs font-semibold uppercase tracking-wide text-pink-300">
                     <Sparkles className="w-3 h-3" />
-                    {pageTrialOfferInfo.trialPeriodLabel ? `${pageTrialOfferInfo.trialPeriodLabel} free` : 'Free trial'}
+                    {headerTrialLabel ? `${headerTrialLabel} free` : 'Free trial'}
                   </div>
                 )}
                 <CardTitle className="text-lg sm:text-xl md:text-2xl lg:text-3xl font-bold flex items-center justify-center text-white responsive-text">
@@ -750,6 +764,15 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
                 </CardTitle>
                 <div className="mt-2 md:mt-3">
                   <div className="space-y-2 md:space-y-3">
+                    {planOffers.canChoose ? (
+                      <PlanPicker
+                        offers={planOffers}
+                        selected={activePlan}
+                        onSelect={setChosenPlan}
+                        disabled={iapLoading || googleIapLoading}
+                      />
+                    ) : (
+                      <>
                     {/* Monthly payment option - shows localized IAP price, or the real
                         free-trial offer straight from Apple/Google when one is active */}
                     <div className="p-1.5 md:p-2 bg-gradient-to-r from-pink-500/10 to-sky-500/10 border border-pink-500/40 rounded-lg">
@@ -776,6 +799,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
                       )}
                       <div className="text-[9px] md:text-xs text-sky-300 font-medium mt-0.5">📱 {t('premium.monthlySubscription')}</div>
                     </div>
+                      </>
+                    )}
                   </div>
                 </div>
               </CardHeader>
@@ -812,7 +837,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
                     onClick={handleUpgrade}
                   >
                     <Crown className="w-4 h-4 md:w-5 md:h-5 mr-1.5 md:mr-2" />
-                    {pageTrialEligible ? 'Start free trial' : t('premium.upgradeButton')}
+                    {headerTrialEligible ? 'Start free trial' : t('premium.upgradeButton')}
                   </Button>
                   
                   {/* Restore Purchases Link for iOS and Android */}
@@ -1058,6 +1083,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
       <PaystackPaymentModal
         isOpen={showPaymentModal && (!deviceIsNative || !deviceIsIos)}
         onClose={() => setShowPaymentModal(false)}
+        tier={activePlan}
         amount={Number.isFinite(paystackChargedGhsAmount) ? paystackChargedGhsAmount : parseFloat(ghsPrice)}
         currency="GHS"
         displayAmount={Number.isFinite(paystackDisplayAmount) ? paystackDisplayAmount : parseFloat(monthlyPrice)}

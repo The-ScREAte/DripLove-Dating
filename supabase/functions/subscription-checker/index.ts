@@ -123,7 +123,7 @@ async function verifyGoogleSubscription(
   accessToken: string,
   purchaseToken: string
 ): Promise<{ expiryTimeMillis: number; autoRenewing: boolean; paymentState?: number; subscriptionId?: string } | null> {
-  const subscriptionIds = ['premium_monthly', 'monthly']
+  const subscriptionIds = ['premium_monthly', 'monthly', 'premium_gold']
   const shortToken = purchaseToken.slice(0, 12)
 
   // Try v3 endpoint

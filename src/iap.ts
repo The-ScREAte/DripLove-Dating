@@ -5,6 +5,7 @@ import { toast } from '@/hooks/use-toast';
 import { recordRatingNegative } from '@/rating/ratingMoments';
 import { isTransientInvokeError, withTransientRetry } from '@/utils/iapRetry';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
+import { DEFAULT_PLAN_ID, allProductIds, planProductIds, type PremiumPlanId } from '@/constants/premiumPlans';
 
 const noopLog = (..._args: unknown[]) => {};
 
@@ -399,10 +400,9 @@ export function initIAP() {
       }, 15000);
     
     // 1️⃣ Define possible product IDs - try newest first
-    const PRODUCT_IDS = [
-      'com.driplove.dating.premium.monthlysub3',  // new one linked to this build
-      'com.driplove.dating.premium.monthlysub2'   // older one (fallback)
-    ];
+    // Every plan we sell (monthly + annual; the list lives in constants/premiumPlans.ts). A plan whose product does not
+    // exist in App Store Connect yet simply never loads, and the paywall only offers the plans that did.
+    const PRODUCT_IDS = allProductIds('ios');
 
     // Determine platform for registration
     const currentPlatform = isAndroid() ? Platform.GOOGLE_PLAY : Platform.APPLE_APPSTORE;
@@ -578,12 +578,9 @@ export function initIAP() {
 }
 
 // 🛍 Call to purchase from your UI - auto-selects the valid product
-export const buyMonthly = async () => {
-  // List all possible IDs (same as in initIAP) - try newest first
-  const PRODUCT_IDS = [
-    'com.driplove.dating.premium.monthlysub3',
-    'com.driplove.dating.premium.monthlysub2'
-  ];
+export const buyPlan = async (plan: PremiumPlanId = DEFAULT_PLAN_ID) => {
+  // The store products that make up the chosen plan (monthly keeps its older fallback product), newest first
+  const PRODUCT_IDS = planProductIds(plan, 'ios');
   
   // @ts-ignore
   const store = window.CdvPurchase?.store;
@@ -666,10 +663,10 @@ export const buyMonthly = async () => {
   }
 };
 
-const RESTORE_PRODUCT_IDS = [
-  'com.driplove.dating.premium.monthlysub3',
-  'com.driplove.dating.premium.monthlysub2',
-];
+/** Kept for the existing callers: buying "Premium" with no tier chosen is Silver (or the only tier the store has). */
+export const buyMonthly = async () => buyPlan((await import('@/hooks/usePlanOffers')).readPlanOffers().only ?? 'silver');
+
+const RESTORE_PRODUCT_IDS = allProductIds('ios');
 
 // Call to restore purchases - returns a Promise with restoration result
 //

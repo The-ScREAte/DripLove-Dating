@@ -1083,6 +1083,24 @@
         "button": "Pago único",
         "subtitle": "Sin renovación automática"
       }
+    },
+    "plans": {
+      "silver": {
+        "name": "Silver",
+        "tagline": "Todas las funciones Premium"
+      },
+      "gold": {
+        "name": "Gold",
+        "tagline": "Todo Silver, y más"
+      },
+      "perMonth": "al mes",
+      "bestValue": "El más popular",
+      "perks": {
+        "priority": "Prioridad en Descubrir y Círculo"
+      },
+      "freeThen": "{{days}} gratis, luego {{price}}",
+      "trial": "Prueba gratuita",
+      "choose": "Elige tu plan"
     }
   },
   "permissions": {

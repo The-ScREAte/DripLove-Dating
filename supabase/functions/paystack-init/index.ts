@@ -4,7 +4,7 @@ import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { getPaystackSecretKey } from '../_shared/paystack-utils.ts'
 import { getAuthedCaller } from '../_shared/caller-auth.ts'
-import { isAcceptableGhsPayment } from '../_shared/payment-guards.ts'
+import { isAcceptableGhsPayment, isGoldPaymentGhs } from '../_shared/payment-guards.ts'
 
 interface InitRequest {
   email: string
@@ -12,6 +12,8 @@ interface InitRequest {
   currency?: string
   channels?: string[]
   metadata?: Record<string, unknown>
+  /** 'gold' asks for the Gold tier; honoured only when the amount matches the Gold price. */
+  tier?: string
   callback_url?: string
 }
 
@@ -56,7 +58,7 @@ serve(async (req) => {
     const secret = await getPaystackSecretKey()
 
     const body = (await req.json()) as Record<string, unknown>
-    const { email: bodyEmail, amount, currency, channels, metadata, callback_url } = body as unknown as InitRequest
+    const { email: bodyEmail, amount, currency, channels, metadata, callback_url, tier: requestedTier } = body as unknown as InitRequest
     const email = caller.email || bodyEmail
     if (!email) return json(400, { error: 'email required' })
 
@@ -81,6 +83,15 @@ serve(async (req) => {
     if (Number.isFinite(maxAmount) && amountMajor > maxAmount) {
       return json(400, { error: 'Invalid payment amount' })
     }
+    // Gold is decided by the amount, not by the browser: asking for Gold with a Silver-sized amount is refused (so a
+    // Silver price can never buy Gold), and anything that is not an explicit Gold request is Silver.
+    let tier: 'silver' | 'gold' = 'silver'
+    if (requestedTier === 'gold') {
+      if (!(await isGoldPaymentGhs(admin, amountMajor))) {
+        return json(400, { error: 'This amount does not match the Gold price. Please reload and try again.' })
+      }
+      tier = 'gold'
+    }
     payload.amount = Math.round(amountMajor * 100)
     payload.currency = payCurrency
     if (channels && channels.length) payload.channels = channels
@@ -95,6 +106,7 @@ serve(async (req) => {
     })
     payload.metadata = {
       ...clientMeta,
+      tier, // stamped here, after the client's metadata, so it cannot be forged
       user_id: caller.id,
       custom_fields: [...keptFields, { display_name: 'User ID', variable_name: 'user_id', value: caller.id }],
     }

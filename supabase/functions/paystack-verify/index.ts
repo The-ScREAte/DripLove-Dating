@@ -4,7 +4,8 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { getPaystackSecretKey } from '../_shared/paystack-utils.ts'
-import { claimPaymentReference, isAcceptableGhsPayment } from '../_shared/payment-guards.ts'
+import { claimPaymentReference, isAcceptableGhsPayment, isGoldPaymentGhs } from '../_shared/payment-guards.ts'
+import { tierColumnFields } from '../_shared/tier-column.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
@@ -236,8 +237,15 @@ serve(async (req) => {
         ? addDays(new Date(existing.expires_at), 30)
         : addDays(new Date(), 30)
 
+    // Gold only when the server stamped it at init AND the amount really is the Gold price
+    const stampedTier = (paystackData as unknown as { metadata?: { tier?: unknown } })?.metadata?.tier
+    const tier: 'silver' | 'gold' = stampedTier === 'gold' && (await isGoldPaymentGhs(supabase, paidAmountMajor)) ? 'gold' : 'silver'
+    // a charge that carries no tier (older flows) must not touch the tier a member already has
+    const tierFields = stampedTier === 'gold' || stampedTier === 'silver' ? await tierColumnFields(supabase, tier) : {}
+
     const updateBase: Record<string, unknown> = {
       plan_name: 'premium',
+      ...tierFields,
       status: 'active',
       payment_method: 'paystack',
       expires_at: expiry.toISOString(),

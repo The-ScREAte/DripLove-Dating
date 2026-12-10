@@ -4,6 +4,7 @@ import { fetchHadStoreSubscription } from '@/utils/launchPrefetch';
 import { useEnhancedSubscription } from '@/hooks/useEnhancedSubscription';
 import { extractFreeTrialOfferInfo, selectPurchasableProduct, FreeTrialOfferInfo } from '@/utils/iapOfferInfo';
 import { isIOS, isNativeApp } from '@/utils/iap';
+import { allProductIds } from '@/constants/premiumPlans';
 
 // The purchase code (src/iap.ts / src/iap-google.ts, with the ~500 KB store plugin) is only needed when someone taps
 // "Start free trial", so it is loaded then - not with DripCheck/Circle/Liked at launch. On the phone it is already in
@@ -13,11 +14,9 @@ const isAndroid = () => Capacitor.getPlatform() === 'android';
 // Same product IDs the real purchase flow (PremiumUpgrade.tsx / iap.ts /
 // iap-google.ts) already uses - kept in this one place per platform so
 // there's a single source of truth for "which IDs are ours."
-const APPLE_PRODUCT_IDS = [
-  'com.driplove.dating.premium.monthlysub3',
-  'com.driplove.dating.premium.monthlysub2',
-];
-const GOOGLE_PRODUCT_IDS = ['premium_monthly', 'monthly', 'com.driplove.dating.premium.monthly'];
+// (the first purchasable product of any tier: this hook describes the default offer; the plan picker reads each tier's own)
+const APPLE_PRODUCT_IDS = allProductIds('ios');
+const GOOGLE_PRODUCT_IDS = allProductIds('android');
 
 type CdvStoreProduct = {
   owned?: boolean;

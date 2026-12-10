@@ -15,6 +15,8 @@ interface PaystackPaymentModalProps {
   onSuccess: () => void;
   paymentMethod?: 'card' | 'momo';
   isOneTime?: boolean; // New prop to distinguish one-time vs subscription
+  /** Silver (default) or Gold. The server only honours Gold when the amount matches the Gold price. */
+  tier?: 'silver' | 'gold';
 }
 
 // Helper to get Paystack public key based on mode
@@ -109,7 +111,8 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
   email, 
   onSuccess, 
   paymentMethod = 'card', 
-  isOneTime = false 
+  isOneTime = false,
+  tier = 'silver' 
 }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'card' | 'momo'>(paymentMethod);
@@ -215,6 +218,7 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
         email: emailToUse,
         metadata,
         callback_url: callbackUrl,
+        tier,
       };
       // IMPORTANT: For recurring subscriptions we intentionally initialize an amount-based transaction
       // (not a Paystack plan subscription). We store the authorization_code from the first payment
@@ -276,6 +280,7 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
               { display_name: 'Payment Method', variable_name: 'payment_method', value: selectedPaymentMethod },
               { display_name: 'Payment Type', variable_name: 'payment_type', value: isOneTime ? 'one-time' : 'subscription' },
             ],
+            tier, // checked against the paid amount on the server
           },
         };
 

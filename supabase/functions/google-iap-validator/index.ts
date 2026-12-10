@@ -3,6 +3,8 @@
 // BULLETPROOF: Works with or without user session - uses user_id from request body as fallback
 // by Henry Dean Bondah, updated for session-independent activation
 
+import { amountForProduct, tierForProduct } from '../_shared/premium-plans.ts'
+import { tierColumnFields } from '../_shared/tier-column.ts'
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { isCancelledFreeTrial } from '../_shared/google-trial.ts'
@@ -232,6 +234,7 @@ serve(async (req: Request) => {
       'monthly',  // Base plan ID (Google Play Billing v5+)
       'com.driplove.dating.premium.monthly',
       'premium_monthly:monthly',  // Composite format
+      'premium_gold',  // Gold tier
     ]
 
     const isValidProduct = VALID_PRODUCT_IDS.includes(productId) || 
@@ -454,6 +457,7 @@ serve(async (req: Request) => {
       .upsert({
         user_id: userId,
         plan_name: 'premium',
+        ...(await tierColumnFields(supabaseClient, tierForProduct(productId))),
         status: 'active',
         starts_at: startsAt,
         expires_at: expiresAt,
@@ -544,7 +548,7 @@ serve(async (req: Request) => {
         .from('subscription_payments')
         .insert({
           user_id: userId,
-          amount: paymentAmount,
+          amount: amountForProduct(paymentAmount, productId),
           currency: paymentCurrency,
           payment_method: 'google',
           transaction_id: `google_${transactionId || purchaseToken}`,
@@ -558,7 +562,7 @@ serve(async (req: Request) => {
         // Process referral commission
         const { data: commissionResult, error: commissionError } = await supabaseClient.rpc('process_referral_commission', {
           p_user_id: userId,
-          p_payment_amount: paymentAmount,
+          p_payment_amount: amountForProduct(paymentAmount, productId),
           p_payment_id: paymentRecord.id
         })
         

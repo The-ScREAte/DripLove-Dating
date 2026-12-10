@@ -5,7 +5,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { crypto } from 'https://deno.land/std@0.177.0/crypto/mod.ts'
 import { getPaystackSecretKey } from '../_shared/paystack-utils.ts'
-import { claimPaymentReference, isAcceptableGhsPayment } from '../_shared/payment-guards.ts'
+import { claimPaymentReference, isAcceptableGhsPayment, isGoldPaymentGhs } from '../_shared/payment-guards.ts'
+import { tierColumnFields } from '../_shared/tier-column.ts'
 import { timingSafeEqual } from '../_shared/caller-auth.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
@@ -390,10 +391,16 @@ serve(async (req) => {
           : addDays(new Date(), 30)
       const subscriptionCode = extractSubscriptionCode(eventData)
 
+      const stampedTier = (eventData as { metadata?: { tier?: unknown } } | null)?.metadata?.tier
+      const tier: 'silver' | 'gold' = stampedTier === 'gold' && (await isGoldPaymentGhs(supabase, amountMajor)) ? 'gold' : 'silver'
+      // a charge that carries no tier (older flows) must not touch the tier a member already has
+      const tierFields = stampedTier === 'gold' || stampedTier === 'silver' ? await tierColumnFields(supabase, tier) : {}
+
       const upsertPayload: Record<string, unknown> = {
         user_id: userId,
         status: 'active',
         plan_name: 'premium',
+        ...tierFields,
         payment_method: 'paystack',
         auto_renew: true,
         payment_attempts: 0,

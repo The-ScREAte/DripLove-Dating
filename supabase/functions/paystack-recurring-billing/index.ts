@@ -5,7 +5,7 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { getPaystackSecretKey } from '../_shared/paystack-utils.ts'
-import { claimPaymentReference } from '../_shared/payment-guards.ts'
+import { claimPaymentReference, renewalAmountGhs } from '../_shared/payment-guards.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -161,15 +161,7 @@ serve(async (req) => {
     
     const { data: dueSubscriptions, error: subError } = await supabase
       .from('user_subscriptions')
-      .select(`
-        id,
-        user_id,
-        plan_name,
-        status,
-        auto_renew,
-        next_billing_date,
-        payment_attempts
-      `)
+      .select('*') // includes tier once the column exists
       .eq('status', 'active')
       .eq('auto_renew', true)
       .eq('payment_method', 'paystack')
@@ -244,7 +236,8 @@ serve(async (req) => {
       const reference = generateReference()
 
       // Use current pricing instead of saved authorization amount
-      const chargeAmountGHS = currentPricing.ghsAmount
+      // a Gold subscriber renews at the Gold price (Silver, or any member without a tier, at the Silver price)
+      const chargeAmountGHS = await renewalAmountGhs(supabase, (sub as { tier?: string }).tier ?? 'silver', currentPricing.ghsAmount)
       const chargeAmountKobo = chargeAmountGHS * 100 // Convert to kobo (Paystack's smallest unit)
 
       // IDEMPOTENCY CHECK: Prevent double charges within same billing cycle
@@ -299,6 +292,7 @@ serve(async (req) => {
               pricing_source: `${currentPricing.price} ${currentPricing.currency} (current admin pricing)`,
               ghs_amount: chargeAmountGHS,
               renewal: true,
+              tier: (sub as { tier?: string }).tier === 'gold' && chargeAmountGHS > currentPricing.ghsAmount ? 'gold' : 'silver',
             },
           }),
         })

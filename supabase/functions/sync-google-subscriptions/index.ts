@@ -178,7 +178,7 @@ serve(async (req) => {
         }
         
         // Try both subscription IDs
-        const subscriptionIds = ['premium_monthly', 'monthly']
+        const subscriptionIds = ['premium_monthly', 'monthly', 'premium_gold']
         let googleData: any = null
         
         for (const subscriptionId of subscriptionIds) {

@@ -3,6 +3,7 @@
 // Detects subscription cancellations, renewals, and expirations in real-time
 // FIXED: Now verifies with Google API for accurate expiry times
 
+import { amountForProduct } from '../_shared/premium-plans.ts'
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { timingSafeEqual } from '../_shared/caller-auth.ts'
@@ -147,8 +148,8 @@ async function verifyWithGoogleAPI(
 ): Promise<GoogleSubscriptionData | null> {
   // Try with provided subscriptionId first, then fallback to known IDs
   const subscriptionIds = subscriptionId 
-    ? [subscriptionId, 'premium_monthly', 'monthly']
-    : ['premium_monthly', 'monthly']
+    ? [subscriptionId, 'premium_monthly', 'monthly', 'premium_gold']
+    : ['premium_monthly', 'monthly', 'premium_gold']
 
   // Try v3 endpoint with each subscription ID
   for (const subId of subscriptionIds) {
@@ -247,7 +248,8 @@ async function recordPaymentAndCommission(
   supabase: any,
   userId: string,
   purchaseToken: string,
-  transactionTag: string
+  transactionTag: string,
+  productId?: string
 ) {
   try {
     const { data: profile } = await supabase
@@ -278,7 +280,7 @@ async function recordPaymentAndCommission(
       .from('subscription_payments')
       .insert({
         user_id: userId,
-        amount: paymentAmount,
+        amount: amountForProduct(paymentAmount, productId),
         currency: paymentCurrency,
         payment_method: 'google',
         transaction_id: `google_${transactionTag}_${purchaseToken.slice(-16)}`,
@@ -289,7 +291,7 @@ async function recordPaymentAndCommission(
     if (!paymentError && paymentRecord?.id) {
       await supabase.rpc('process_referral_commission', {
         p_user_id: userId,
-        p_payment_amount: paymentAmount,
+        p_payment_amount: amountForProduct(paymentAmount, productId),
         p_payment_id: paymentRecord.id,
       })
     } else if (paymentError) {
@@ -500,7 +502,8 @@ serve(async (req) => {
           supabase,
           subscription.user_id,
           purchaseToken,
-          `renew_${newExpiry.getTime()}`
+          `renew_${newExpiry.getTime()}`,
+          subscriptionId
         )
         break
       
@@ -693,7 +696,8 @@ serve(async (req) => {
             supabase,
             subscription.user_id,
             purchaseToken,
-            `recover_${new Date(recoveryExpiry).getTime()}`
+            `recover_${new Date(recoveryExpiry).getTime()}`,
+            subscriptionId
           )
         }
         break

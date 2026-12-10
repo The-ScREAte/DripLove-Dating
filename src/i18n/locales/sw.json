@@ -729,6 +729,24 @@
       "until": "Premium yako inaendelea hadi {{date}}.",
       "update": "Sasisha njia ya malipo",
       "later": "Si sasa"
+    },
+    "plans": {
+      "silver": {
+        "name": "Fedha",
+        "tagline": "Vipengele vyote vya Premium"
+      },
+      "gold": {
+        "name": "Dhahabu",
+        "tagline": "Kila kitu cha Fedha, na zaidi"
+      },
+      "perMonth": "kwa mwezi",
+      "bestValue": "Maarufu zaidi",
+      "perks": {
+        "priority": "Kipaumbele katika Gundua na Circle"
+      },
+      "freeThen": "Bure {{days}}, kisha {{price}}",
+      "trial": "Jaribio la bure",
+      "choose": "Chagua mpango wako"
     }
   },
   "notifications": {

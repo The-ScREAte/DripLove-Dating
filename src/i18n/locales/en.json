@@ -725,6 +725,24 @@
       "until": "Your Premium stays active until {{date}}.",
       "update": "Update payment method",
       "later": "Not now"
+    },
+    "plans": {
+      "silver": {
+        "name": "Silver",
+        "tagline": "All Premium features"
+      },
+      "gold": {
+        "name": "Gold",
+        "tagline": "Everything in Silver, plus more"
+      },
+      "perMonth": "per month",
+      "bestValue": "Most popular",
+      "perks": {
+        "priority": "Priority placement in Discover and Circle"
+      },
+      "freeThen": "{{days}} free, then {{price}}",
+      "trial": "Free trial",
+      "choose": "Choose your plan"
     }
   },
   "notifications": {

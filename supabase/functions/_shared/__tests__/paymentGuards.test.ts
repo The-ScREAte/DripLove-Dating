@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { claimPaymentReference, computeMinimumGhs, evaluateGhsPayment } from '../payment-guards';
+import { claimPaymentReference, computeMinimumGhs, evaluateGhsPayment, evaluateGoldAmount } from '../payment-guards';
 
 describe('computeMinimumGhs', () => {
   it('uses the larger of the absolute floor and price x fx floor', () => {
@@ -128,5 +128,23 @@ describe('claimPaymentReference', () => {
     const res = await claimPaymentReference(db as any, input(''));
     expect(res.claimed).toBe(true);
     expect(db.rows).toHaveLength(0);
+  });
+});
+
+describe('evaluateGoldAmount (web tiers)', () => {
+  // Silver $11.99, Gold $16.99, 14 GHS per USD
+  const rate = 14;
+  it('recognises a Gold-sized charge and refuses a Silver-sized one', () => {
+    expect(evaluateGoldAmount(Math.round(16.99 * rate), 16.99, rate)).toBe(true);
+    expect(evaluateGoldAmount(Math.round(11.99 * rate), 16.99, rate)).toBe(false);
+  });
+  it('tolerates a small rate drift on a genuine Gold payment (10%)', () => {
+    expect(evaluateGoldAmount(Math.round(16.99 * rate * 0.92), 16.99, rate)).toBe(true);
+  });
+  it('is never Gold when no Gold price is set or the inputs are nonsense', () => {
+    expect(evaluateGoldAmount(500, null, rate)).toBe(false);
+    expect(evaluateGoldAmount(500, 0, rate)).toBe(false);
+    expect(evaluateGoldAmount(500, 16.99, 0)).toBe(false);
+    expect(evaluateGoldAmount(Number.NaN, 16.99, rate)).toBe(false);
   });
 });

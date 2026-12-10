@@ -728,6 +728,24 @@
       "until": "O seu Premium continua ativo até {{date}}.",
       "update": "Atualizar pagamento",
       "later": "Agora não"
+    },
+    "plans": {
+      "silver": {
+        "name": "Silver",
+        "tagline": "Todas as funções Premium"
+      },
+      "gold": {
+        "name": "Gold",
+        "tagline": "Tudo do Silver, e mais"
+      },
+      "perMonth": "por mês",
+      "bestValue": "Mais popular",
+      "perks": {
+        "priority": "Prioridade em Descobrir e Círculo"
+      },
+      "freeThen": "{{days}} grátis, depois {{price}}",
+      "trial": "Teste grátis",
+      "choose": "Escolha o seu plano"
     }
   },
   "notifications": {
