@@ -55,3 +55,12 @@ After applying, move each file to `supabase/migrations/` without the `_for_revie
 (still shown, further down; live boosts untouched), and adds `admin_users_without_photos(limit, offset, search)` for the Content tab. Patches are exact-text
 replacements that abort if a live body differs (all three anchors verified once each on 2026-12-09). Run the whole file in one go; then move it to
 `supabase/migrations/` without `_for_review`. Until it is applied the admin "No Photos" tab uses a direct-query fallback (same list, no reason labels).
+
+
+## Applied 2026-12-09 (later the same day)
+Applied to production and verified: `20261209010000` queue rules, `20261209020000` like-back push (moved to `supabase/migrations/`), `20261209030000` photos first + admin "No photos" list
+(deck + both Circle overloads weighted 0.35 without a live photo; admin function returns 376 and refuses non-admins), and `20261205020000_location_checks` (RLS on, no client access).
+Deliberately NOT applied: `20261126130000_payment_hardening` (its EXECUTE revoke is already live; its unique payment-reference index is skipped while 13 payment references
+are duplicated - clean those first), `20261127000000_icebreakers` (superseded, must never be applied), the two swipe-limit files (already consolidated and live),
+`migrations_staged/20261201000000_profiles_column_privacy` (breaks every installed old app build; follow its runbook after adoption) and
+`migrations_staged/20261205010000_three_daily_pushes` (the owner declined it on 2026-12-05; it changes how many pushes every member gets).
