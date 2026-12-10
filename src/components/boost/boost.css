@@ -329,6 +329,8 @@ html[data-dl-hidden] .dl-boost-btn[data-state="active"] .dl-seal-edge { animatio
 .boost-sub { font-size: 14px; line-height: 1.45; color: rgba(255, 255, 255, 0.7); max-width: 340px; }
 .boost-results { font-size: 14px; font-weight: 700; color: #f9a8d4; }
 .boost-note { font-size: 13px; color: rgba(255, 255, 255, 0.55); margin-bottom: 6px; }
+.boost-gold-nudge { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin-top: 8px; }
+.boost-gold-nudge .boost-note { margin-bottom: 0; }
 .boost-error { font-size: 13px; color: #fca5a5; }
 
 /* ------------------------------ toast ------------------------------ */

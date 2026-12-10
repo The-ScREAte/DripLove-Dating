@@ -49,6 +49,7 @@ import ReportButton from './ReportButton';
 
 import { calculateProfileCompletion } from '@/utils/profileCompletion';
 import { openPremiumUpgrade } from '@/popups';
+import { useMemberTier } from '@/hooks/useGoldMember';
 import CollapsibleSection from './ui/CollapsibleSection';
 import { SECTION_ACCENTS } from './profile/sectionAccents';
 import { getLanguageForCountry } from '@/i18n/config';
@@ -125,6 +126,7 @@ interface ProfilePageProps {
 }
 
 const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTerms, onShowPrivacy, isPremium, isActiveTab = true, profileTabSignal = 0, advertiseSignal = 0, verifySignal = 0, openSectionSignal = null }: ProfilePageProps) => {
+  const profileTier = useMemberTier(currentUser?.id, isPremium);
   const { t, i18n } = useTranslation();
   // Section titles in sentence case for English; other languages keep their translations.
   const isEnglish = (i18n.resolvedLanguage || i18n.language || 'en').toLowerCase().startsWith('en');
@@ -1208,6 +1210,17 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
               {/* Only render the upsell once premium is positively known to be
                   false - `undefined` means "still resolving", and showing the
                   crown then made subscribers briefly think they weren't. */}
+              {/* A Silver member gets a Gold crown: one tap to the Gold upgrade */}
+              {isPremium === true && profileTier.silver && (
+                <Button variant="premium" size="iconSm"
+                  onClick={() => openPremiumUpgrade({ plan: 'gold' })}
+                  style={{ width: 36, height: 36, minWidth: 36, minHeight: 36, padding: 0, boxShadow: 'none' }}
+                  className="rounded-full shadow-sm"
+                  aria-label={t('premium.plans.upgradeToGold', 'Upgrade to Gold')}
+                >
+                  <Crown className="w-4 h-4" />
+                </Button>
+              )}
               {isPremium === false && (
                 <Button variant="premium" size="iconSm"
                   onClick={() => openPremiumUpgrade()}

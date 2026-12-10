@@ -303,8 +303,8 @@
     "noNewUpdates": "暂无新动态。",
     "dobChangeNote": "需要修改生日？请联系支持团队。",
     "unlockCountries": "解锁国家",
-    "unlockCountriesDescription": "最多可选择 3 个额外国家（Premium）。",
-    "unlockCountriesInfo": "Premium 可让你在最多 3 个额外国家发现更多人。",
+    "unlockCountriesDescription": "最多选择 {{count}} 个额外国家来认识新朋友。",
+    "unlockCountriesInfo": "除你自己的国家外，还可在最多 {{count}} 个额外国家发现新朋友。",
     "selectedCountries": "已选择",
     "yourCountry": "你的国家",
     "currentlyUnlocked": "当前已解锁",
@@ -313,7 +313,7 @@
     "countriesUnlocked": "国家已解锁",
     "countriesUnlockedDescription": "现在你会在 DripCheck 中看到来自这些国家的人。",
     "errorSavingCountries": "无法保存你选择的国家，请重试。",
-    "countriesLimitReached": "最多可添加 3 个国家。移除一个后才能选择其他国家。",
+    "countriesLimitReached": "已选 {{count}} 个国家，已达上限。移除一个后才能再选。",
     "approximateLocation": "大致位置",
     "approximateLocationDescription": "我们没能找到你所在的具体城市，不过你仍会看到你所在地区的人。",
     "locationRequired": "需要位置信息",
@@ -321,7 +321,11 @@
     "languages": "语言",
     "pets": "宠物",
     "socialMedia": "社交媒体",
-    "advertisement": "广告"
+    "advertisement": "广告",
+    "countriesLimitReachedSilver": "已选 {{count}} 个国家。Gold 可添加 {{gold}} 个。",
+    "seeGold": "查看 Gold",
+    "loveWithoutBorders": "爱无国界",
+    "unlockCountriesUpsell": "Silver 增加 {{silver}} 个额外国家，Gold 增加 {{gold}} 个。"
   },
   "discover": {
     "discover": "DripCheck",
@@ -357,10 +361,14 @@
     "nopeOverlay": "不喜欢",
     "outOfSwipes": {
       "title": "您今天的滑动次数已用完！",
-      "freeUserMessage": "免费用户每天有20次滑动。明天再来或升级到高级版以获得无限滑动！",
+      "freeUserMessage": "明天滑动次数会刷新。Silver 每天 {{silver}} 次，Gold 不限次数。",
       "premiumUserMessage": "正在刷新您的匹配...",
       "upgradeButton": "升级到高级版",
-      "okButton": "确定"
+      "okButton": "确定",
+      "silverTitle": "今天的 {{count}} 次滑动已用完",
+      "silverMessage": "Gold 没有每日上限。",
+      "seePlans": "查看套餐",
+      "goGold": "升级 Gold"
     },
     "welcomeToPremium": {
       "title": "欢迎来到高级版！",
@@ -441,15 +449,22 @@
       "sharedInterest": "你们都喜欢{{interest}}",
       "youBothLike": "你们都喜欢"
     },
-    "upgradeForMoreCountries": "升级 Premium，可遇见最多 3 个额外国家的人，还能无限滑动。",
-    "upgradeForMoreCountriesButton": "解锁更多国家",
     "energyHint": "目标一致，性格相近，距离近的优先",
     "modeEnergy": "我的能量",
     "emptyEnergyTitle": "暂时没有同频的人",
     "emptyEnergyDesc": "稍后再来看看，每天都有新朋友加入。",
     "energyNeedsProfileTitle": "告诉我们你的能量",
     "energyNeedsProfileDesc": "在资料中设置你的目标和性格，就能遇见与你契合的人。",
-    "energyNeedsProfileCta": "设置我的性格"
+    "energyNeedsProfileCta": "设置我的性格",
+    "undoLimit": {
+      "title": "已达每日上限",
+      "free": "你今天的 {{count}} 次撤销已用完。Silver 每天 {{silver}} 次，Gold 不限。",
+      "silver": "你今天的 {{count}} 次撤销已用完。Gold 不限次数。"
+    },
+    "moreCountries": {
+      "free": "Silver 增加 {{silver}} 个国家，Gold 增加 {{gold}} 个。",
+      "silver": "Gold 最多增加 {{gold}} 个国家。"
+    }
   },
   "matches": {
     "matches": "匹配",
@@ -489,7 +504,9 @@
     "emptyCta": "开始滑动",
     "emptySecondary": "完善我的资料",
     "teaserHint_other": "有 {{count}} 人喜欢你。升级 Premium 查看是谁，并回以喜欢。",
-    "likedYouWhen": "{{when}} 喜欢了你"
+    "likedYouWhen": "{{when}} 喜欢了你",
+    "silverCap": "您最近的 {{count}} 个赞",
+    "seeAllGold": "用 Gold 查看全部"
   },
   "chat": {
     "messages": "消息",
@@ -638,7 +655,8 @@
       "unlimitedSwipes": {
         "name": "每日无限滑动",
         "free": "15-20 per day",
-        "premium": "无限"
+        "premium": "无限",
+        "freeCount": "每天 {{count}} 次"
       },
       "reverseDislikes": {
         "name": "撤销不喜欢",
@@ -719,7 +737,9 @@
       "renewalStore": "每月以 {{price}} 自动续订，直至您取消。可随时在 {{store}} 设置中取消。",
       "renewalWeb": "每 30 天以 {{price}} 自动续订，直至您取消。可随时在个人资料中取消。",
       "terms": "使用条款",
-      "privacy": "隐私政策"
+      "privacy": "隐私政策",
+      "renewalStoreWeek": "每周以 {{price}} 自动续订，直至您取消。可随时在 {{store}} 设置中取消。",
+      "renewalWebWeek": "每 7 天以 {{price}} 自动续订，直至您取消。可随时在个人资料中取消。"
     },
     "paymentIssue": {
       "title": "付款问题",
@@ -731,11 +751,11 @@
     "plans": {
       "silver": {
         "name": "白银",
-        "tagline": "全部高级功能"
+        "tagline": "更多滑动、撤销和打招呼"
       },
       "gold": {
         "name": "黄金",
-        "tagline": "包含白银全部权益，另有更多"
+        "tagline": "无限滑动，更有专属特权"
       },
       "perMonth": "每月",
       "bestValue": "最受欢迎",
@@ -744,8 +764,62 @@
       },
       "freeThen": "免费 {{days}}，之后 {{price}}",
       "trial": "免费试用",
-      "choose": "选择您的方案"
-    }
+      "choose": "选择您的方案",
+      "subtitle": "选择方案，随时可取消。",
+      "continue": "继续选择{{plan}}",
+      "compare": "包含内容",
+      "free": "免费",
+      "premium": "高级版",
+      "goldHint": "黄金：{{value}}",
+      "perDay": "每天 {{price}}",
+      "thenPrice": "之后每月 {{price}} · 随时取消",
+      "buttonSub": "每月 {{price}} · 随时取消",
+      "upgradeToGold": "升级到 Gold",
+      "perWeek": "每周",
+      "buttonSubWeek": "每周 {{price}} · 随时取消",
+      "thenPriceWeek": "之后每周 {{price}} · 随时取消",
+      "loading": "正在加载套餐",
+      "cancelAnytime": "随时取消",
+      "chip": {
+        "swipes": "无限滑动",
+        "boost": "{{count}} 分钟加速",
+        "hellos": "每周 {{count}} 次问候",
+        "countries": "{{count}} 个国家",
+        "priority": "优先展示"
+      }
+    },
+    "compare": {
+      "perWeek": "每周 {{count}} 次",
+      "countriesGold": "最多 6 个额外国家",
+      "hellosName": "打招呼",
+      "priorityName": "优先展示",
+      "priorityGold": "更早被看到",
+      "more": "另含 Circle Up、筛选搜索、优先客服及所有未来功能。",
+      "boostDaily": "{{count}} 分钟，每天",
+      "boostAny": "{{count}} 分钟，随时",
+      "latest": "最近 {{count}} 位",
+      "countriesN": "额外 {{count}} 个",
+      "yes": "是"
+    },
+    "already": {
+      "gold": "您当前是 Gold",
+      "silver": "您当前是 Silver",
+      "premium": "您当前是 Premium",
+      "ends": "将于 {{date}} 结束",
+      "renews": "将于 {{date}} 续订"
+    },
+    "upgradeGold": {
+      "subtitle": "您当前是 Silver，升级 Gold 解锁更多。"
+    },
+    "period": {
+      "choose": "计费",
+      "week": "每周",
+      "month": "每月",
+      "save": "立省 {{percent}}%"
+    },
+    "heart": "投资爱，爱终会找到你。",
+    "closing": "每一段美好的爱情，都始于一句勇敢的问候。",
+    "also": "同时包含"
   },
   "notifications": {
     "notifications": "通知",
@@ -1704,7 +1778,7 @@
     "unlockTitle": "位成员在{{circle}}",
     "unlockTitleMany": "加入{{circle}}中的众多成员",
     "unlockBody": "解锁此圈子，遇见与你所求完全契合的成员。",
-    "unlockCta": "升级会员解锁",
+    "unlockCta": "用 Silver 解锁",
     "unlockCtaTrial": "开始免费试用",
     "maybeLater": "以后再说",
     "lockedCardTitle": "解锁后查看",
@@ -1720,10 +1794,10 @@
     "newPicksInMinutes": "{{count}} 分钟后有新推荐",
     "luckySwipeUsed": "你已用掉幸运滑动！",
     "seeMoreTrial": "开始免费试用，立即查看更多",
-    "seeMorePremium": "升级 Premium，立即查看更多",
+    "seeMorePremium": "升级 Silver，立即查看更多",
     "nobodyNew": "暂时没有新的人可看。",
     "meetMoreTitle": "遇见更多人",
-    "meetMoreBody": "升级 Premium 添加更多国家",
+    "meetMoreBody": "升级 Silver，添加更多国家",
     "refilling": "补充中",
     "moreComing": "更多即将到来",
     "seenEveryone": "你已暂时看完所有人。",
@@ -1733,7 +1807,11 @@
     "emptyPoolCta": "调整我的距离",
     "keepBrowsing": "继续浏览",
     "backToCircle": "返回 Circle",
-    "upgradeCta": "升级 Premium"
+    "upgradeCta": "升级 Premium",
+    "outOfLikesBody": "你已用完今天的 {{count}} 个 Circle 喜欢。明天会恢复。",
+    "outOfLikesBodyUpsell": "你已用完今天的 {{count}} 个 Circle 喜欢。明天会恢复，或用 Silver 每天获得 {{paid}} 个。",
+    "emptyUpsell": "Silver 让你添加更多国家，认识更多人。",
+    "unlockMoreCountries": "解锁更多国家"
   },
   "icebreaker": {
     "errors": {
@@ -1838,7 +1916,9 @@
       "title": "本周 {{limit}} 次已用完",
       "body": "{{time}} 后有 {{limit}} 次新的问候机会。",
       "bodyNoTime": "每 7 天有 {{limit}} 次新的问候机会。",
-      "ok": "知道了"
+      "ok": "知道了",
+      "upsellFree": "Silver：每周 {{silver}} 次问候。Gold：{{gold}} 次。",
+      "upsellGold": "Gold：每周 {{gold}} 次。"
     },
     "notAvailable": "暂不可用，请稍后再试。"
   },
@@ -1900,7 +1980,7 @@
       "ready": "加速你的资料",
       "active": "加速已开启",
       "waiting": "{{time}} 后可免费加速",
-      "upsell": "Premium 可随时加速",
+      "upsell": "Silver 可随时加速",
       "activeLeft": "加速中，还剩 {{time}}",
       "minutes_other": "{{count}} 分钟",
       "hours_other": "{{count}} 小时"
@@ -1914,9 +1994,9 @@
       "activeTitle": "你正在加速",
       "activeBody": "计时结束前，你会优先出现在 DripCheck 中。",
       "premiumAgain": "结束后你可以再次加速。",
-      "freeNext": "你的下次免费加速在明天。升级 Premium 可随时加速。",
+      "freeNext": "你的下次免费加速在明天。升级 Silver 可随时加速。",
       "ok": "知道了",
-      "getPremium": "获取 Premium",
+      "getPremium": "查看套餐",
       "readyTitle": "加速你的资料",
       "readyBody": "在 DripCheck 中优先展示 {{minutes}} 分钟。",
       "tip": "小提示：大多数人在晚上滑动。",
@@ -1924,12 +2004,14 @@
       "error": "无法开启加速，请重试。",
       "waitTitle": "{{time}} 后可免费加速",
       "waitTitleSoon": "你的免费加速即将就绪",
-      "waitBody": "免费会员每天可加速一次，每次 {{free}} 分钟。Premium 会员可随时加速 {{premium}} 分钟。",
+      "waitBody": "免费：每天一次 {{free}} 分钟加速。Silver：随时加速 {{silver}} 分钟。Gold：{{gold}} 分钟。",
       "notNow": "暂时不要",
       "likes_other": "{{count}} 个喜欢",
       "messages_other": "{{count}} 条消息",
       "resultsBoth": "目前已有 {{likes}}和{{messages}}",
-      "resultsOne": "目前已有 {{what}}"
+      "resultsOne": "目前已有 {{what}}",
+      "goldNudge": "Gold 加速可持续 {{gold}} 分钟。",
+      "goGold": "升级 Gold"
     },
     "win": {
       "badge": "来自你的加速",
@@ -2158,6 +2240,16 @@
           "hint": "具体、温暖，并问个真诚的问题。"
         }
       }
+    }
+  },
+  "freeTrial": {
+    "title": "免费试用 DripLove Silver",
+    "features": {
+      "swipes": "每天 {{count}} 次滑动",
+      "countries": "{{count}} 个额外国家",
+      "boost": "随时使用 Boost",
+      "likers": "查看最近的 {{count}} 个喜欢",
+      "filters": "用筛选找到你的类型"
     }
   }
 }

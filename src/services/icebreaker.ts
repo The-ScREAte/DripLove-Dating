@@ -6,6 +6,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { FREE_HELLOS } from '@/constants/premiumPlans';
 import type { IcebreakerQuota } from '@/utils/icebreaker';
 
 interface RpcError {
@@ -53,7 +54,7 @@ export const isIcebreakerPreview = (): boolean => {
     return false;
   }
 };
-const PREVIEW_LIMIT = 10;
+const PREVIEW_LIMIT = FREE_HELLOS;
 let previewUsed = 0;
 const hoursFromNow = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
 // The mocked hellos keep FIXED deadlines (counted from the first preview call), so a refresh never restarts their timers.

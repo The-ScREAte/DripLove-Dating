@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useMemberTier } from '@/hooks/useGoldMember';
 import { Switch } from '@/components/ui/switch';
 import { useTranslation } from 'react-i18next';
 import { Capacitor } from '@capacitor/core';
@@ -32,6 +33,9 @@ interface AccountActionsProps {
 const DELETE_CONFIRMATION_PHRASE = 'DELETE MY ACCOUNT';
 
 const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hideLogoutTermsPrivacy, preferredLanguage, onLanguageChange }: AccountActionsProps) => {
+  // The plan's own name in the renewal text (Silver / Gold; a member from before the tiers is just "Premium")
+  const memberTier = useMemberTier(currentUser?.id);
+  const planLabel = memberTier.gold ? 'Gold' : memberTier.silver ? 'Silver' : 'Premium';
   const { t } = useTranslation();
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
@@ -331,10 +335,10 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
               <div className="p-4 bg-amber-400/10 border border-amber-400/30 rounded-lg">
                 <div className="flex items-center gap-2 mb-2">
                   <AlertTriangle className="w-4 h-4 text-amber-300" aria-hidden="true" />
-                  <span className="font-semibold text-amber-200">Premium won't renew</span>
+                  <span className="font-semibold text-amber-200">{planLabel} won't renew</span>
                 </div>
                 <p className="text-sm text-white/70 mb-1">
-                  You keep Premium until
+                  You keep {planLabel} until
                 </p>
                 <p className="text-base font-bold text-white">
                   {new Date(subscriptionStatus.expires_at).toLocaleDateString('en-US', { 
@@ -358,7 +362,7 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
                 {subscriptionStatus.expires_at && (
                   <div className="p-3 bg-white/[0.04] border border-white/10 rounded-lg">
                     <p className="text-xs text-white/60 mb-1">
-                      Premium renews on
+                      {planLabel} renews on
                     </p>
                     <p className="text-sm font-semibold text-white">
                       {new Date(subscriptionStatus.expires_at).toLocaleDateString('en-US', { 

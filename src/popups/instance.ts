@@ -71,7 +71,8 @@ export const requestPopup = <P = unknown>(id: string, payload?: P, options?: Pop
   popupStore.request(id, payload, options);
 
 /** The one way to open the upgrade page: a tap on Upgrade / a locked feature / out of swipes. */
-export const openPremiumUpgrade = (): boolean => popupStore.request('premium-upgrade', { preselectedPlan: 'premium' as const });
+export const openPremiumUpgrade = (opts: { plan?: 'silver' | 'gold' } = {}): boolean =>
+  popupStore.request('premium-upgrade', { preselectedPlan: opts.plan });
 
 /** Close it (or drop it from the queue). Use 'converted' when the user took the action. */
 export const closePopup = (id: string, outcome: Extract<PopupOutcome, 'dismissed' | 'converted'> = 'dismissed'): void =>

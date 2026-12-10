@@ -197,8 +197,8 @@
       "interests": "Elige al menos 3 intereses"
     },
     "unlockCountries": "Desbloquear países",
-    "unlockCountriesDescription": "Elige hasta 3 países extra (Premium).",
-    "unlockCountriesInfo": "Premium te permite descubrir personas en hasta 3 países extra.",
+    "unlockCountriesDescription": "Elige hasta {{count}} países extra para conocer gente.",
+    "unlockCountriesInfo": "Descubre personas en hasta {{count}} países extra además del tuyo.",
     "selectedCountries": "Seleccionados",
     "yourCountry": "Tu país",
     "currentlyUnlocked": "Desbloqueados ahora",
@@ -207,7 +207,7 @@
     "countriesUnlocked": "Países desbloqueados",
     "countriesUnlockedDescription": "Ahora verás personas de estos países en DripCheck.",
     "errorSavingCountries": "No pudimos guardar tus países. Inténtalo de nuevo.",
-    "countriesLimitReached": "Son 3 países, el máximo que puedes añadir. Quita uno para elegir otro.",
+    "countriesLimitReached": "Son {{count}} países, el máximo. Quita uno para elegir otro.",
     "approximateLocation": "Ubicación aproximada",
     "approximateLocationDescription": "No encontramos tu ciudad exacta. Aun así verás personas de tu zona.",
     "locationRequired": "Ubicación necesaria",
@@ -215,7 +215,11 @@
     "languages": "Idiomas",
     "pets": "Mascotas",
     "socialMedia": "Redes sociales",
-    "advertisement": "Publicidad"
+    "advertisement": "Publicidad",
+    "countriesLimitReachedSilver": "Son {{count}} países. Gold te deja añadir {{gold}}.",
+    "seeGold": "Ver Gold",
+    "loveWithoutBorders": "Amor sin fronteras",
+    "unlockCountriesUpsell": "Silver añade {{silver}} países extra, Gold añade {{gold}}."
   },
   "onboarding": {
     "progress": "Progreso del registro",
@@ -622,17 +626,19 @@
     "loadingProfiles": "Cargando perfiles…",
     "noProfilesDescription": "Por ahora no hay nadie nuevo. Vuelve pronto o amplía tus preferencias.",
     "adjustPreferences": "Amplía tus preferencias para ver a más personas",
-    "upgradeForMoreCountries": "Hazte Premium para conocer personas en hasta 3 países más, con swipes ilimitados.",
-    "upgradeForMoreCountriesButton": "Desbloquear más países",
     "refresh": "Actualizar",
     "likeOverlay": "ME GUSTA",
     "nopeOverlay": "NO",
     "outOfSwipes": {
       "title": "Ya usaste todos tus swipes de hoy",
-      "freeUserMessage": "Tus swipes se renuevan mañana. ¿Quieres seguir ahora? Premium te da swipes ilimitados.",
+      "freeUserMessage": "Tus swipes se renuevan mañana. Silver te da {{silver}} al día, Gold no tiene límite.",
       "premiumUserMessage": "Has llegado al límite de hoy. Estamos preparando nuevas personas según tus swipes. Vuelve pronto.",
       "upgradeButton": "Hazte Premium",
-      "okButton": "Entendido"
+      "okButton": "Entendido",
+      "silverTitle": "Esos son tus {{count}} swipes de hoy",
+      "silverMessage": "Gold no tiene límite diario.",
+      "seePlans": "Ver planes",
+      "goGold": "Pasar a Gold"
     },
     "welcomeToPremium": {
       "title": "Te damos la bienvenida a Premium",
@@ -660,7 +666,16 @@
     "emptyEnergyDesc": "Vuelve pronto. Cada día se une gente nueva.",
     "energyNeedsProfileTitle": "Cuéntanos tu energía",
     "energyNeedsProfileDesc": "Define tu objetivo y tu personalidad en tu perfil para conocer a personas que encajen contigo.",
-    "energyNeedsProfileCta": "Definir mi personalidad"
+    "energyNeedsProfileCta": "Definir mi personalidad",
+    "undoLimit": {
+      "title": "Límite diario alcanzado",
+      "free": "Has usado tus {{count}} deshacer de hoy. Silver tiene {{silver}} al día, Gold no tiene límite.",
+      "silver": "Has usado tus {{count}} deshacer de hoy. Gold no tiene límite."
+    },
+    "moreCountries": {
+      "free": "Silver añade {{silver}} países, Gold añade {{gold}}.",
+      "silver": "Gold añade hasta {{gold}} países."
+    }
   },
   "matches": {
     "noDetailsYet": "Aún no se han compartido más detalles.",
@@ -701,7 +716,9 @@
     "releaseToRefresh": "Suelta para actualizar",
     "refreshing": "Actualizando...",
     "error": "Error",
-    "failedToRefresh": "No pudimos actualizar tus likes. Inténtalo de nuevo."
+    "failedToRefresh": "No pudimos actualizar tus likes. Inténtalo de nuevo.",
+    "silverCap": "Tus últimos {{count}} likes",
+    "seeAllGold": "Ver todos con Gold"
   },
   "chat": {
     "search": "Buscar conversaciones",
@@ -973,7 +990,9 @@
       "renewalStore": "Se renueva cada mes a {{price}} hasta que lo canceles. Cancela cuando quieras en los ajustes de {{store}}.",
       "renewalWeb": "Se renueva cada 30 días a {{price}} hasta que lo canceles. Cancela cuando quieras desde tu perfil.",
       "terms": "Términos de uso",
-      "privacy": "Política de privacidad"
+      "privacy": "Política de privacidad",
+      "renewalStoreWeek": "Se renueva cada semana a {{price}} hasta que canceles. Cancela cuando quieras en los ajustes de {{store}}.",
+      "renewalWebWeek": "Se renueva cada 7 días a {{price}} hasta que canceles. Cancela cuando quieras desde tu perfil."
     },
     "paymentIssue": {
       "title": "Problema de pago",
@@ -1007,7 +1026,8 @@
       "unlimitedSwipes": {
         "name": "Swipes diarios",
         "free": "15-20 al día",
-        "premium": "Ilimitados"
+        "premium": "Ilimitados",
+        "freeCount": "{{count}} al día"
       },
       "reverseDislikes": {
         "name": "Deshacer descartes",
@@ -1087,11 +1107,11 @@
     "plans": {
       "silver": {
         "name": "Silver",
-        "tagline": "Todas las funciones Premium"
+        "tagline": "Más swipes, deshacer y saludos"
       },
       "gold": {
         "name": "Gold",
-        "tagline": "Todo Silver, y más"
+        "tagline": "Swipes ilimitados y ventajas exclusivas"
       },
       "perMonth": "al mes",
       "bestValue": "El más popular",
@@ -1100,8 +1120,62 @@
       },
       "freeThen": "{{days}} gratis, luego {{price}}",
       "trial": "Prueba gratuita",
-      "choose": "Elige tu plan"
-    }
+      "choose": "Elige tu plan",
+      "subtitle": "Elige un plan. Cancela cuando quieras.",
+      "continue": "Continuar con {{plan}}",
+      "compare": "Qué incluye",
+      "free": "Gratis",
+      "premium": "Premium",
+      "goldHint": "Gold: {{value}}",
+      "perDay": "{{price}} al día",
+      "thenPrice": "luego {{price}} al mes · Cancela cuando quieras",
+      "buttonSub": "{{price}} al mes · Cancela cuando quieras",
+      "upgradeToGold": "Mejorar a Gold",
+      "perWeek": "por semana",
+      "buttonSubWeek": "{{price}} a la semana · Cancela cuando quieras",
+      "thenPriceWeek": "luego {{price}} a la semana · Cancela cuando quieras",
+      "loading": "Cargando planes",
+      "cancelAnytime": "Cancela cuando quieras",
+      "chip": {
+        "swipes": "Swipes ilimitados",
+        "boost": "Boost de {{count}} min",
+        "hellos": "{{count}} saludos a la semana",
+        "countries": "{{count}} países",
+        "priority": "Prioridad"
+      }
+    },
+    "compare": {
+      "perWeek": "{{count}} por semana",
+      "countriesGold": "Hasta 6 países extra",
+      "hellosName": "Saludos",
+      "priorityName": "Prioridad de aparición",
+      "priorityGold": "Apareces antes",
+      "more": "Además Circle Up, búsqueda filtrada, soporte prioritario y todas las funciones futuras.",
+      "boostDaily": "{{count}} min, al día",
+      "boostAny": "{{count}} min, cuando quieras",
+      "latest": "Últimos {{count}}",
+      "countriesN": "{{count}} extra",
+      "yes": "Sí"
+    },
+    "already": {
+      "gold": "Estás en Gold",
+      "silver": "Estás en Silver",
+      "premium": "Estás en Premium",
+      "ends": "Termina el {{date}}",
+      "renews": "Se renueva el {{date}}"
+    },
+    "upgradeGold": {
+      "subtitle": "Estás en Silver. Gold desbloquea más."
+    },
+    "period": {
+      "choose": "Facturación",
+      "week": "Semanal",
+      "month": "Mensual",
+      "save": "Ahorra {{percent}} %"
+    },
+    "heart": "Invierte en el amor, y el amor te encontrará.",
+    "closing": "Toda gran historia de amor empieza con un hola valiente.",
+    "also": "También incluye"
   },
   "permissions": {
     "title": {
@@ -1265,7 +1339,7 @@
     "unlockTitle": "miembros en {{circle}}",
     "unlockTitleMany": "Únete a muchos miembros en {{circle}}",
     "unlockBody": "Desbloquea este círculo para conocer a los miembros que encajan justo con lo que buscas.",
-    "unlockCta": "Desbloquear con Premium",
+    "unlockCta": "Desbloquear con Silver",
     "unlockCtaTrial": "Empezar prueba gratis",
     "maybeLater": "Quizás más tarde",
     "lockedCardTitle": "Desbloquea para ver",
@@ -1281,10 +1355,10 @@
     "newPicksInMinutes": "Nuevas sugerencias en {{count}} min",
     "luckySwipeUsed": "¡Has usado tu deslizamiento de la suerte!",
     "seeMoreTrial": "Empieza una prueba gratis para ver más ahora",
-    "seeMorePremium": "Hazte Premium para ver más ahora",
+    "seeMorePremium": "Pásate a Silver para ver más ahora",
     "nobodyNew": "No hay nadie nuevo que mostrar por ahora.",
     "meetMoreTitle": "Conoce a más personas",
-    "meetMoreBody": "Hazte Premium para añadir más países",
+    "meetMoreBody": "Pásate a Silver para añadir más países",
     "refilling": "Recargando",
     "moreComing": "Habrá más",
     "seenEveryone": "Ya has visto a todos por ahora.",
@@ -1294,7 +1368,11 @@
     "emptyPoolCta": "Cambiar mi distancia",
     "keepBrowsing": "Seguir explorando",
     "backToCircle": "Volver a Circle",
-    "upgradeCta": "Pásate a Premium"
+    "upgradeCta": "Pásate a Premium",
+    "outOfLikesBody": "Has usado los {{count}} likes de Circle de hoy. Se renuevan mañana.",
+    "outOfLikesBodyUpsell": "Has usado los {{count}} likes de Circle de hoy. Se renuevan mañana, o consigue {{paid}} al día con Silver.",
+    "emptyUpsell": "Silver te permite añadir más países y conocer a más gente.",
+    "unlockMoreCountries": "Desbloquear más países"
   },
   "icebreaker": {
     "errors": {
@@ -1399,7 +1477,9 @@
       "title": "Has usado los {{limit}} de esta semana",
       "body": "{{limit}} saludos nuevos en {{time}}.",
       "bodyNoTime": "{{limit}} saludos nuevos cada 7 días.",
-      "ok": "Entendido"
+      "ok": "Entendido",
+      "upsellFree": "Silver: {{silver}} saludos a la semana. Gold: {{gold}}.",
+      "upsellGold": "Gold: {{gold}} a la semana."
     },
     "notAvailable": "Aún no está disponible. Inténtalo más tarde."
   },
@@ -1887,7 +1967,7 @@
       "ready": "Dale un Boost a tu perfil",
       "active": "Boost activado",
       "waiting": "Próximo Boost gratis en {{time}}",
-      "upsell": "Usa Boost cuando quieras con Premium",
+      "upsell": "Usa Boost cuando quieras con Silver",
       "activeLeft": "Boost activo, quedan {{time}}",
       "minutes_one": "{{count}} minuto",
       "minutes_other": "{{count}} minutos",
@@ -1903,9 +1983,9 @@
       "activeTitle": "Tienes un Boost activo",
       "activeBody": "Apareces primero en DripCheck hasta que termine el temporizador.",
       "premiumAgain": "Podrás usar Boost de nuevo cuando termine.",
-      "freeNext": "Tu próximo Boost gratis es mañana. Con Premium, usa Boost cuando quieras.",
+      "freeNext": "Tu próximo Boost gratis es mañana. Usa Boost cuando quieras con Silver.",
       "ok": "Entendido",
-      "getPremium": "Hazte Premium",
+      "getPremium": "Ver planes",
       "readyTitle": "Dale un Boost a tu perfil",
       "readyBody": "Aparece primero en DripCheck durante {{minutes}} minutos.",
       "tip": "Consejo: la mayoría de la gente desliza por la noche.",
@@ -1913,14 +1993,16 @@
       "error": "No pudimos activar tu Boost. Inténtalo de nuevo.",
       "waitTitle": "Próximo Boost gratis en {{time}}",
       "waitTitleSoon": "Tu Boost gratis casi está listo",
-      "waitBody": "Los miembros gratuitos tienen un Boost de {{free}} minutos al día. Los miembros Premium pueden usar Boost durante {{premium}} minutos cuando quieran.",
+      "waitBody": "Gratis: un Boost de {{free}} minutos al día. Silver: {{silver}} minutos cuando quieras. Gold: {{gold}}.",
       "notNow": "Ahora no",
       "likes_one": "{{count}} like",
       "likes_other": "{{count}} likes",
       "messages_one": "{{count}} mensaje",
       "messages_other": "{{count}} mensajes",
       "resultsBoth": "{{likes}} y {{messages}} hasta ahora",
-      "resultsOne": "{{what}} hasta ahora"
+      "resultsOne": "{{what}} hasta ahora",
+      "goldNudge": "Los Boost de Gold duran {{gold}} minutos.",
+      "goGold": "Pasar a Gold"
     },
     "win": {
       "badge": "Gracias a tu Boost",
@@ -2153,6 +2235,16 @@
           "hint": "Sé concreto, cercano y haz una pregunta de verdad."
         }
       }
+    }
+  },
+  "freeTrial": {
+    "title": "Prueba DripLove Silver gratis",
+    "features": {
+      "swipes": "{{count}} swipes al día",
+      "countries": "{{count}} países extra",
+      "boost": "Boost cuando quieras",
+      "likers": "Ve tus últimos {{count}} likes",
+      "filters": "Filtros para encontrar tu tipo"
     }
   }
 }

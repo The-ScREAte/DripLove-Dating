@@ -2,14 +2,18 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Capacitor } from '@capacitor/core';
 import { Sparkles, Globe, MessageCircle, Heart, MapPin, Compass, X, Loader2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useFreeTrialOffer } from '@/hooks/useFreeTrialOffer';
+import { SILVER_COUNTRIES, SILVER_LIKERS, SILVER_SWIPES } from '@/constants/premiumPlans';
 
-const FEATURES: { icon: typeof Globe; label: string }[] = [
-  { icon: Globe, label: 'Meet people in up to 3 more countries' },
-  { icon: MessageCircle, label: 'See everyone who liked you' },
-  { icon: Heart, label: 'Unlimited swipes' },
-  { icon: MapPin, label: 'Filters to find your type' },
-  { icon: Compass, label: 'Boost any time' },
+// The free trial is the store product's trial offer, which is Silver (set up in App Store Connect / Play Console), so the
+// list below is Silver's. If the trial is ever moved to Gold, change these numbers to the Gold ones.
+const FEATURES: { icon: typeof Globe; key: string; label: string; values?: Record<string, number> }[] = [
+  { icon: Heart, key: 'swipes', label: '{{count}} swipes a day', values: { count: SILVER_SWIPES } },
+  { icon: Globe, key: 'countries', label: '{{count}} extra countries', values: { count: SILVER_COUNTRIES } },
+  { icon: Compass, key: 'boost', label: 'Boost any time' },
+  { icon: MessageCircle, key: 'likers', label: 'See your latest {{count}} likes', values: { count: SILVER_LIKERS } },
+  { icon: MapPin, key: 'filters', label: 'Filters to find your type' },
 ];
 
 interface FreeTrialBannerProps {
@@ -24,6 +28,7 @@ interface FreeTrialBannerProps {
 const DISMISS_KEY = 'driplove_trial_banner_dismissed';
 
 const FreeTrialBanner = ({ userId, onDismiss, dismissible, className = '' }: FreeTrialBannerProps) => {
+  const { t } = useTranslation();
   const { loading, eligibleForTrial, offerInfo, canStart, starting, startTrial } = useFreeTrialOffer(userId);
   const [hiddenThisSession, setHiddenThisSession] = useState(() => {
     try {
@@ -81,15 +86,15 @@ const FreeTrialBanner = ({ userId, onDismiss, dismissible, className = '' }: Fre
           <Sparkles className="h-3 w-3 animate-pulse motion-reduce:animate-none" />
           {offerInfo.trialPeriodLabel ? `${offerInfo.trialPeriodLabel} free` : 'Free trial'}
         </div>
-        <h3 className="text-lg font-bold text-white">Try DripLove Premium, free</h3>
+        <h3 className="text-lg font-bold text-white">{t('freeTrial.title', 'Try DripLove Silver, free')}</h3>
 
         <div className="mt-3 space-y-2">
-          {FEATURES.map(({ icon: Icon, label }) => (
-            <div key={label} className="flex items-center gap-2.5">
+          {FEATURES.map(({ icon: Icon, key, label, values }) => (
+            <div key={key} className="flex items-center gap-2.5">
               <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-pink-500/25 to-purple-500/25">
                 <Icon className="h-3.5 w-3.5 text-pink-300" />
               </div>
-              <span className="text-sm text-white/85">{label}</span>
+              <span className="text-sm text-white/85">{t(`freeTrial.features.${key}`, { ...values, defaultValue: label })}</span>
             </div>
           ))}
         </div>

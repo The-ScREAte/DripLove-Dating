@@ -1,7 +1,8 @@
 import React, { useSyncExternalStore, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { activateBoost, getBoostHandlers, openBoostSheet, useBoostAvailable, useBoostLaunch, useBoostStatus } from '@/services/boost';
+import { openPremiumUpgrade } from '@/popups';
+import { activateBoost, openBoostSheet, useBoostAvailable, useBoostLaunch, useBoostStatus } from '@/services/boost';
 import { boostProgress, formatBoostWait } from '@/utils/boost';
 import { BoostSeal, useBoostNow } from './BoostBolt';
 import { DROP_MS, RISE_MS, boostButtonToRest, setBoostDetailsOpen, setBoostShowcase, setBoostShowOffAllowed, useBoostPhase } from './boostAttention';
@@ -17,7 +18,7 @@ export const BOOST_REST_SCALE = 0.6;
  * (boostAttention.ts decides when; the motion is CSS only).
  *  ready   -> colour; a tap boosts at once and plays the launch animation from wherever the seal is
  *  active  -> colour + a white ring of the time left (stays at the rest spot); a tap opens the boost sheet
- *  waiting -> (free, today's boost used) grey with a small "16h" tag (stays at the rest spot); a tap opens Premium
+ *  waiting -> (free, today's boost used) grey with a small "16h" tag (stays at the rest spot); a tap opens the plans page
  * Rendered from the card caption (so it only exists while there is a card on the DripCheck tab), drawn in a fixed
  * layer next to the report button. Hidden entirely until the backend answers (and for good without it).
  */
@@ -151,10 +152,8 @@ export const BoostButton: React.FC<{ hidden?: boolean; placement?: 'card' | 'flo
     e.stopPropagation();
     if (busy) return;
     if (state === 'waiting' && !status.isPremium) {
-      // Today's free boost is used: Premium boosts any time.
-      const openPremium = getBoostHandlers().openPremium;
-      if (openPremium) openPremium();
-      else openBoostSheet();
+      // Today's free boost is used: Silver boosts any time (the plans page shows Silver and Gold).
+      openPremiumUpgrade();
       return;
     }
     if (state !== 'ready') {
@@ -196,7 +195,7 @@ export const BoostButton: React.FC<{ hidden?: boolean; placement?: 'card' | 'flo
       : state === 'waiting'
         ? t('boost.button.waiting', 'Next free Boost in {{time}}', { time: spoken(waitMs) })
         : t('boost.button.ready', 'Boost your profile');
-  const fullLabel = state === 'waiting' && !status.isPremium ? `${label}. ${t('boost.button.upsell', 'Boost any time with Premium')}` : label;
+  const fullLabel = state === 'waiting' && !status.isPremium ? `${label}. ${t('boost.button.upsell', 'Boost any time with Silver')}` : label;
 
   // A drop / rise already under way when this card mounted continues where it is.
   const since = Date.now() - phaseAt;

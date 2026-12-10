@@ -7,15 +7,19 @@ interface SwipeButtonsProps {
   canReverse: boolean;
   reversesLeft?: number;
   isPremium?: boolean;
+  /** Hidden while the profile's details are open: the details sheet sits where the button floats, so it would cover text. */
+  hidden?: boolean;
 }
 
 const SwipeButtons: React.FC<SwipeButtonsProps> = ({
   onReverse,
   canReverse,
   reversesLeft,
-  isPremium
+  isPremium,
+  hidden = false,
 }) => {
-  const showCount = !isPremium && reversesLeft !== undefined && reversesLeft > 0;
+  // The parent passes reversesLeft only when the plan has a daily undo cap (Free, Silver).
+  const showCount = typeof reversesLeft === 'number' && reversesLeft > 0;
 
   // Lifted to clear the floating pill nav. One shared formula for every
   // platform now (native app on iOS/Android, and a plain mobile browser,
@@ -33,14 +37,15 @@ const SwipeButtons: React.FC<SwipeButtonsProps> = ({
 
   return (
   <div
-    className="dl-under-popup fixed right-[clamp(16px,4vw,24px)] z-[100000] sm:absolute sm:right-[clamp(16px,4vw,24px)]"
-    style={{ bottom: bottomOffset }}
+    className="dl-under-popup fixed right-[clamp(16px,4vw,24px)] z-[100000] sm:absolute sm:right-[clamp(16px,4vw,24px)] transition-opacity duration-200"
+    style={{ bottom: bottomOffset, opacity: hidden ? 0 : 1, pointerEvents: hidden ? 'none' : undefined }}
+    aria-hidden={hidden || undefined}
   >
       <div className="relative">
         <Button variant="overlay" className="p-0 bg-black/35 backdrop-blur-md shadow-[inset_0_0_0_1px_rgba(244,114,182,0.35)] disabled:opacity-30"
           onClick={onReverse}
          
-          disabled={!canReverse}
+          disabled={!canReverse || hidden}
          
           style={{
             width: 'clamp(44px, 11vw, 48px)',

@@ -9,56 +9,130 @@
 // A tier is only offered once the store has returned its product, so a tier can be created in the stores at any time.
 
 export type PremiumPlanId = 'silver' | 'gold';
+export type PremiumPeriod = 'week' | 'month';
 export type StorePlatform = 'ios' | 'android';
+
+export const PERIODS: readonly PremiumPeriod[] = ['month', 'week'] as const;
+/** Days one payment lasts (used for "a day" prices and the web renewals). */
+export const PERIOD_DAYS: Record<PremiumPeriod, number> = { week: 7, month: 30 };
 
 export interface PremiumPlan {
   id: PremiumPlanId;
   /** English fallback; the screen translates through `premium.plans.<id>.*`. */
   name: string;
-  /** Store product ids per platform, preferred first. */
-  productIds: Record<StorePlatform, readonly string[]>;
+  /** Store product ids per platform and billing period, preferred first. */
+  productIds: Record<StorePlatform, Record<PremiumPeriod, readonly string[]>>;
 }
+
+// Prices (set in App Store Connect / Play Console, never typed into the app): Silver $7.99 a week / $19.99 a month,
+// Gold $12.99 a week / $34.99 a month. The USD list below is only the sample shown by the local dev preview.
+export const SAMPLE_PRICE_USD: Record<PremiumPlanId, Record<PremiumPeriod, number>> = {
+  silver: { week: 7.99, month: 19.99 },
+  gold: { week: 12.99, month: 34.99 },
+};
 
 export const PREMIUM_PLANS: readonly PremiumPlan[] = [
   {
     id: 'silver',
     name: 'Silver',
     productIds: {
-      ios: ['com.driplove.dating.premium.monthlysub2'],
-      // the subscription every Android Premium member already has
-      android: ['premium_monthly', 'monthly', 'com.driplove.dating.premium.monthly'],
+      ios: { month: ['com.driplove.dating.premium.monthlysub2'], week: ['com.driplove.dating.premium.silverweekly'] },
+      // the monthly one is the subscription every Android Premium member already has
+      android: { month: ['premium_monthly', 'monthly', 'com.driplove.dating.premium.monthly'], week: ['premium_silver_weekly'] },
     },
   },
   {
     id: 'gold',
     name: 'Gold',
     productIds: {
-      ios: ['com.driplove.dating.premium.monthlysub3'],
-      android: ['premium_gold'],
+      ios: { month: ['com.driplove.dating.premium.monthlysub3'], week: ['com.driplove.dating.premium.goldweekly'] },
+      android: { month: ['premium_gold'], week: ['premium_gold_weekly'] },
     },
   },
 ] as const;
 
-/** What Gold adds to Silver, in the order shown. Each id is also the translation key under `premium.plans.perks.<id>`. */
-export const GOLD_PERKS = ['priority'] as const;
+/** Daily swipes / undos (enforced by discover_swipe, likes_enforce_daily_limit, update_user_usage, undo_pass). Gold = unlimited. */
+export const FREE_SWIPES = 50;
+export const SILVER_SWIPES = 300;
+export const FREE_UNDOS = 2;
+/** How many of their likers a Silver member sees (Gold: everyone; Free: hidden). */
+export const SILVER_LIKERS = 25;
+/** Boost length in minutes (Free: once a day; Silver and Gold: any time). */
+export const FREE_BOOST_MIN = 15;
+export const SILVER_BOOST_MIN = 15;
+export const GOLD_BOOST_MIN = 30;
+export const SILVER_UNDOS = 10;
 
-/** Nothing chosen yet: the higher tier is shown selected. */
+/** Extra countries a member may unlock (enforced on the server: entitled_country_codes / profile_unlocked_countries_guard). */
+export const SILVER_COUNTRIES = 3;
+export const GOLD_COUNTRIES = 6;
+/** First hellos ("Break the ice") per week (enforced by send_icebreaker; Gold's comes from icebreaker_limits().gold_weekly). */
+export const FREE_HELLOS = 5;
+export const SILVER_HELLOS = 15;
+export const GOLD_HELLOS = 25;
+
+/** What Gold adds to Silver, in the order shown. Each id is also the translation key under `premium.plans.perks.<id>`. */
+export const GOLD_PERKS = ['priority', 'hellos', 'countries'] as const;
+
+/**
+ * Web (card) checkout only: members whose profile country is in Africa pay payment_config.africa_discount_usd less for every
+ * plan. ISO 3166-1 alpha-2 codes. KEEP IN STEP with AFRICAN_COUNTRY_CODES in supabase/functions/_shared/payment-guards.ts
+ * (the server charges and checks the same discounted prices). The app-store prices are set per country in the stores.
+ */
+export const AFRICAN_COUNTRY_CODES: readonly string[] = [
+  'DZ', 'AO', 'BJ', 'BW', 'BF', 'BI', 'CV', 'CM', 'CF', 'TD', 'KM', 'CG', 'CD', 'CI', 'DJ', 'EG', 'GQ', 'ER', 'SZ', 'ET',
+  'GA', 'GM', 'GH', 'GN', 'GW', 'KE', 'LS', 'LR', 'LY', 'MG', 'MW', 'ML', 'MR', 'MU', 'MA', 'MZ', 'NA', 'NE', 'NG', 'RW',
+  'ST', 'SN', 'SC', 'SL', 'SO', 'ZA', 'SS', 'SD', 'TZ', 'TG', 'TN', 'UG', 'ZM', 'ZW', 'EH',
+];
+
+export const isAfricanCountry = (code: string | null | undefined): boolean => !!code && AFRICAN_COUNTRY_CODES.includes(code.trim().toUpperCase());
+
+/** A web price after the member's regional discount (never below half of the price), rounded to cents. Same rule as the server. */
+export const discountedWebPrice = (price: number, discount: number): number =>
+  price > 0 && discount > 0 ? Math.round(Math.max(price / 2, price - discount) * 100) / 100 : price;
+
+/** Nothing chosen yet: the higher tier is shown selected, on the monthly plan. */
 export const DEFAULT_PLAN_ID: PremiumPlanId = 'gold';
+export const DEFAULT_PERIOD: PremiumPeriod = 'month';
 
 export const getPlan = (id: PremiumPlanId): PremiumPlan => PREMIUM_PLANS.find((p) => p.id === id) ?? PREMIUM_PLANS[0];
 
-export const planProductIds = (id: PremiumPlanId, platform: StorePlatform): string[] => [...getPlan(id).productIds[platform]];
+/** A tier's store product ids on one platform: for one period, or (no period) both, monthly first. */
+export const planProductIds = (id: PremiumPlanId, platform: StorePlatform, period?: PremiumPeriod): string[] => {
+  const ids = getPlan(id).productIds[platform];
+  return period ? [...ids[period]] : PERIODS.flatMap((p) => [...ids[p]]);
+};
 
-/** Every product id of every tier on one platform (what gets registered with the store and restored). */
-export const allProductIds = (platform: StorePlatform): string[] => PREMIUM_PLANS.flatMap((p) => [...p.productIds[platform]]);
+/** Every product id of every tier and period on one platform (what gets registered with the store and restored). */
+export const allProductIds = (platform: StorePlatform): string[] => PREMIUM_PLANS.flatMap((p) => planProductIds(p.id, platform));
+
+const norm = (productId: string | null | undefined): string => (productId ?? '').split(':')[0];
 
 /** Which tier a store product belongs to (undefined for an id we do not sell). */
 export const planForProductId = (productId: string | null | undefined): PremiumPlanId | undefined => {
-  const id = (productId ?? '').split(':')[0];
-  return PREMIUM_PLANS.find((p) => p.productIds.ios.includes(id) || p.productIds.android.includes(id))?.id;
+  const id = norm(productId);
+  return PREMIUM_PLANS.find((p) => (['ios', 'android'] as const).some((pl) => planProductIds(p.id, pl).includes(id)))?.id;
 };
 
-/** Formats micros in the currency the store sold the product in, e.g. 16990000 + 'USD' -> "$16.99". */
+/** Whether a store product is the weekly or the monthly one (monthly for anything we do not recognise). */
+export const periodForProductId = (productId: string | null | undefined): PremiumPeriod => {
+  const id = norm(productId);
+  return PREMIUM_PLANS.some((p) => (['ios', 'android'] as const).some((pl) => p.productIds[pl].week.includes(id))) ? 'week' : 'month';
+};
+
+/** "Save 42%": how much cheaper the monthly plan is than paying weekly for the same days (store prices, same currency). */
+export const monthlySavingPercent = (weeklyMicros: number, monthlyMicros: number): number | null => {
+  if (!(weeklyMicros > 0) || !(monthlyMicros > 0)) return null;
+  const weeklyForAMonth = weeklyMicros * (PERIOD_DAYS.month / PERIOD_DAYS.week);
+  const pct = Math.round((1 - monthlyMicros / weeklyForAMonth) * 100);
+  return pct >= 5 && pct < 100 ? pct : null;
+};
+
+/** One payment spread over the days it covers, in micros ("$0.66 a day"). */
+export const perDayMicros = (priceMicros: number, period: PremiumPeriod): number =>
+  priceMicros > 0 ? Math.round(priceMicros / PERIOD_DAYS[period]) : 0;
+
+/** Formats micros in the currency the store sold the product in, e.g. 34990000 + 'USD' -> "$34.99". */
 export const formatMicros = (micros: number, currency: string, locale?: string): string => {
   try {
     return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(micros / 1_000_000);

@@ -44,6 +44,8 @@ export interface IcebreakerHandlers {
   openPremium: () => void;
   /** Premium status, only used to show a sensible chances number while the backend is unreachable. */
   isPremium?: boolean;
+  /** The signed-in member (to read their plan for the hellos number and the upsell). */
+  userId?: string | null;
 }
 let handlers: IcebreakerHandlers = { openChat: () => undefined, openPremium: () => undefined };
 export const setIcebreakerHandlers = (h: IcebreakerHandlers) => {

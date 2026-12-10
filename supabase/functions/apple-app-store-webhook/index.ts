@@ -17,7 +17,7 @@
 // Apple's real root certificate before being trusted. See
 // ../_shared/apple-jws-verify.ts for that verification.
 
-import { amountForProduct, tierForProduct } from '../_shared/premium-plans.ts'
+import { amountForProduct, planPricesFromConfig, periodForProduct, periodDays, tierForProduct } from '../_shared/premium-plans.ts'
 import { tierColumnFields } from '../_shared/tier-column.ts'
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
@@ -60,7 +60,14 @@ interface JWSTransactionDecodedPayload {
   expiresDate?: number
   environment?: 'Sandbox' | 'Production'
   transactionReason?: 'PURCHASE' | 'RENEWAL'
+  // The UUID the app attached at purchase time: src/iap.ts buyPlan sets store.applicationUsername to the signed-in
+  // user's id (a UUID), which StoreKit returns here as appAccountToken. Empty for purchases made before that.
+  appAccountToken?: string
+  // 1 = introductory offer (free trial / intro price), 2 = promotional, 3 = offer code, 4 = win-back.
+  offerType?: number
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 interface JWSRenewalInfoDecodedPayload {
   originalTransactionId: string
@@ -84,6 +91,18 @@ async function recordPaymentAndCommission(
   productId?: string,
 ) {
   try {
+    // One Apple transaction is recorded once: iap-receipt-validator records the same transaction as iap_<id>
+    // (in-app purchase / resubscribe validated by the app), this webhook as apple_<id>. Skip when either exists.
+    const { data: alreadyRecorded } = await supabase
+      .from('subscription_payments')
+      .select('id')
+      .in('transaction_id', [`apple_${transactionId}`, `iap_${transactionId}`])
+      .limit(1)
+    if (Array.isArray(alreadyRecorded) && alreadyRecorded.length > 0) {
+      console.log('[APPLE-WEBHOOK] Payment for this transaction already recorded, skipping:', transactionId)
+      return
+    }
+
     const { data: profile } = await supabase
       .from('profiles')
       .select('country_code')
@@ -94,7 +113,7 @@ async function recordPaymentAndCommission(
 
     const { data: paymentConfig } = await supabase
       .from('payment_config')
-      .select('premium_price_monthly, currency, country_prices')
+      .select('premium_price_monthly, currency, country_prices, default_international_price, gold_price, silver_week_price, gold_week_price')
       .single()
 
     const config = paymentConfig as { premium_price_monthly?: number; currency?: string; country_prices?: unknown } | null
@@ -113,7 +132,7 @@ async function recordPaymentAndCommission(
       .from('subscription_payments')
       .insert({
         user_id: userId,
-        amount: amountForProduct(paymentAmount, productId),
+        amount: amountForProduct(paymentAmount, productId, planPricesFromConfig(paymentConfig as Record<string, unknown> | null)),
         currency: paymentCurrency,
         payment_method: 'apple',
         transaction_id: `apple_${transactionId}`,
@@ -124,7 +143,7 @@ async function recordPaymentAndCommission(
     if (!paymentError && (paymentRecord as { id?: string } | null)?.id) {
       await supabase.rpc('process_referral_commission', {
         p_user_id: userId,
-        p_payment_amount: amountForProduct(paymentAmount, productId),
+        p_payment_amount: amountForProduct(paymentAmount, productId, planPricesFromConfig(paymentConfig as Record<string, unknown> | null)),
         p_payment_id: (paymentRecord as { id: string }).id,
       })
     }
@@ -219,7 +238,27 @@ serve(async (req) => {
       return json(200, { message: 'Lookup failed, acknowledged' })
     }
 
-    const userId = existingSub?.user_id
+    let userId: string | undefined = existingSub?.user_id
+    // A brand-new subscription (SUBSCRIBED) has no row yet until the app's validator call lands - and never gets one
+    // if the app closed / lost network right after paying. The app attaches the member's user id as appAccountToken
+    // (see src/iap.ts buyPlan), so use it to find the member. Purchases made before that carry no token: skipped.
+    let foundViaAccountToken = false
+    if (!userId && notificationType === 'SUBSCRIBED') {
+      const token = transactionInfo.appAccountToken
+      if (token && UUID_RE.test(token)) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('id')
+          .eq('id', token.toLowerCase())
+          .maybeSingle()
+        if (profile?.id) {
+          userId = profile.id as string
+          foundViaAccountToken = true
+          console.log('[APPLE-WEBHOOK] User found via appAccountToken:', userId)
+        }
+      }
+    }
+
     if (!userId) {
       console.warn('[APPLE-WEBHOOK] No user found for originalTransactionId:', originalTransactionId)
       return json(200, { message: 'No user found' })
@@ -233,7 +272,7 @@ serve(async (req) => {
 
         const expiresAt = expiresDateMs
           ? new Date(expiresDateMs)
-          : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+          : new Date(Date.now() + periodDays(periodForProduct(productId)) * 24 * 60 * 60 * 1000)
 
         // SUBSCRIBED with subtype INITIAL_BUY is the very first purchase,
         // which the client already flagged as trial-or-not via
@@ -242,26 +281,46 @@ serve(async (req) => {
         // conversion) and OFFER_REDEEMED always represent a genuine charge,
         // so is_trial is cleared unconditionally for those.
         const isInitialBuy = notificationType === 'SUBSCRIBED' && subtype === 'INITIAL_BUY'
+        // Found via appAccountToken = the app's validator has not written this purchase (yet): this notification is
+        // the first record of it, so it sets the trial flag itself (introductory offer = trial, same rule as the
+        // validator) and records a paid INITIAL_BUY (the payment-row check stops a double record if the validator
+        // lands later).
+        const isIntroOffer = transactionInfo.offerType === 1
 
-        const { error: updateError } = await supabase
-          .from('user_subscriptions')
-          .update({
-            plan_name: 'premium',
-            ...(await tierColumnFields(supabase, tierForProduct(productId))),
-            status: 'active',
-            expires_at: expiresAt.toISOString(),
-            next_billing_date: expiresAt.toISOString(),
-            provider_transaction_id: transactionId,
-            original_transaction_id: originalTransactionId,
-            auto_renew: renewalInfo?.autoRenewStatus !== 0,
-            payment_method: 'apple',
-            payment_attempts: 0,
-            updated_at: new Date().toISOString(),
-            ...(isInitialBuy ? {} : { is_trial: false }),
-          })
-          .eq('user_id', userId)
+        const subscriptionFields = {
+          plan_name: 'premium',
+          ...(await tierColumnFields(supabase, tierForProduct(productId), periodForProduct(productId))),
+          status: 'active',
+          expires_at: expiresAt.toISOString(),
+          next_billing_date: expiresAt.toISOString(),
+          provider_transaction_id: transactionId,
+          original_transaction_id: originalTransactionId,
+          auto_renew: renewalInfo?.autoRenewStatus !== 0,
+          payment_method: 'apple',
+          payment_attempts: 0,
+          updated_at: new Date().toISOString(),
+          ...(foundViaAccountToken
+            ? { is_trial: isIntroOffer }
+            : isInitialBuy ? {} : { is_trial: false }),
+        }
+
+        // The member may have no user_subscriptions row at all yet when found via appAccountToken.
+        const { error: updateError } = foundViaAccountToken
+          ? await supabase
+            .from('user_subscriptions')
+            .upsert({ user_id: userId, starts_at: new Date().toISOString(), ...subscriptionFields }, { onConflict: 'user_id' })
+          : await supabase
+            .from('user_subscriptions')
+            .update(subscriptionFields)
+            .eq('user_id', userId)
 
         if (updateError) {
+          // prevent_shared_iap_subscription: this Apple subscription is already live on a different account. That
+          // never changes on a retry, so acknowledge instead of making Apple redeliver it.
+          if (updateError.message?.includes('IAP_SUBSCRIPTION_ALREADY_LINKED')) {
+            console.warn('[APPLE-WEBHOOK] Subscription already linked to a different account, not applied to:', userId)
+            return json(200, { message: 'Already linked to another account' })
+          }
           console.error('[APPLE-WEBHOOK] Error updating subscription:', updateError)
           return json(500, { error: 'Update failed' })
         }
@@ -270,11 +329,46 @@ serve(async (req) => {
 
         // Record payment + commission for actual charges only - recording the
         // INITIAL_BUY transaction again here would double-commission it.
-        if (!isInitialBuy) {
+        if (!isInitialBuy || (foundViaAccountToken && !isIntroOffer)) {
           await recordPaymentAndCommission(supabase, userId, transactionId, productId)
         }
 
         return json(200, { message: 'Subscription activated', user_id: userId })
+      }
+
+      case 'DID_CHANGE_RENEWAL_PREF': {
+        // UPGRADE (e.g. Silver -> Gold) takes effect immediately with a new transaction and billing period: apply the
+        // new product's tier/period and expiry now. DOWNGRADE (or an empty subtype = the member reverted a pending
+        // downgrade) only changes what renews next - DID_RENEW applies that product when it actually renews.
+        if (subtype !== 'UPGRADE') {
+          console.log(`[APPLE-WEBHOOK] Renewal preference changed for user ${userId} (subtype: ${subtype || 'none'}, next product: ${renewalInfo?.autoRenewProductId ?? 'unknown'}) - applied at renewal`)
+          return json(200, { message: 'Renewal preference noted', user_id: userId })
+        }
+
+        console.log(`[APPLE-WEBHOOK] ⬆️ Upgrade to ${productId} for user ${userId}`)
+        const { error: updateError } = await supabase
+          .from('user_subscriptions')
+          .update({
+            plan_name: 'premium',
+            ...(await tierColumnFields(supabase, tierForProduct(productId), periodForProduct(productId))),
+            status: renewalInfo?.autoRenewStatus === 0 ? 'cancelled' : 'active',
+            ...(expiresDateMs
+              ? { expires_at: new Date(expiresDateMs).toISOString(), next_billing_date: new Date(expiresDateMs).toISOString() }
+              : {}),
+            provider_transaction_id: transactionId,
+            original_transaction_id: originalTransactionId,
+            auto_renew: renewalInfo?.autoRenewStatus !== 0,
+            payment_method: 'apple',
+            updated_at: new Date().toISOString(),
+          })
+          .eq('user_id', userId)
+
+        if (updateError) {
+          console.error('[APPLE-WEBHOOK] Error applying upgrade:', updateError)
+          return json(500, { error: 'Update failed' })
+        }
+
+        return json(200, { message: 'Upgrade applied', user_id: userId })
       }
 
       case 'DID_CHANGE_RENEWAL_STATUS': {

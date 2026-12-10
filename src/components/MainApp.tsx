@@ -1519,7 +1519,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
     setActiveTab('chat');
   }, []);
   const openPremiumForIcebreaker = useCallback(() => {
-    requestPopup('premium-upgrade', { preselectedPlan: 'premium' });
+    requestPopup('premium-upgrade', {});
   }, []);
 
   const handleShowTerms = useCallback(() => {
@@ -1669,7 +1669,6 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
       if (s.locked) {
         const where = [s.age, s.city].filter(Boolean).join(', ');
         requestPopup('premium-upgrade', {
-          preselectedPlan: 'premium',
           teaser: {
             title: s.tease ? `${s.tease} could be your type` : 'Someone could be your type',
             detail: [s.reason, where].filter(Boolean).join(' · ') || null,

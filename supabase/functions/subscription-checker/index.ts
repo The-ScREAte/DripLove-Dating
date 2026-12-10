@@ -6,6 +6,8 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { isCronAuthorized } from '../_shared/caller-auth.ts'
+import { GOOGLE_SUBSCRIPTION_IDS, periodForProduct, tierForProduct } from '../_shared/premium-plans.ts'
+import { tierColumnFields } from '../_shared/tier-column.ts'
 import { cancelledTrialFields, isCancelledFreeTrial, revokeGoogleSubscription } from '../_shared/google-trial.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
@@ -122,15 +124,51 @@ async function getAndroidPublisherAccessToken(): Promise<string | null> {
 async function verifyGoogleSubscription(
   accessToken: string,
   purchaseToken: string
-): Promise<{ expiryTimeMillis: number; autoRenewing: boolean; paymentState?: number; subscriptionId?: string } | null> {
-  const subscriptionIds = ['premium_monthly', 'monthly', 'premium_gold']
+): Promise<{ expiryTimeMillis: number; autoRenewing: boolean; paymentState?: number; subscriptionId?: string; productId?: string; replaced?: boolean } | null> {
   const shortToken = purchaseToken.slice(0, 12)
+  const v3Url = (subId: string) =>
+    `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${GOOGLE_PACKAGE_NAME}/purchases/subscriptions/${encodeURIComponent(subId)}/tokens/${encodeURIComponent(purchaseToken)}`
 
-  // Try v3 endpoint
-  for (const subId of subscriptionIds) {
+  // v2 (token-only) first: lineItems[0].productId is Google's own word on the product, so a Gold token is never read as
+  // Silver because premium_monthly happened to be tried first. v3 is then asked for exactly that product, only for
+  // paymentState (free trial) and cancelReason.
+  try {
+    const url = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${GOOGLE_PACKAGE_NAME}/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}`
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } })
+    if (response.ok) {
+      const data = await response.json()
+      const firstLineItem = Array.isArray(data.lineItems) ? data.lineItems[0] : null
+      const expiryTime = firstLineItem?.expiryTime
+      const productId = typeof firstLineItem?.productId === 'string' && firstLineItem.productId ? firstLineItem.productId : undefined
+      let v3: any = null
+      if (productId) {
+        try {
+          const v3Response = await fetch(v3Url(productId), { headers: { Authorization: `Bearer ${accessToken}` } })
+          if (v3Response.ok) v3 = await v3Response.json()
+          else console.log(`[SUBSCRIPTION-CHECKER] Google v3/${productId} for token ${shortToken}...: ${v3Response.status} ${await v3Response.text()}`)
+        } catch (err) {
+          console.error(`[SUBSCRIPTION-CHECKER] Google v3/${productId} fetch threw for token ${shortToken}...:`, err)
+        }
+      }
+      return {
+        expiryTimeMillis: expiryTime ? Date.parse(expiryTime) : 0,
+        autoRenewing: firstLineItem?.autoRenewingPlan?.autoRenewEnabled === true,
+        paymentState: typeof v3?.paymentState === 'number' ? v3.paymentState : undefined,
+        subscriptionId: productId,
+        productId,
+        replaced: !!data.canceledStateContext?.replacementCancellation || v3?.cancelReason === 2,
+      }
+    }
+    console.error(`[SUBSCRIPTION-CHECKER] Google v2 for token ${shortToken}...: ${response.status} ${await response.text()}`)
+  } catch (err) {
+    console.error(`[SUBSCRIPTION-CHECKER] Google v2 fetch threw for token ${shortToken}...:`, err)
+  }
+
+  // Fallback: v3 over the known ids. v3 answers for whichever id it is given, so the matched id is only used to revoke;
+  // it never decides the tier (productId stays unset => plan columns untouched).
+  for (const subId of GOOGLE_SUBSCRIPTION_IDS) {
     try {
-      const url = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${GOOGLE_PACKAGE_NAME}/purchases/subscriptions/${subId}/tokens/${purchaseToken}`
-      const response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } })
+      const response = await fetch(v3Url(subId), { headers: { Authorization: `Bearer ${accessToken}` } })
       if (response.ok) {
         const data = await response.json()
         return {
@@ -138,33 +176,15 @@ async function verifyGoogleSubscription(
           autoRenewing: data.autoRenewing === true,
           paymentState: typeof data.paymentState === 'number' ? data.paymentState : undefined,
           subscriptionId: subId,
+          replaced: data.cancelReason === 2,
         }
       }
-      // Was previously swallowed silently, so every failure just became a
-      // count with no way to tell a 404 (wrong subId, expected here since we
-      // try 2 guesses) apart from a 401/403 (bad credentials) or 5xx.
+      // Logged (not swallowed) so a 404 (wrong subId, expected here) can be told
+      // apart from a 401/403 (bad credentials) or 5xx.
       console.log(`[SUBSCRIPTION-CHECKER] Google v3/${subId} for token ${shortToken}...: ${response.status} ${await response.text()}`)
     } catch (err) {
       console.error(`[SUBSCRIPTION-CHECKER] Google v3/${subId} fetch threw for token ${shortToken}...:`, err)
     }
-  }
-
-  // Fallback to v2 endpoint
-  try {
-    const url = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${GOOGLE_PACKAGE_NAME}/purchases/subscriptionsv2/tokens/${purchaseToken}`
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } })
-    if (response.ok) {
-      const data = await response.json()
-      const firstLineItem = Array.isArray(data.lineItems) ? data.lineItems[0] : null
-      const expiryTime = firstLineItem?.expiryTime
-      return {
-        expiryTimeMillis: expiryTime ? Date.parse(expiryTime) : 0,
-        autoRenewing: !!firstLineItem?.autoRenewingPlan,
-      }
-    }
-    console.error(`[SUBSCRIPTION-CHECKER] Google v2 for token ${shortToken}...: ${response.status} ${await response.text()}`)
-  } catch (err) {
-    console.error(`[SUBSCRIPTION-CHECKER] Google v2 fetch threw for token ${shortToken}...:`, err)
   }
 
   return null
@@ -174,7 +194,7 @@ async function verifyGoogleSubscription(
 async function validateAppleReceipt(
   receiptData: string,
   isProduction: boolean
-): Promise<{ expiryTimeMillis: number; autoRenewing: boolean; transactionId: string } | null> {
+): Promise<{ expiryTimeMillis: number; autoRenewing: boolean; transactionId: string; productId?: string; refunded: boolean } | null> {
   const url = isProduction
     ? 'https://buy.itunes.apple.com/verifyReceipt'
     : 'https://sandbox.itunes.apple.com/verifyReceipt'
@@ -220,11 +240,28 @@ async function validateAppleReceipt(
     const expiresDateMs = latest.expires_date_ms
     
     if (!expiresDateMs) return null
-    
+
+    // Auto-renew comes from pending_renewal_info ('1' on / '0' off) for this subscription; without an entry, keep
+    // the old reading.
+    const originalTransactionId = latest.original_transaction_id || latest.transaction_id
+    const renewalEntry = Array.isArray(result.pending_renewal_info)
+      ? result.pending_renewal_info.find((p: { original_transaction_id?: string }) =>
+        p?.original_transaction_id === originalTransactionId)
+      : undefined
+    const autoRenewing = renewalEntry?.auto_renew_status !== undefined
+      ? String(renewalEntry.auto_renew_status) === '1'
+      : latest.is_in_billing_retry_period !== 'true'
+
+    // Refunded: cancellation_date on any copy of the latest transaction (in_app and latest_receipt_info can both hold it).
+    const refunded = allTransactions.some((tx) =>
+      tx.transaction_id === latest.transaction_id && (!!tx.cancellation_date_ms || !!tx.cancellation_date))
+
     return {
       expiryTimeMillis: parseInt(expiresDateMs),
-      autoRenewing: latest.is_in_billing_retry_period !== 'true',
+      autoRenewing,
       transactionId: latest.transaction_id,
+      productId: typeof latest.product_id === 'string' ? latest.product_id : undefined,
+      refunded,
     }
   } catch (err) {
     console.error('[SUBSCRIPTION-CHECKER] Apple validation error:', err)
@@ -316,8 +353,9 @@ serve(async (req) => {
 
             // Cancelled during the free trial: Premium ends now (see
             // _shared/google-trial.ts). Also never re-activate it below, even
-            // while Google still lists the trial as running.
-            if (isCancelledFreeTrial(googleData)) {
+            // while Google still lists the trial as running. (A token replaced by a
+            // plan switch is not a cancellation by the member.)
+            if (isCancelledFreeTrial(googleData) && !googleData.replaced) {
               if (sub.plan_name === 'premium') {
                 const revoked = googleData.subscriptionId
                   ? await revokeGoogleSubscription(googleAccessToken, GOOGLE_PACKAGE_NAME, googleData.subscriptionId, purchaseToken)
@@ -333,6 +371,11 @@ serve(async (req) => {
               continue
             }
             
+            // tier + billing period of the product GOOGLE confirmed for this token (nothing when it did not say)
+            const googlePlanFields = googleData.productId
+              ? await tierColumnFields(supabase, tierForProduct(googleData.productId), periodForProduct(googleData.productId))
+              : {}
+
             const nowMs = Date.now()
             const isActiveOnGoogle = googleData.expiryTimeMillis > nowMs
             const googleExpiresAt = new Date(googleData.expiryTimeMillis).toISOString()
@@ -362,6 +405,7 @@ serve(async (req) => {
                 .update({
                   status: desiredStatus,
                   plan_name: 'premium',
+                  ...googlePlanFields,
                   expires_at: googleExpiresAt,
                   next_billing_date: googleExpiresAt,
                   auto_renew: googleData.autoRenewing,
@@ -383,6 +427,7 @@ serve(async (req) => {
               const { error } = await supabase
                 .from('user_subscriptions')
                 .update({
+                  ...googlePlanFields,
                   expires_at: googleExpiresAt,
                   next_billing_date: googleExpiresAt,
                   auto_renew: googleData.autoRenewing,
@@ -472,8 +517,24 @@ serve(async (req) => {
                 continue
               }
 
-              const isActiveOnApple = appleData.expiryTimeMillis > nowMs
+              // A refunded latest transaction is not active even while its expires_date is still in the future.
+              const isActiveOnApple = !appleData.refunded && appleData.expiryTimeMillis > nowMs
               const appleExpiresAt = new Date(appleData.expiryTimeMillis).toISOString()
+
+              // Refunded (a missed REFUND webhook): end Premium now, exactly as apple-app-store-webhook's REFUND does.
+              // The "DB still entitled" safeguard below is for a momentarily stale Apple answer, not for a refund.
+              if (appleData.refunded) {
+                if (sub.plan_name === 'premium' && ['active', 'cancelled', 'payment_pending'].includes(sub.status)) {
+                  console.log(`[SUBSCRIPTION-CHECKER] 💰 Apple transaction refunded - ending Premium for user ${sub.user_id}`)
+                  const { error } = await supabase
+                    .from('user_subscriptions')
+                    .update({ status: 'refunded', plan_name: 'free', auto_renew: false, updated_at: new Date().toISOString() })
+                    .eq('id', sub.id)
+                  if (!error) appleSyncStats.updated++
+                  else appleSyncStats.errors++
+                }
+                continue
+              }
               const desiredStatus = isActiveOnApple
                 ? (appleData.autoRenewing ? 'active' : 'cancelled')
                 : sub.status
@@ -484,11 +545,15 @@ serve(async (req) => {
 
               if (statusMismatch || expiryMismatch) {
                 console.log(`[SUBSCRIPTION-CHECKER] 🔄 ${statusMismatch ? 'Activating' : 'Updating expiry for'} Apple subscription for user ${sub.user_id}`)
+                const applePlanFields = appleData.productId
+                  ? await tierColumnFields(supabase, tierForProduct(appleData.productId), periodForProduct(appleData.productId))
+                  : {}
                 const { error } = await supabase
                   .from('user_subscriptions')
                   .update({
                     status: desiredStatus,
                     plan_name: 'premium',
+                    ...applePlanFields,
                     expires_at: appleExpiresAt,
                     next_billing_date: appleExpiresAt,
                     auto_renew: appleData.autoRenewing,

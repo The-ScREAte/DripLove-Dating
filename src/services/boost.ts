@@ -1,7 +1,8 @@
 // Boost - network layer + tiny shared stores (same pattern as src/services/icebreaker.ts).
 //
-// A boost puts me at the front of other people's Discover queue for a while (free: 15 min, once a day; premium: 20 min,
-// again and again, one at a time).
+// A boost puts me at the front of other people's Discover queue for a while (Free: 15 min, once a day; Silver: 15 min and
+// Gold: 30 min, any time, one at a time). The server sends the real length (duration_minutes); the lengths live in
+// src/constants/premiumPlans.ts.
 //
 // FEATURE DETECTION: the RPCs come from a migration the owner applies after review. Until then every call fails with
 // "function not found"; we remember that (in memory only, so a reload after applying the migration picks it up) and
@@ -10,7 +11,7 @@
 // QA PREVIEW: localStorage dl_boost_preview = '1' mocks every call (nothing touches the network), so the button,
 // launch animation, sheet, toasts and badges can be reviewed before the backend exists.
 //   dl_boost_preview_case    = 'premium' | 'free_used' | 'missing'   (default: free user with a boost available)
-//   dl_boost_preview_seconds = '20'  -> boosts last 20 seconds instead of 15/20 minutes (to see the end state)
+//   dl_boost_preview_seconds = '20'  -> boosts last 20 seconds instead of 15/30 minutes (to see the end state)
 
 import { useSyncExternalStore } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -251,6 +252,8 @@ export interface BoostStartedInfo {
   /** ms epoch */
   endsAt: number;
   kind: BoostKind;
+  /** The real length the server gave this boost (Silver 15, Gold 30). */
+  durationMinutes?: number;
 }
 export type BoostEndReason = 'expired' | 'stopped' | 'signed_out';
 const startedListeners = new Set<(b: BoostStartedInfo) => void>();
@@ -260,6 +263,7 @@ const liveInfo = (s: BoostStatus): BoostStartedInfo => ({
   boostId: s.boostId ?? `boost-${s.endsAt}`,
   endsAt: s.endsAt as number,
   kind: s.kind ?? (s.isPremium ? 'premium' : 'free'),
+  durationMinutes: s.durationMinutes,
 });
 const isLive = (s: BoostStatus | null): s is BoostStatus => !!s && s.active && !!s.endsAt;
 
@@ -319,7 +323,7 @@ function scheduleEnd() {
     statusStore.set({
       ...cur,
       active: false,
-      // Premium can go again right away; a free user waits for the next day (the server confirms below).
+      // A paid member (Silver or Gold) can go again right away; a free user waits for the next day (the server confirms below).
       canActivate: cur.isPremium,
       nextFreeAt: cur.isPremium ? null : cur.nextFreeAt,
     });

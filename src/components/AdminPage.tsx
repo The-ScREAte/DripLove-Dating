@@ -161,6 +161,10 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
   const [defaultInternationalPrice, setDefaultInternationalPrice] = useState('5');
   // Gold tier price for web payments (same currency); empty = Gold is not offered on the web
   const [goldPrice, setGoldPrice] = useState('');
+  // Weekly prices (web); both empty = no weekly plan on the web
+  const [silverWeekPrice, setSilverWeekPrice] = useState('');
+  const [goldWeekPrice, setGoldWeekPrice] = useState('');
+  const [africaDiscount, setAfricaDiscount] = useState('');
   const [defaultInternationalCurrency, setDefaultInternationalCurrency] = useState('USD');
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [showPaymentConfig, setShowPaymentConfig] = useState(false);
@@ -296,6 +300,15 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
         const goldRes = await (supabase as unknown as { from: (t: string) => { select: (c: string) => { order: (c: string, o: object) => { limit: (n: number) => { maybeSingle: () => Promise<{ data: { gold_price?: number | string | null } | null; error: unknown }> } } } } })
           .from('payment_config').select('gold_price').order('created_at', { ascending: false }).limit(1).maybeSingle();
         if (!goldRes.error) setGoldPrice(goldRes.data?.gold_price != null ? String(goldRes.data.gold_price) : '');
+        const weekRes = await (supabase as unknown as { from: (t: string) => { select: (c: string) => { order: (c: string, o: object) => { limit: (n: number) => { maybeSingle: () => Promise<{ data: { silver_week_price?: number | string | null; gold_week_price?: number | string | null } | null; error: unknown }> } } } } })
+          .from('payment_config').select('silver_week_price, gold_week_price').order('created_at', { ascending: false }).limit(1).maybeSingle();
+        if (!weekRes.error) {
+          setSilverWeekPrice(weekRes.data?.silver_week_price != null ? String(weekRes.data.silver_week_price) : '');
+          setGoldWeekPrice(weekRes.data?.gold_week_price != null ? String(weekRes.data.gold_week_price) : '');
+        }
+        const afRes = await (supabase as unknown as { from: (t: string) => { select: (c: string) => { order: (c: string, o: object) => { limit: (n: number) => { maybeSingle: () => Promise<{ data: { africa_discount_usd?: number | string | null } | null; error: unknown }> } } } } })
+          .from('payment_config').select('africa_discount_usd').order('created_at', { ascending: false }).limit(1).maybeSingle();
+        if (!afRes.error) setAfricaDiscount(afRes.data?.africa_discount_usd != null ? String(afRes.data.africa_discount_usd) : '');
       } catch (error) {
         console.error('Error fetching payment config:', error);
         setPaymentMethods(defaultPaymentMethods);
@@ -364,8 +377,20 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
         .from('payment_config')
         .update({ gold_price: goldValue != null && Number.isFinite(goldValue) && goldValue > 0 ? goldValue : null })
         .not('id', 'is', null);
+      // the two weekly prices: their own write too
+      const num = (v: string) => (v.trim() !== '' && Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
+      const weekWrite = await (supabase as unknown as { from: (t: string) => { update: (v: object) => { not: (c: string, o: string, v: unknown) => Promise<{ error: { message?: string } | null }> } } })
+        .from('payment_config')
+        .update({ silver_week_price: num(silverWeekPrice), gold_week_price: num(goldWeekPrice) })
+        .not('id', 'is', null);
+      // members in Africa: this much off every web plan (0-4.99; empty = no discount)
+      const af = africaDiscount.trim() === '' ? null : Number(africaDiscount);
+      const afWrite = await (supabase as unknown as { from: (t: string) => { update: (v: object) => { not: (c: string, o: string, v: unknown) => Promise<{ error: { message?: string } | null }> } } })
+        .from('payment_config')
+        .update({ africa_discount_usd: af != null && Number.isFinite(af) && af > 0 && af < 5 ? af : null })
+        .not('id', 'is', null);
       setShowPaymentConfig(false);
-      toast(goldWrite.error
+      toast(goldWrite.error || weekWrite.error || afWrite.error
         ? { title: 'Saved, but not the Gold price', description: 'The database needs the Premium tiers update first (see docs/PREMIUM_PLANS_SETUP.md).', variant: 'destructive' }
         : { title: 'Saved', description: 'Payment methods and prices updated.' });
     } catch (error) {
@@ -422,7 +447,27 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                   />
                 </div>
                 <p className="text-xs text-blue-600 mt-1">This price will be shown to all users for web payments and serves as fallback for Android/iOS IAP</p>
-                <label className="mt-3 block text-sm font-semibold text-blue-700">Gold price (web, same currency)</label>
+                <label className="mt-3 block text-sm font-semibold text-blue-700">Silver weekly price (web)</label>
+                <Input
+                  value={silverWeekPrice}
+                  onChange={e => setSilverWeekPrice(e.target.value)}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="e.g. 7.99 (empty = no weekly on the web)"
+                  className="mt-1 border-2 border-blue-300 focus:border-blue-400 rounded-lg"
+                />
+                <label className="mt-3 block text-sm font-semibold text-blue-700">Gold weekly price (web)</label>
+                <Input
+                  value={goldWeekPrice}
+                  onChange={e => setGoldWeekPrice(e.target.value)}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="e.g. 12.99 (empty = no weekly on the web)"
+                  className="mt-1 border-2 border-blue-300 focus:border-blue-400 rounded-lg"
+                />
+                <label className="mt-3 block text-sm font-semibold text-blue-700">Gold monthly price (web, same currency)</label>
                 <Input
                   value={goldPrice}
                   onChange={e => setGoldPrice(e.target.value)}
@@ -432,7 +477,18 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                   placeholder="e.g. 16.99 (leave empty for no Gold on the web)"
                   className="mt-1 border-2 border-blue-300 focus:border-blue-400 rounded-lg"
                 />
-                <p className="text-xs text-blue-600 mt-1">The usual price above is Silver. Set this to also offer Gold on the web; Silver stays as is.</p>
+                <label className="mt-3 block text-sm font-semibold text-blue-700">Discount for members in Africa (web, same currency)</label>
+                <Input
+                  value={africaDiscount}
+                  onChange={e => setAfricaDiscount(e.target.value)}
+                  type="number"
+                  min="0"
+                  max="4.99"
+                  step="0.01"
+                  placeholder="e.g. 1.50 off every plan (empty = no discount)"
+                  className="mt-1 border-2 border-blue-300 focus:border-blue-400 rounded-lg"
+                />
+                <p className="text-xs text-blue-600 mt-1">The usual price above is Silver MONTHLY. Set Gold monthly to offer Gold on the web, and both weekly prices to also offer weekly plans. The Africa discount is taken off every web plan for members whose profile country is in Africa (Ghana, Nigeria, Cote d'Ivoire, South Africa and the rest).</p>
               </div>
             </div>
             <div className="mb-6">

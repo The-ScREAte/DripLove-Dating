@@ -468,3 +468,20 @@ html[data-motion="reduced"] .dl-toast { transition: none !important; }
   }
   .dl-toast { transition: none !important; }
 }
+
+/* Premium page: a slow, soft light sweep across the main button every few seconds (never with reduced motion) */
+@media (prefers-reduced-motion: no-preference) {
+  .dl-cta-shine::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%);
+    transform: translateX(-120%);
+    animation: dl-cta-shine 5s ease-in-out 1.2s infinite;
+    pointer-events: none;
+  }
+  @keyframes dl-cta-shine {
+    0%, 70% { transform: translateX(-120%); }
+    100% { transform: translateX(120%); }
+  }
+}

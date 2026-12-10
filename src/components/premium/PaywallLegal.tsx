@@ -12,6 +12,8 @@ interface PaywallLegalProps {
    * pass false there so the renewal line is not repeated.
    */
   showRenewal?: boolean;
+  /** How often it renews: weekly or monthly (default monthly). */
+  period?: 'week' | 'month';
   className?: string;
 }
 
@@ -20,7 +22,7 @@ interface PaywallLegalProps {
  * price + period + auto-renewal + where to cancel, with working Terms of Use and
  * Privacy Policy links. One component so every purchase path says the same thing.
  */
-const PaywallLegal: React.FC<PaywallLegalProps> = ({ platform, price, showRenewal = true, className }) => {
+const PaywallLegal: React.FC<PaywallLegalProps> = ({ platform, price, showRenewal = true, period = 'month', className }) => {
   const { t } = useTranslation();
   const cleanPrice = (price || '').replace(/\s*\/\s*(month|mo)\b.*$/i, '').trim();
 
@@ -28,8 +30,8 @@ const PaywallLegal: React.FC<PaywallLegalProps> = ({ platform, price, showRenewa
   if (showRenewal && cleanPrice) {
     renewal =
       platform === 'web'
-        ? t('premium.legal.renewalWeb', { price: cleanPrice })
-        : t('premium.legal.renewalStore', {
+        ? t(period === 'week' ? 'premium.legal.renewalWebWeek' : 'premium.legal.renewalWeb', { price: cleanPrice })
+        : t(period === 'week' ? 'premium.legal.renewalStoreWeek' : 'premium.legal.renewalStore', {
             price: cleanPrice,
             store: platform === 'ios' ? 'App Store' : 'Google Play',
           });

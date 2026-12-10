@@ -6,9 +6,10 @@ import { Button } from '@/components/ui/button';
 import { useBackClose } from '@/utils/backStack';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import { loadQuota, sendIcebreaker, useIcebreakerAvailable, useIcebreakerQuota } from '@/services/icebreaker';
-import { formatRenews, msUntil } from '@/utils/icebreaker';
+import { formatRenews, msUntil, weeklyHellos } from '@/utils/icebreaker';
 import { ChancesPill } from './ChancesPill';
-import { useChances } from './useChances';
+import { useChances, useHelloTier } from './useChances';
+import { openPremiumUpgrade } from '@/popups';
 import {
   ICEBREAKER_MAX_LEN,
   icebreakerDraftState,
@@ -71,6 +72,7 @@ const IcebreakerSheet: React.FC<Props> = ({ target }) => {
     [round, target.starters, target.name, tr]
   );
   const shownQuota = useChances();
+  const { tier: helloTier, loaded: tierLoaded } = useHelloTier();
 
   const [text, setText] = useState(target.prefill || '');
   const [mode, setMode] = useState<Mode>('compose');
@@ -196,6 +198,15 @@ const IcebreakerSheet: React.FC<Props> = ({ target }) => {
   };
 
   const name = target.name || '';
+  // This member's weekly number: the server's, else the plan's own (never a hard-coded one).
+  const limit = quota?.limit ?? weeklyHellos(helloTier);
+  // Who gets a short "more hellos" line when this week's are used up: Free -> both plans, Silver -> Gold, Gold -> nothing.
+  const upsell: 'free' | 'gold' | null = !tierLoaded ? null : helloTier === 'free' ? 'free' : helloTier === 'silver' ? 'gold' : null;
+  const openPlans = (which: 'free' | 'gold') => {
+    closeIcebreaker();
+    if (which === 'gold') openPremiumUpgrade({ plan: 'gold' });
+    else openPremiumUpgrade();
+  };
 
   return (
     <Sheet open onOpenChange={(o) => !o && closeIcebreaker()}>
@@ -323,15 +334,22 @@ const IcebreakerSheet: React.FC<Props> = ({ target }) => {
             <span className="ice-lock" aria-hidden="true">
               <Lock />
             </span>
-            <h2 className="ice-big">{t('icebreaker.renewing.title', 'All {{limit}} used this week', { limit: quota?.limit ?? 10 })}</h2>
+            <h2 className="ice-big">{t('icebreaker.renewing.title', 'All {{limit}} used this week', { limit })}</h2>
             <p className="ice-sub">
               {quota?.resetsAt && msUntil(quota.resetsAt) > 0
-                ? t('icebreaker.renewing.body', '{{limit}} new hellos in {{time}}.', { limit: quota?.limit ?? 10, time: formatRenews(msUntil(quota.resetsAt)) })
-                : t('icebreaker.renewing.bodyNoTime', '{{limit}} new hellos every 7 days.', { limit: quota?.limit ?? 10 })}
+                ? t('icebreaker.renewing.body', '{{limit}} new hellos in {{time}}.', { limit, time: formatRenews(msUntil(quota.resetsAt)) })
+                : t('icebreaker.renewing.bodyNoTime', '{{limit}} new hellos every 7 days.', { limit })}
             </p>
             <Button variant="primary" size="lg" className="w-full" onClick={closeIcebreaker}>
               {t('icebreaker.renewing.ok', 'Got it')}
             </Button>
+            {upsell && (
+              <Button variant="quiet" size="sm" className="w-full text-yellow-300/90" onClick={() => openPlans(upsell)}>
+                {upsell === 'gold'
+                  ? t('icebreaker.renewing.upsellGold', 'Gold: {{gold}} a week.', { gold: weeklyHellos('gold') })
+                  : t('icebreaker.renewing.upsellFree', 'Silver: {{silver}} hellos a week. Gold: {{gold}}.', { silver: weeklyHellos('silver'), gold: weeklyHellos('gold') })}
+              </Button>
+            )}
           </div>
         )}
 

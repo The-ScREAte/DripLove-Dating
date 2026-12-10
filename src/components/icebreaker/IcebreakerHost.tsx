@@ -1,6 +1,7 @@
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, lazy, useEffect, useRef } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { loadPendingTargets, loadQuota } from '@/services/icebreaker';
+import { useMemberTier } from '@/hooks/useGoldMember';
 import { setIcebreakerHandlers, useIcebreakerUi } from './store';
 
 const IcebreakerSheet = lazy(() => import('./IcebreakerSheet'));
@@ -21,8 +22,24 @@ const IcebreakerHost: React.FC<Props> = ({ userId, openChat, openPremium, isPrem
   const ui = useIcebreakerUi();
 
   useEffect(() => {
-    setIcebreakerHandlers({ openChat, openPremium, isPremium });
-  }, [openChat, openPremium, isPremium]);
+    setIcebreakerHandlers({ openChat, openPremium, isPremium, userId });
+  }, [openChat, openPremium, isPremium, userId]);
+
+  // The weekly number depends on the plan (Free 5, Silver 15, Gold 25) and the quota is cached for a minute, so when the
+  // plan changes (a purchase, a restore, a renewal) read it again at once instead of showing the old limit.
+  const tier = useMemberTier(userId, isPremium);
+  const planKey = `${isPremium ? 1 : 0}|${tier.loaded ? (tier.gold ? 'gold' : tier.premium ? 'silver' : 'free') : '?'}`;
+  const lastPlanKey = useRef<string | null>(null);
+  useEffect(() => {
+    const prev = lastPlanKey.current;
+    lastPlanKey.current = planKey;
+    if (!userId || prev === null || prev === planKey) return;
+    // The plan simply finishing its first read (same premium flag) changes nothing.
+    const [prevFlag, prevPlan] = prev.split('|');
+    const [flag] = planKey.split('|');
+    if (prevPlan === '?' && prevFlag === flag) return;
+    void loadQuota(true);
+  }, [planKey, userId]);
 
   useEffect(() => {
     if (!userId) return undefined;

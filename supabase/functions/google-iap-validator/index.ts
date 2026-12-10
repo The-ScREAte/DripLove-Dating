@@ -3,7 +3,7 @@
 // BULLETPROOF: Works with or without user session - uses user_id from request body as fallback
 // by Henry Dean Bondah, updated for session-independent activation
 
-import { amountForProduct, tierForProduct } from '../_shared/premium-plans.ts'
+import { ALL_PRODUCT_IDS, amountForProduct, periodForProduct, planPricesFromConfig, tierForProduct } from '../_shared/premium-plans.ts'
 import { tierColumnFields } from '../_shared/tier-column.ts'
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
@@ -165,6 +165,11 @@ function candidateSubscriptionIds(productId: string): string[] {
   return Array.from(new Set(candidates))
 }
 
+/** A Google API status that says "try again later" (server trouble, rate limit, our credentials), not "no such purchase". */
+function isTransientGoogleStatus(status: number): boolean {
+  return status >= 500 || status === 408 || status === 429 || status === 401 || status === 403 || status === 0
+}
+
 serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders })
 
@@ -225,16 +230,9 @@ serve(async (req: Request) => {
     }
 
     // Accept all possible product IDs (Apple and Google formats)
-    const VALID_PRODUCT_IDS = [
-      // Apple product IDs
-      'com.driplove.dating.premium.monthlysub2',
-      'com.driplove.dating.premium.monthlysub3',
-      // Google Play product IDs
-      'premium_monthly',
-      'monthly',  // Base plan ID (Google Play Billing v5+)
-      'com.driplove.dating.premium.monthly',
+    const VALID_PRODUCT_IDS: readonly string[] = [
+      ...ALL_PRODUCT_IDS, // both stores: Silver / Gold x week / month, plus the legacy Silver aliases
       'premium_monthly:monthly',  // Composite format
-      'premium_gold',  // Gold tier
     ]
 
     const isValidProduct = VALID_PRODUCT_IDS.includes(productId) || 
@@ -257,8 +255,13 @@ serve(async (req: Request) => {
     const accessToken = await getAndroidPublisherAccessToken()
 
     // Google has 2 subscription verification endpoints:
-    // - v3 purchases.subscriptions.get (needs subscriptionId)
-    // - v3 purchases.subscriptionsv2.get (token-only; best for new base-plan / offer configs)
+    // - v3 purchases.subscriptionsv2.get (token-only): its lineItems[0].productId is GOOGLE's own word on which product
+    //   this token is, so it comes first and decides tier, period and recorded amount.
+    // - v3 purchases.subscriptions.get (needs a subscription id in the URL, and answers for whichever id it is given): asked
+    //   with the product v2 confirmed, only for paymentState (free trial / pending). It is the fallback lookup (over the
+    //   candidate ids) only when v2 refuses the token.
+    // Google unavailable (5xx, 429, auth, network) => 503 {transient:true}: the app keeps the purchase unacknowledged and
+    // retries, instead of acknowledging a charge that never got Premium (Google refunds a purchase never acknowledged).
 
     const subscriptionIds = candidateSubscriptionIds(productId)
 
@@ -284,40 +287,26 @@ serve(async (req: Request) => {
 
     let googleJson: any = null
     let source: 'v3' | 'v2' | null = null
+    // The product Google itself says this token belongs to. The tier and the recorded amount come from THIS, never from the
+    // productId in the request (a Silver subscriber could otherwise claim Gold by sending productId 'premium_gold').
+    let verifiedSubscriptionId: string | null = null
+    // v3 answer for the product v2 confirmed (paymentState lives only there)
+    let v3Details: any = null
+    // Google could not answer right now (as opposed to answering "no")
+    let googleUnavailable = false
     let lastError: { status: number; body: any; hint?: string; subscriptionId?: string; url?: string } | null = null
 
-    // 4a) Try v3 endpoint with multiple candidate subscription IDs
-    for (const subscriptionId of subscriptionIds) {
-      console.log('🌐 [GOOGLE-IAP-VALIDATOR] Calling Google API (v3 subscriptions):', { packageName, subscriptionId })
-      const { resp, body, url } = await fetchV3(subscriptionId)
-
-      if (resp.ok) {
-        googleJson = body
-        source = 'v3'
-        lastError = null
-        break
-      }
-
-      console.warn('⚠️ [GOOGLE-IAP-VALIDATOR] Google API v3 attempt failed:', {
-        subscriptionId,
-        status: resp.status,
-      })
-      lastError = { status: resp.status, body, subscriptionId, url }
-
-      // If token-only endpoint is required, v3 often returns 404/400.
-      // Don’t keep looping forever; we’ll fall back to v2 afterwards.
-    }
-
-    // 4b) Fallback to v2 token-only endpoint
-    if (!googleJson) {
-      console.log('🔁 [GOOGLE-IAP-VALIDATOR] Falling back to Google API (v2 token-only)')
+    // 4a) v2 token-only endpoint first
+    try {
+      console.log('🌐 [GOOGLE-IAP-VALIDATOR] Calling Google API (v2 token-only)')
       const { resp, body, url } = await fetchV2()
-
       if (resp.ok) {
         googleJson = body
         source = 'v2'
-        lastError = null
+        const lineProduct = body?.lineItems?.[0]?.productId
+        verifiedSubscriptionId = typeof lineProduct === 'string' && lineProduct ? lineProduct : null
       } else {
+        if (isTransientGoogleStatus(resp.status)) googleUnavailable = true
         lastError = {
           status: resp.status,
           body,
@@ -326,6 +315,60 @@ serve(async (req: Request) => {
             'If this is consistently 401/403, confirm the service account has access to the Play Console app and has Android Publisher permissions.',
         }
       }
+    } catch (err) {
+      googleUnavailable = true
+      lastError = { status: 0, body: String(err) }
+    }
+
+    if (googleJson && verifiedSubscriptionId) {
+      // 4b) paymentState (free trial / pending) for exactly the product v2 confirmed
+      try {
+        const { resp, body } = await fetchV3(verifiedSubscriptionId)
+        if (resp.ok) v3Details = body
+        else if (isTransientGoogleStatus(resp.status)) googleUnavailable = true
+        else console.warn('⚠️ [GOOGLE-IAP-VALIDATOR] v3 paymentState lookup failed:', { subscriptionId: verifiedSubscriptionId, status: resp.status })
+      } catch (err) {
+        googleUnavailable = true
+        lastError = { status: 0, body: String(err), subscriptionId: verifiedSubscriptionId }
+      }
+    } else if (!googleJson && !googleUnavailable) {
+      // 4c) v2 refused the token: fall back to v3 with the candidate subscription IDs
+      let fallbackUnavailable = false
+      for (const subscriptionId of subscriptionIds) {
+        console.log('🌐 [GOOGLE-IAP-VALIDATOR] Falling back to Google API (v3 subscriptions):', { packageName, subscriptionId })
+        try {
+          const { resp, body, url } = await fetchV3(subscriptionId)
+          if (resp.ok) {
+            googleJson = body
+            source = 'v3'
+            verifiedSubscriptionId = subscriptionId
+            lastError = null
+            break
+          }
+          console.warn('⚠️ [GOOGLE-IAP-VALIDATOR] Google API v3 attempt failed:', { subscriptionId, status: resp.status })
+          if (isTransientGoogleStatus(resp.status)) fallbackUnavailable = true
+          lastError = { status: resp.status, body, subscriptionId, url }
+        } catch (err) {
+          fallbackUnavailable = true
+          lastError = { status: 0, body: String(err), subscriptionId }
+        }
+      }
+      if (!googleJson && fallbackUnavailable) googleUnavailable = true
+    }
+
+    // The product that decides tier, period and recorded amount is the one GOOGLE confirmed for this token. The client's
+    // productId is never used for that: with no confirmation the purchase is treated as Silver monthly.
+    const billedProductId: string = verifiedSubscriptionId ?? 'premium_monthly'
+
+    if (googleUnavailable) {
+      // Google did not give a definitive answer: never report "invalid" for a purchase we simply could not check.
+      console.error('⏳ [GOOGLE-IAP-VALIDATOR] Google API unavailable, asking the app to retry:', lastError)
+      return json(503, {
+        valid: false,
+        active: false,
+        transient: true,
+        error: 'Google verification is temporarily unavailable. Please try again.',
+      })
     }
 
     if (!googleJson) {
@@ -335,6 +378,8 @@ serve(async (req: Request) => {
       return json(200, {
         valid: false,
         active: false,
+        // Google answered: this token is not a subscription of this app (the app may acknowledge it)
+        definitive: true,
         error: 'Google verification failed',
         details: lastError,
         triedSubscriptionIds: subscriptionIds,
@@ -347,21 +392,24 @@ serve(async (req: Request) => {
     let startTimeMillis: number | null = null
     let autoRenew: boolean = true
     // paymentState: 0 = pending, 1 = received (real charge), 2 = free trial,
-    // 3 = pending deferred. Only the v3 endpoint exposes it; the v2 fallback
-    // (SubscriptionPurchaseV2) has no equivalent field, so it stays unknown
-    // there and commissioning falls back to the pre-existing behavior.
+    // 3 = pending deferred. Only the v3 endpoint exposes it (SubscriptionPurchaseV2
+    // has no equivalent field); when v3 had no answer it stays unknown and
+    // commissioning falls back to the pre-existing behavior.
     let paymentState: number | null = null
+    // The older purchase this token replaced (plan switch / resubscribe), per Google.
+    let linkedPurchaseToken: string | null = null
 
     if (source === 'v3') {
       expiryTimeMillis = Number(googleJson?.expiryTimeMillis)
       startTimeMillis = Number(googleJson?.startTimeMillis)
       autoRenew = typeof googleJson?.autoRenewing === 'boolean' ? googleJson.autoRenewing : true
       paymentState = typeof googleJson?.paymentState === 'number' ? googleJson.paymentState : null
+      linkedPurchaseToken = typeof googleJson?.linkedPurchaseToken === 'string' ? googleJson.linkedPurchaseToken : null
     } else {
       // SubscriptionPurchaseV2
       const firstLineItem = Array.isArray(googleJson?.lineItems) ? googleJson.lineItems[0] : null
       const expiryTime = firstLineItem?.expiryTime
-      const startTime = firstLineItem?.startTime
+      const startTime = googleJson?.startTime ?? firstLineItem?.startTime
 
       const expiryMs = expiryTime ? Date.parse(expiryTime) : NaN
       const startMs = startTime ? Date.parse(startTime) : NaN
@@ -369,8 +417,11 @@ serve(async (req: Request) => {
       expiryTimeMillis = Number.isFinite(expiryMs) ? expiryMs : null
       startTimeMillis = Number.isFinite(startMs) ? startMs : null
 
-      // Heuristic: if there is an autoRenewingPlan present, treat it as auto-renewing.
-      autoRenew = !!firstLineItem?.autoRenewingPlan
+      // autoRenewingPlan is present on every auto-renewing plan, cancelled or not: autoRenewEnabled is the actual state.
+      autoRenew = firstLineItem?.autoRenewingPlan?.autoRenewEnabled === true
+      paymentState = typeof v3Details?.paymentState === 'number' ? v3Details.paymentState : null
+      const linked = googleJson?.linkedPurchaseToken ?? v3Details?.linkedPurchaseToken
+      linkedPurchaseToken = typeof linked === 'string' && linked ? linked : null
     }
 
     if (!expiryTimeMillis || !Number.isFinite(expiryTimeMillis)) {
@@ -432,19 +483,28 @@ serve(async (req: Request) => {
       })
     }
 
+    // The member's subscription before this write. A plan switch (Silver <-> Gold, week <-> month) is a NEW token that
+    // Google links to the one this row carries (linkedPurchaseToken): the upsert below moves the row onto the new token.
+    const { data: liveSub } = await supabaseClient
+      .from('user_subscriptions')
+      .select('status, expires_at, provider_transaction_id')
+      .eq('user_id', userId)
+      .maybeSingle()
+    const liveNow =
+      !!liveSub &&
+      ['active', 'cancelled', 'payment_pending'].includes(liveSub.status) &&
+      !!liveSub.expires_at && new Date(liveSub.expires_at) > new Date()
+    // Switched plan while the old one was still running: Google charged nothing now (IMMEDIATE_WITH_TIME_PRORATION credits
+    // the unused time), so no payment / commission is recorded for it; the next renewal is commissioned by the webhook.
+    const isPlanSwitch = liveNow && !!linkedPurchaseToken && liveSub?.provider_transaction_id === linkedPurchaseToken
+
     // Unauthenticated (body user_id) activation must not overwrite an account
-    // that already has a live subscription from a different purchase.
+    // that already has a live subscription from a different purchase (the purchase that replaced it is the same one).
     if (!identityFromToken) {
-      const { data: liveSub } = await supabaseClient
-        .from('user_subscriptions')
-        .select('status, expires_at, provider_transaction_id')
-        .eq('user_id', userId)
-        .maybeSingle()
       const liveAndDifferent =
-        liveSub &&
-        ['active', 'cancelled', 'payment_pending'].includes(liveSub.status) &&
-        liveSub.expires_at && new Date(liveSub.expires_at) > new Date() &&
-        liveSub.provider_transaction_id !== purchaseToken
+        liveNow &&
+        liveSub?.provider_transaction_id !== purchaseToken &&
+        liveSub?.provider_transaction_id !== linkedPurchaseToken
       if (liveAndDifferent) {
         console.warn('🚫 [GOOGLE-IAP-VALIDATOR] Unauthenticated activation refused: account already has a live subscription')
         return json(200, { valid: false, active: false, error: 'Please sign in again to activate this purchase.' })
@@ -457,7 +517,7 @@ serve(async (req: Request) => {
       .upsert({
         user_id: userId,
         plan_name: 'premium',
-        ...(await tierColumnFields(supabaseClient, tierForProduct(productId))),
+        ...(await tierColumnFields(supabaseClient, tierForProduct(billedProductId), periodForProduct(billedProductId))),
         status: 'active',
         starts_at: startsAt,
         expires_at: expiresAt,
@@ -502,8 +562,8 @@ serve(async (req: Request) => {
     // cancels before the trial converts, it never will. The real post-trial
     // charge arrives via RTDN on google-play-webhook, which already
     // commissions it.
-    if (paymentState === 2 || paymentState === 0) {
-      console.log('[GOOGLE-IAP-VALIDATOR] Trial/pending paymentState - skipping commission until a real charge occurs:', paymentState)
+    if (paymentState === 2 || paymentState === 0 || isPlanSwitch) {
+      console.log('[GOOGLE-IAP-VALIDATOR] Trial/pending paymentState or plan switch - skipping commission until a real charge occurs:', { paymentState, isPlanSwitch })
       return json(200, {
         valid: true,
         active: true,
@@ -527,7 +587,7 @@ serve(async (req: Request) => {
       // Get payment config to determine price
       const { data: paymentConfig } = await supabaseClient
         .from('payment_config')
-        .select('premium_price_monthly, currency, country_prices')
+        .select('premium_price_monthly, currency, country_prices, default_international_price, gold_price, silver_week_price, gold_week_price')
         .single()
       
       // Determine price based on country (default to GHS price)
@@ -548,7 +608,7 @@ serve(async (req: Request) => {
         .from('subscription_payments')
         .insert({
           user_id: userId,
-          amount: amountForProduct(paymentAmount, productId),
+          amount: amountForProduct(paymentAmount, billedProductId, planPricesFromConfig(paymentConfig as Record<string, unknown> | null)),
           currency: paymentCurrency,
           payment_method: 'google',
           transaction_id: `google_${transactionId || purchaseToken}`,
@@ -562,7 +622,7 @@ serve(async (req: Request) => {
         // Process referral commission
         const { data: commissionResult, error: commissionError } = await supabaseClient.rpc('process_referral_commission', {
           p_user_id: userId,
-          p_payment_amount: amountForProduct(paymentAmount, productId),
+          p_payment_amount: amountForProduct(paymentAmount, billedProductId, planPricesFromConfig(paymentConfig as Record<string, unknown> | null)),
           p_payment_id: paymentRecord.id
         })
         

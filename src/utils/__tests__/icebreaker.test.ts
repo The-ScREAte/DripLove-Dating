@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FREE_HELLOS, GOLD_HELLOS, SILVER_HELLOS } from '@/constants/premiumPlans';
 import {
   ICEBREAKER_MAX_LEN,
   icebreakerAction,
@@ -11,15 +12,16 @@ import {
   formatRenews,
   msUntil,
   defaultQuota,
+  weeklyHellos,
   type IcebreakerQuota,
 } from '../icebreaker';
 
-const free = (remaining: number, limit = 10): IcebreakerQuota => ({ isPremium: false, limit, used: limit - remaining, remaining });
-const premium = (remaining = 10, limit = 10): IcebreakerQuota => ({ isPremium: true, limit, used: limit - remaining, remaining });
+const free = (remaining: number, limit = 5): IcebreakerQuota => ({ isPremium: false, limit, used: limit - remaining, remaining });
+const premium = (remaining = 15, limit = 15): IcebreakerQuota => ({ isPremium: true, limit, used: limit - remaining, remaining });
 const tr = (_k: string, fallback: string, o?: Record<string, unknown>) => fallback.replace(/\{\{(\w+)\}\}/g, (_m, k) => String(o?.[k] ?? ''));
 
 describe('icebreakerAction (button state machine)', () => {
-  const base = { available: true as boolean | null, matched: false, pending: false, quota: free(10) };
+  const base = { available: true as boolean | null, matched: false, pending: false, quota: free(5) };
   it('is hidden when the backend is missing or it is your own profile', () => {
     expect(icebreakerAction({ ...base, available: false })).toBe('hidden');
     expect(icebreakerAction({ ...base, isOwnProfile: true })).toBe('hidden');
@@ -42,14 +44,14 @@ describe('icebreakerAction (button state machine)', () => {
 });
 
 describe('chancesDisplay (a heart and a number)', () => {
-  it('free: 10 a week - shows what is left, then none', () => {
-    expect(chancesDisplay(free(10))).toEqual({ kind: 'left', count: 10, limit: 10 });
-    expect(chancesDisplay(free(2))).toEqual({ kind: 'left', count: 2, limit: 10 });
+  it('free: 5 a week - shows what is left, then none', () => {
+    expect(chancesDisplay(free(5))).toEqual({ kind: 'left', count: 5, limit: 5 });
+    expect(chancesDisplay(free(2))).toEqual({ kind: 'left', count: 2, limit: 5 });
     expect(chancesDisplay(free(0))).toEqual({ kind: 'none', premium: false });
   });
   it('premium: shows what is left this week, then none', () => {
-    expect(chancesDisplay(premium(10))).toEqual({ kind: 'left', count: 10, limit: 10 });
-    expect(chancesDisplay(premium(3))).toEqual({ kind: 'left', count: 3, limit: 10 });
+    expect(chancesDisplay(premium(15))).toEqual({ kind: 'left', count: 15, limit: 15 });
+    expect(chancesDisplay(premium(3))).toEqual({ kind: 'left', count: 3, limit: 15 });
     expect(chancesDisplay(premium(0))).toEqual({ kind: 'none', premium: true });
   });
   it('unknown while loading or when the server gives no number', () => {
@@ -103,9 +105,13 @@ describe('sendErrorKey', () => {
 });
 
 describe('weekly quota + 24h timer helpers', () => {
-  it('everyone starts the week with 10', () => {
-    expect(defaultQuota(false)).toMatchObject({ limit: 10, remaining: 10, used: 0 });
-    expect(defaultQuota(true)).toMatchObject({ limit: 10, remaining: 10 });
+  it('each plan starts the week with its own number (Free 5, Silver 15, Gold 25)', () => {
+    expect(defaultQuota(false)).toMatchObject({ isPremium: false, limit: FREE_HELLOS, remaining: FREE_HELLOS, used: 0 });
+    expect(defaultQuota('free')).toMatchObject({ limit: 5, remaining: 5 });
+    expect(defaultQuota('silver')).toMatchObject({ isPremium: true, limit: 15, remaining: 15 });
+    expect(defaultQuota(true)).toMatchObject({ isPremium: true, limit: SILVER_HELLOS });
+    expect(defaultQuota('gold')).toMatchObject({ isPremium: true, limit: GOLD_HELLOS, remaining: 25 });
+    expect(weeklyHellos('gold')).toBe(25);
   });
   it('formats the running timer as hh:mm:ss and never goes negative', () => {
     expect(formatCountdown(24 * 3600_000)).toBe('24:00:00');

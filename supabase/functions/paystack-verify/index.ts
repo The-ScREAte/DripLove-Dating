@@ -4,7 +4,7 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { getPaystackSecretKey } from '../_shared/paystack-utils.ts'
-import { claimPaymentReference, isAcceptableGhsPayment, isGoldPaymentGhs } from '../_shared/payment-guards.ts'
+import { claimPaymentReference, isAcceptableGhsPayment, resolveWebPlan, webPeriodDays } from '../_shared/payment-guards.ts'
 import { tierColumnFields } from '../_shared/tier-column.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
@@ -152,7 +152,7 @@ serve(async (req) => {
     // counts as a premium purchase when the amount is plausibly the real price.
     const paidAmountMajor = Number(paystackData?.amount || 0) / 100
     const paidCurrency = paystackData?.currency || 'GHS'
-    const amountCheck = await isAcceptableGhsPayment(supabase, paidAmountMajor, paidCurrency)
+    const amountCheck = await isAcceptableGhsPayment(supabase, paidAmountMajor, paidCurrency, user.id)
     if (!amountCheck.ok) {
       console.warn(`[PAYSTACK-VERIFY] Payment not accepted as premium purchase: ${amountCheck.reason} (ref ${reference}, user ${user.id})`)
       return json(400, {
@@ -227,21 +227,28 @@ serve(async (req) => {
       .limit(1)
       .maybeSingle()
 
+    // What did this charge buy? The server-stamped tier/period are re-checked against the real paid amount; when they
+    // disagree the amount wins (see resolveWebPlan).
+    const stampedMeta = (paystackData as unknown as { metadata?: { tier?: unknown; period?: unknown; plan_sig?: unknown } })?.metadata
+    const plan = await resolveWebPlan(supabase, paidAmountMajor, stampedMeta?.tier, stampedMeta?.period, {
+      userId: user.id,
+      sig: stampedMeta?.plan_sig,
+      amountMinor: Number(paystackData?.amount || 0),
+      currency: paidCurrency,
+    })
+    // a charge that carries no tier and matches no price (older flows) must not touch the plan a member already has
+    const tierFields = plan.stamped || plan.classified ? await tierColumnFields(supabase, plan.tier, plan.period) : {}
+    const periodDays = webPeriodDays(plan.period)
+
     // If the user is already premium (e.g. paying again while a subscription
     // is still active), extend from their current expiry rather than resetting
-    // to "now + 30 days" - matching paystack-webhook's behavior. Otherwise this
+    // to "now + period" - matching paystack-webhook's behavior. Otherwise this
     // could shorten an already-active subscription for anyone with more than
-    // 30 days left, and it always double-counts the days already paid for.
+    // one period left, and it always double-counts the days already paid for.
     const expiry =
       existing?.expires_at && new Date(existing.expires_at) > new Date()
-        ? addDays(new Date(existing.expires_at), 30)
-        : addDays(new Date(), 30)
-
-    // Gold only when the server stamped it at init AND the amount really is the Gold price
-    const stampedTier = (paystackData as unknown as { metadata?: { tier?: unknown } })?.metadata?.tier
-    const tier: 'silver' | 'gold' = stampedTier === 'gold' && (await isGoldPaymentGhs(supabase, paidAmountMajor)) ? 'gold' : 'silver'
-    // a charge that carries no tier (older flows) must not touch the tier a member already has
-    const tierFields = stampedTier === 'gold' || stampedTier === 'silver' ? await tierColumnFields(supabase, tier) : {}
+        ? addDays(new Date(existing.expires_at), periodDays)
+        : addDays(new Date(), periodDays)
 
     const updateBase: Record<string, unknown> = {
       plan_name: 'premium',

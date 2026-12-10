@@ -5,7 +5,7 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { getPaystackSecretKey } from '../_shared/paystack-utils.ts'
-import { claimPaymentReference, renewalAmountGhs } from '../_shared/payment-guards.ts'
+import { claimPaymentReference, renewalPlanAmountGhs, signWebPlan, webPeriodDays, webPlanSigningKey } from '../_shared/payment-guards.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -235,9 +235,20 @@ serve(async (req) => {
 
       const reference = generateReference()
 
-      // Use current pricing instead of saved authorization amount
-      // a Gold subscriber renews at the Gold price (Silver, or any member without a tier, at the Silver price)
-      const chargeAmountGHS = await renewalAmountGhs(supabase, (sub as { tier?: string }).tier ?? 'silver', currentPricing.ghsAmount)
+      // Use current pricing instead of saved authorization amount. The member renews on their exact plan: tier (gold/silver)
+      // and billing_period (week/month); a row without them (older database, older member) is Silver month.
+      const subTier: 'silver' | 'gold' = (sub as { tier?: string }).tier === 'gold' ? 'gold' : 'silver'
+      const subPeriod: 'week' | 'month' = (sub as { billing_period?: string }).billing_period === 'week' ? 'week' : 'month'
+      // Every plan renews at its own configured price for this member (regional discount included), at the LIVE exchange rate.
+      // A plan with no web price, or no live rate right now, is not charged this run (never another plan's price, never a
+      // guessed rate); the cron tries again next hour.
+      const planAmount = await renewalPlanAmountGhs(supabase, subTier, subPeriod, sub.user_id)
+      if (!planAmount) {
+        console.warn(`[PAYSTACK-RECURRING] No web price or no live rate for ${subTier}/${subPeriod}, skipping user ${sub.user_id} this run`)
+        failed++
+        continue
+      }
+      const chargeAmountGHS = planAmount
       const chargeAmountKobo = chargeAmountGHS * 100 // Convert to kobo (Paystack's smallest unit)
 
       // IDEMPOTENCY CHECK: Prevent double charges within same billing cycle
@@ -292,7 +303,12 @@ serve(async (req) => {
               pricing_source: `${currentPricing.price} ${currentPricing.currency} (current admin pricing)`,
               ghs_amount: chargeAmountGHS,
               renewal: true,
-              tier: (sub as { tier?: string }).tier === 'gold' && chargeAmountGHS > currentPricing.ghsAmount ? 'gold' : 'silver',
+              tier: subTier,
+              period: subPeriod,
+              // lets the webhook (which sees this same charge) trust the plan instead of re-deciding it from the amount
+              plan_sig: webPlanSigningKey()
+                ? await signWebPlan(webPlanSigningKey(), { userId: sub.user_id, tier: subTier, period: subPeriod, amountMinor: chargeAmountKobo, currency: 'GHS' })
+                : null,
             },
           }),
         })
@@ -315,7 +331,7 @@ serve(async (req) => {
 
           if (claim.claimed) {
             const nextExpiry = new Date()
-            nextExpiry.setDate(nextExpiry.getDate() + 30)
+            nextExpiry.setDate(nextExpiry.getDate() + webPeriodDays(subPeriod))
 
             await supabase
               .from('user_subscriptions')

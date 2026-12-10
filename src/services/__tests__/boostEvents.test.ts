@@ -28,7 +28,7 @@ describe('onBoostStarted / onBoostEnded (for the native timer)', () => {
     rpc.mockResolvedValueOnce({ data: { ok: true, boost_id: 'b1', kind: 'free', ends_at: iso(endsAt), duration_minutes: 15 }, error: null });
     await activateBoost();
     expect(started).toHaveBeenCalledTimes(1);
-    expect(started).toHaveBeenCalledWith({ boostId: 'b1', endsAt, kind: 'free' });
+    expect(started).toHaveBeenCalledWith(expect.objectContaining({ boostId: 'b1', endsAt, kind: 'free' }));
     expect(ended).not.toHaveBeenCalled();
 
     rpc.mockResolvedValue({ data: { active: false, can_activate: false }, error: null });
@@ -47,7 +47,7 @@ describe('onBoostStarted / onBoostEnded (for the native timer)', () => {
     const early = vi.fn();
     const offEarly = onBoostStarted(early);
     await loadBoost(true);
-    expect(early).toHaveBeenCalledWith({ boostId: 'b2', endsAt, kind: 'premium' });
+    expect(early).toHaveBeenCalledWith(expect.objectContaining({ boostId: 'b2', endsAt, kind: 'premium' }));
 
     // the same boost loaded again (resume) is not a new start
     await loadBoost(true);
@@ -55,7 +55,7 @@ describe('onBoostStarted / onBoostEnded (for the native timer)', () => {
 
     const late = vi.fn();
     const offLate = onBoostStarted(late);
-    expect(late).toHaveBeenCalledWith({ boostId: 'b2', endsAt, kind: 'premium' });
+    expect(late).toHaveBeenCalledWith(expect.objectContaining({ boostId: 'b2', endsAt, kind: 'premium' }));
 
     const ended = vi.fn();
     const offE = onBoostEnded(ended);

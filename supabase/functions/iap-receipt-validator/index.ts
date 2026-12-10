@@ -3,7 +3,7 @@
 // BULLETPROOF: Works with or without user session - uses user_id from request body as fallback
 // by Henry Dean Bondah, updated for session-independent activation
 
-import { amountForProduct, tierForProduct } from '../_shared/premium-plans.ts'
+import { ALL_PRODUCT_IDS, amountForProduct, planPricesFromConfig, periodDays, periodForProduct, tierForProduct } from '../_shared/premium-plans.ts'
 import { tierColumnFields } from '../_shared/tier-column.ts'
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
@@ -168,6 +168,15 @@ serve(async (req) => {
         })
       }
 
+      // Apple's "try again" answers (21002 temporary issue, 21005 receipt server unavailable, 21009 / 21100-21199
+      // internal data access errors) say nothing about the purchase. Answer 503 + transient so the app treats it as
+      // "server unreachable" and does NOT finish the transaction: the store redelivers it until validation succeeds.
+      const status = Number(appleResponse.status)
+      const isTransientAppleStatus = status === 21002 || status === 21005 || status === 21009 || (status >= 21100 && status <= 21199)
+      if (isTransientAppleStatus) {
+        return json(503, { valid: false, transient: true, status: appleResponse.status, error: 'Apple is temporarily unavailable' })
+      }
+
       return json(400, { valid: false, status: appleResponse.status, error: 'Invalid receipt' })
     }
 
@@ -179,14 +188,7 @@ serve(async (req) => {
     ]
 
     // Accept all possible product IDs (Apple and Google formats)
-    const VALID_PRODUCT_IDS = [
-      // Apple product IDs
-      'com.driplove.dating.premium.monthlysub2',
-      'com.driplove.dating.premium.monthlysub3',
-      // Google Play product IDs
-      'premium_monthly',
-      'com.driplove.dating.premium.monthly',
-    ]
+    const VALID_PRODUCT_IDS: readonly string[] = ALL_PRODUCT_IDS // Silver / Gold x week / month on both stores, plus legacy aliases
 
     const relevantTxs = allTransactions.filter(
       (tx) => VALID_PRODUCT_IDS.includes(tx.product_id) || tx.product_id === productId,
@@ -209,26 +211,48 @@ serve(async (req) => {
     const originalTransactionId = latest.original_transaction_id || latest.transaction_id
     const expiresDate = latest.expires_date_ms
       ? new Date(parseInt(latest.expires_date_ms))
-      : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+      : new Date(Date.now() + periodDays(periodForProduct(latest.product_id)) * 24 * 60 * 60 * 1000)
 
-    const isActive = expiresDate > new Date()
+    // A refunded (or support-cancelled) transaction carries cancellation_date even though expires_date is still in the
+    // future: it is NOT active. The same transaction can appear twice (receipt.in_app and latest_receipt_info, the
+    // in_app copy possibly stale), so any copy carrying the date counts.
+    const isRefunded = relevantTxs.some((tx) =>
+      tx.transaction_id === latest.transaction_id && (!!tx.cancellation_date_ms || !!tx.cancellation_date))
+    const isActive = !isRefunded && expiresDate > new Date()
+
+    // Auto-renew state of this subscription from Apple's pending_renewal_info ('1' on, '0' off). Off but still within
+    // expiry = cancelled (keeps Premium until expires_at). No entry => assume on, as before.
+    const renewalEntry = Array.isArray(appleResponse.pending_renewal_info)
+      ? appleResponse.pending_renewal_info.find((p: { original_transaction_id?: string }) =>
+        p?.original_transaction_id === originalTransactionId)
+      : undefined
+    const autoRenew = renewalEntry?.auto_renew_status !== undefined ? String(renewalEntry.auto_renew_status) === '1' : true
 
     console.log('🧩 Transaction:', {
       productId: latest.product_id,
       transactionId: latest.transaction_id,
       expires: expiresDate.toISOString(),
       isActive,
+      isRefunded,
+      autoRenew,
     })
 
-    // 8️⃣ IDEMPOTENCY CHECK: Check if this transaction was already processed
+    // 8️⃣ IDEMPOTENCY CHECK: Check if this transaction was already processed - only while Apple still says it is
+    // active AND our row still grants Premium up to (at least) Apple's expiry. An expired/refunded subscription whose
+    // row still carries the same transaction id must fall through to the normal inactive handling below.
     const { data: existingSub } = await supabaseClient
       .from('user_subscriptions')
-      .select('id, provider_transaction_id, expires_at')
+      .select('id, provider_transaction_id, expires_at, plan_name, status')
       .eq('user_id', userId)
       .eq('provider_transaction_id', latest.transaction_id)
-      .single()
+      .maybeSingle()
 
-    if (existingSub && new Date(existingSub.expires_at) >= expiresDate) {
+    const existingIsLive = !!existingSub &&
+      existingSub.plan_name === 'premium' &&
+      ['active', 'cancelled', 'payment_pending'].includes(existingSub.status) &&
+      !!existingSub.expires_at && new Date(existingSub.expires_at) >= expiresDate
+
+    if (isActive && existingIsLive) {
       console.log('ℹ️ [IAP-RECEIPT-VALIDATOR] Transaction already processed, skipping update')
       return json(200, {
         valid: true,
@@ -271,14 +295,14 @@ serve(async (req) => {
         .upsert({
           user_id: userId,
           plan_name: 'premium',
-          ...(await tierColumnFields(supabaseClient, tierForProduct(latest.product_id))),
-          status: 'active',
+          ...(await tierColumnFields(supabaseClient, tierForProduct(latest.product_id), periodForProduct(latest.product_id))),
+          status: autoRenew ? 'active' : 'cancelled',
           starts_at: new Date().toISOString(),
           expires_at: expiresDate.toISOString(),
           next_billing_date: expiresDate.toISOString(),
           provider_transaction_id: latest.transaction_id,
           original_transaction_id: originalTransactionId,
-          auto_renew: true,
+          auto_renew: autoRenew,
           payment_method: 'apple',
           is_trial: isTrialTransaction,
           // Lets subscription-checker actually re-verify this subscription
@@ -327,6 +351,23 @@ serve(async (req) => {
       }
 
       try {
+        // One Apple transaction is recorded once: apple-app-store-webhook records the same transaction as
+        // apple_<id> (renewals, resubscribes), this function as iap_<id>. Skip when either already exists.
+        const { data: alreadyRecorded } = await supabaseClient
+          .from('subscription_payments')
+          .select('id')
+          .in('transaction_id', [`iap_${latest.transaction_id}`, `apple_${latest.transaction_id}`])
+          .limit(1)
+        if (alreadyRecorded && alreadyRecorded.length > 0) {
+          console.log('[IAP-RECEIPT-VALIDATOR] Payment for this transaction already recorded, skipping')
+          return json(200, {
+            valid: true,
+            active: true,
+            expires_at: expiresDate.toISOString(),
+            transaction_id: latest.transaction_id,
+          })
+        }
+
         // Get premium price from payment_config for the user's country
         const { data: profile } = await supabaseClient
           .from('profiles')
@@ -339,7 +380,7 @@ serve(async (req) => {
         // Get payment config to determine price
         const { data: paymentConfig } = await supabaseClient
           .from('payment_config')
-          .select('premium_price_monthly, currency, country_prices')
+          .select('premium_price_monthly, currency, country_prices, default_international_price, gold_price, silver_week_price, gold_week_price')
           .single()
         
         // Determine price based on country (default to GHS price)
@@ -360,7 +401,7 @@ serve(async (req) => {
           .from('subscription_payments')
           .insert({
             user_id: userId,
-            amount: amountForProduct(paymentAmount, latest.product_id),
+            amount: amountForProduct(paymentAmount, latest.product_id, planPricesFromConfig(paymentConfig as Record<string, unknown> | null)),
             currency: paymentCurrency,
             payment_method: 'apple',
             transaction_id: `iap_${latest.transaction_id}`,
@@ -374,7 +415,7 @@ serve(async (req) => {
           // Process referral commission
           const { data: commissionResult, error: commissionError } = await supabaseClient.rpc('process_referral_commission', {
             p_user_id: userId,
-            p_payment_amount: amountForProduct(paymentAmount, latest.product_id),
+            p_payment_amount: amountForProduct(paymentAmount, latest.product_id, planPricesFromConfig(paymentConfig as Record<string, unknown> | null)),
             p_payment_id: paymentRecord.id
           })
           
@@ -397,13 +438,14 @@ serve(async (req) => {
     } else {
       // Expired (only a proven session may downgrade, see identityFromToken) - but not while Apple is still
       // retrying the renewal inside its billing grace period: the member keeps Premium until that ends.
-      const inGracePeriod = Array.isArray(appleResponse.pending_renewal_info) &&
+      // A refund never keeps Premium through a grace period.
+      const inGracePeriod = !isRefunded && Array.isArray(appleResponse.pending_renewal_info) &&
         appleResponse.pending_renewal_info.some((p: { grace_period_expires_date_ms?: string }) =>
           !!p?.grace_period_expires_date_ms && parseInt(p.grace_period_expires_date_ms) > Date.now())
       if (identityFromToken && !inGracePeriod) {
         await supabaseClient.rpc('handle_payment_failure', {
           p_user_id: userId,
-          p_reason: 'IAP subscription expired',
+          p_reason: isRefunded ? 'IAP subscription refunded' : 'IAP subscription expired',
         })
       }
 
@@ -411,7 +453,7 @@ serve(async (req) => {
         valid: true,
         active: false,
         expires_at: expiresDate.toISOString(),
-        message: 'Subscription expired',
+        message: isRefunded ? 'Subscription refunded' : 'Subscription expired',
       })
     }
   } catch (err) {

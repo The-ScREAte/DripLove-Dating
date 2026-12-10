@@ -14,6 +14,10 @@
  * - Cache-first strategy: Instant display from cache, then background refresh
  */
 
+import { useMemberTier } from '@/hooks/useGoldMember';
+import { FREE_SWIPES, FREE_UNDOS, SILVER_SWIPES, SILVER_UNDOS } from '@/constants/premiumPlans';
+import OutOfSwipesCard from '@/components/discover/OutOfSwipesCard';
+import { undoLimitToast } from '@/components/discover/undoLimitToast';
 import { fetchBlockRows } from '@/utils/blockCounterparts';
 import { hideLaunchSplash } from '@/utils/launchSplash';
 import { boundingBoxDegrees } from '@/utils/geoBox';
@@ -125,12 +129,12 @@ const heroPreviewFor = (match: { id: string }): ReturnType<typeof buildSlides>[n
   }
 };
 
-const FREE_DAILY_SWIPE_LIMIT = 50;
-// Premium is unlimited (server: update_user_usage limit -1; llms.txt FAQ). This used to be 200, which
-// locked heavy premium swipers out client-side.
+const FREE_DAILY_SWIPE_LIMIT = FREE_SWIPES;
+// Gold and grandfathered Premium are unlimited (server: update_user_usage limit -1; llms.txt FAQ). Silver is capped
+// separately (SILVER_SWIPES, see dailySwipeLimit in the component).
 const PREMIUM_DAILY_SWIPE_LIMIT = Number.POSITIVE_INFINITY;
-// Free undos per day: must match undo_pass / update_user_usage's 'reverse_dislike' limit (2 on the live database).
-const FREE_DAILY_UNDO_LIMIT = 2;
+// Free undos per day: must match undo_pass / update_user_usage's 'reverse_dislike' limit (FREE_UNDOS on the live database).
+const FREE_DAILY_UNDO_LIMIT = FREE_UNDOS;
 // With this many real cards left, a refill runs on every swipe (see moveToNext).
 const URGENT_REFILL_AT = 5;
 
@@ -954,6 +958,12 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
   const cachedPremium = readCachedPremiumStatus(currentUser?.id);
 
   const premiumActive = Boolean(isPremium) || isPremiumFromSubscription() || (!premiumResolved && cachedPremium === true);
+  // Silver is capped (SILVER_SWIPES swipes, SILVER_UNDOS undos a day), Gold and grandfathered Premium members are unlimited, Free has FREE_SWIPES / FREE_UNDOS.
+  // The server enforces all of it; this only keeps the screen honest. Until the tier is read nothing is limited here.
+  const memberTier = useMemberTier(currentUser?.id, premiumActive);
+  const silverCapped = premiumActive && memberTier.loaded && memberTier.silver;
+  const dailySwipeLimit = premiumActive ? (silverCapped ? SILVER_SWIPES : PREMIUM_DAILY_SWIPE_LIMIT) : FREE_DAILY_SWIPE_LIMIT;
+  const dailyUndoLimit = premiumActive ? (silverCapped ? SILVER_UNDOS : Number.POSITIVE_INFINITY) : FREE_DAILY_UNDO_LIMIT;
 
   // Drives the "Try now for free" vs "Unlock More Countries" copy on the
   // no-more-profiles empty state below - real trial length/eligibility read
@@ -1266,7 +1276,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     if (todaySwipeCount === null) return;
     
     // Determine the correct swipe limit based on premium status
-    const swipeLimit = premiumActive ? PREMIUM_DAILY_SWIPE_LIMIT : FREE_DAILY_SWIPE_LIMIT;
+    const swipeLimit = dailySwipeLimit;
     
     // Always check and update the out of swipes state based on current premium status
     if (todaySwipeCount >= swipeLimit) {
@@ -1274,7 +1284,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     } else {
       setIsOutOfSwipes(false);
     }
-  }, [premiumResolved, premiumActive, todaySwipeCount]);
+  }, [premiumResolved, premiumActive, todaySwipeCount, dailySwipeLimit]);
 
   const bumpLocalSwipeCount = useCallback((delta: number) => {
     if (!currentUser?.id) return;
@@ -4067,7 +4077,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     if (isAd(card)) return null;
     const effective = todaySwipeCount + pendingSwipesRef.current;
     if (effectiveProfileCompletion < PROFILE_COMPLETION_REQUIRED_PERCENT && effective >= PROFILE_COMPLETION_GRACE_SWIPES) return 'completion';
-    return effective >= (premiumActive ? PREMIUM_DAILY_SWIPE_LIMIT : FREE_DAILY_SWIPE_LIMIT) ? 'limit' : null;
+    return effective >= (dailySwipeLimit) ? 'limit' : null;
   };
 
   // One gesture core for touch, mouse and keyboard (see discover/useCardSwipe). The card
@@ -5005,7 +5015,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       pending: pendingSwipesRef.current,
       todaySwipeCount,
       effectiveSwipeCount,
-      swipeLimit: premiumActive ? PREMIUM_DAILY_SWIPE_LIMIT : FREE_DAILY_SWIPE_LIMIT,
+      swipeLimit: dailySwipeLimit,
       parentProfileCompletion,
       computedProfileCompletion,
       effectiveProfileCompletion,
@@ -5034,7 +5044,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
     // Check daily limit - MUST be checked BEFORE swipe
     // Free users: FREE_DAILY_SWIPE_LIMIT swipes, Premium users: PREMIUM_DAILY_SWIPE_LIMIT swipes
-    const swipeLimit = premiumActive ? PREMIUM_DAILY_SWIPE_LIMIT : FREE_DAILY_SWIPE_LIMIT;
+    const swipeLimit = dailySwipeLimit;
 
     // Block purely based on the authoritative swipe count.
     if (effectiveSwipeCount >= swipeLimit) {
@@ -5317,7 +5327,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       pending: pendingSwipesRef.current,
       todaySwipeCount,
       effectiveSwipeCount,
-      swipeLimit: premiumActive ? PREMIUM_DAILY_SWIPE_LIMIT : FREE_DAILY_SWIPE_LIMIT,
+      swipeLimit: dailySwipeLimit,
       parentProfileCompletion,
       computedProfileCompletion,
       effectiveProfileCompletion,
@@ -5338,7 +5348,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
     // Check daily limit - MUST be checked BEFORE swipe
     // Free users: FREE_DAILY_SWIPE_LIMIT swipes, Premium users: PREMIUM_DAILY_SWIPE_LIMIT swipes
-    const swipeLimit = premiumActive ? PREMIUM_DAILY_SWIPE_LIMIT : FREE_DAILY_SWIPE_LIMIT;
+    const swipeLimit = dailySwipeLimit;
 
     // Block purely based on the authoritative swipe count.
     if (effectiveSwipeCount >= swipeLimit) {
@@ -5516,6 +5526,9 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     await executePassLogic(currentMatch);
   };
 
+  // Daily undo cap reached: say what the member's plan gives and offer the next one up.
+  const showUndoLimitToast = () => toast(undoLimitToast(t, silverCapped));
+
   const handleReverse = async () => {
     if (passedUsers.length === 0) return;
 
@@ -5526,11 +5539,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       const serverUndo = await undoPassRpc(lastPassedUser.user_id);
       if (serverUndo.available) {
         if (serverUndo.limitReached) {
-          toast({
-            title: 'Daily Limit Reached',
-            description: 'You have used your free undos for today. Upgrade to Premium for unlimited undos.',
-            variant: 'destructive'
-          });
+          showUndoLimitToast();
           return;
         }
         if (serverUndo.error || (!serverUndo.data?.success && !serverUndo.notFound)) {
@@ -5540,14 +5549,10 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         reconcileSwipeCountFromServer(serverUndo.usage);
       } else {
         // Older database: check the limit, delete the pass, then give the swipe back.
-        if (!premiumActive) {
+        if (dailyUndoLimit !== Number.POSITIVE_INFINITY) {
           const usageResult = await checkUsageLimit('reverse_dislike');
           if (!usageResult.success) {
-            toast({
-              title: 'Daily Limit Reached',
-              description: usageResult.message + ' Upgrade to Premium for unlimited reverse dislikes.',
-              variant: 'destructive'
-            });
+            showUndoLimitToast();
             return;
           }
         }
@@ -5647,8 +5652,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         // ignore localStorage errors
       }
 
-      // Update reverse usage count if not premium
-      if (!premiumActive) {
+      // Count the undo whenever the plan has a daily undo cap (Free and Silver)
+      if (dailyUndoLimit !== Number.POSITIVE_INFINITY) {
         setReverseUsageToday(prev => prev + 1);
       }
 
@@ -5938,47 +5943,17 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     return (
       <>
       {swipeGuideOverlay}
-      <div className="h-full w-full flex items-center justify-center">
-        <Card variant="surface" className="max-w-md w-full mx-4">
-          <CardContent className="p-6 text-center flex flex-col items-center">
-            <Heart className="w-12 h-12 mb-3 text-pink-500/80" />
-            <h2 className="text-lg font-semibold mb-1.5 text-white">{t('discover.outOfSwipes.title')}</h2>
-            <p className="text-gray-400 text-sm mb-5 max-w-xs">
-              {premiumActive
-                ? t('discover.outOfSwipes.premiumUserMessage')
-                : t('discover.outOfSwipes.freeUserMessage')
-              }
-            </p>
-            <div className="w-full space-y-2.5">
-            {!premiumActive && (
-              <Button variant="premium" size="md" className="w-full"
-                onClick={() => openPremiumUpgrade()}
-              >
-                <Crown className="w-4 h-4 mr-2" />
-                {t('discover.outOfSwipes.upgradeButton')}
-              </Button>
-            )}
-              <Button variant="line" size="md" className="text-white w-full"
-                onClick={() => {
-                  // Close the modal and show the last profile they were viewing
-                  // They can see the profile but if they try to swipe, the limit will be checked again
-                  setIsOutOfSwipes(false);
-                }}
-              >
-                {t('discover.outOfSwipes.okButton')}
-              </Button>
-
-              <Button variant="line" size="md" className="text-white w-full"
-                onClick={() => navigate('/games')}
-                aria-label="Play games"
-              >
-                <Gamepad2 className="w-4 h-4" />
-                  Play Love Games
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <OutOfSwipesCard
+        t={t}
+        premiumActive={premiumActive}
+        silverCapped={silverCapped}
+        onOk={() => {
+          // Close the modal and show the last profile they were viewing
+          // They can see the profile but if they try to swipe, the limit will be checked again
+          setIsOutOfSwipes(false);
+        }}
+        onGames={() => navigate('/games')}
+      />
       </>
     );
   }
@@ -6140,6 +6115,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         needsProfile={discoverCategory === 'energy' && !hasOwnEnergy(currentUser) && !hasOwnGoal(currentUser)}
         onSetUpProfile={onNavigateToProfileSection ? () => onNavigateToProfileSection('personality') : undefined}
         isPremium={premiumActive}
+        isSilver={silverCapped}
         trialEligible={!!emptyStateTrialEligible}
         onRefresh={() => {
           // Clear all caches and force a complete refresh
@@ -6164,7 +6140,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         }}
         onAdjustFilters={() => setShowFiltersModal(true)}
         onPlayGames={() => navigate('/games')}
-        onUpgrade={() => openPremiumUpgrade()}
+        onUpgrade={(plan) => openPremiumUpgrade(plan ? { plan } : undefined)}
       />
       </>
     );
@@ -6550,9 +6526,10 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         {/* ...existing code... */}
         <SwipeButtons
           onReverse={handleReverse}
-          canReverse={premiumActive ? true : passedUsers.length > 0}
-          reversesLeft={premiumActive ? undefined : Math.max(0, FREE_DAILY_UNDO_LIMIT - reverseUsageToday)}
+          canReverse={dailyUndoLimit === Number.POSITIVE_INFINITY ? true : passedUsers.length > 0}
+          reversesLeft={dailyUndoLimit === Number.POSITIVE_INFINITY ? undefined : Math.max(0, dailyUndoLimit - reverseUsageToday)}
           isPremium={premiumActive}
+          hidden={showMoreInfo}
         />
       </div>
       </div>

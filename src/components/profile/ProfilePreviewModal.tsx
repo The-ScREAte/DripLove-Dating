@@ -708,6 +708,7 @@ const ProfilePreviewModal: React.FC<ProfilePreviewModalProps> = ({ profile, imag
       <SwipeButtons
         onReverse={() => setCurrentSlide(prev => Math.max(0, prev - 1))}
         canReverse={currentSlide > 0}
+        hidden={showMoreInfo}
       />
     </div>
   );

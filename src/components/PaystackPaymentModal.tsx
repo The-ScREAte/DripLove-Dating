@@ -17,6 +17,8 @@ interface PaystackPaymentModalProps {
   isOneTime?: boolean; // New prop to distinguish one-time vs subscription
   /** Silver (default) or Gold. The server only honours Gold when the amount matches the Gold price. */
   tier?: 'silver' | 'gold';
+  /** Weekly or monthly (default monthly); the server checks it against the amount. */
+  period?: 'week' | 'month';
 }
 
 // Helper to get Paystack public key based on mode
@@ -112,7 +114,8 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
   onSuccess, 
   paymentMethod = 'card', 
   isOneTime = false,
-  tier = 'silver' 
+  tier = 'silver',
+  period = 'month' 
 }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'card' | 'momo'>(paymentMethod);
@@ -159,12 +162,6 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
     // Validate email (Paystack requires an email)
     if (!emailToUse || !emailToUse.includes('@')) {
       toast({ title: 'Add your email', description: 'You need a valid email on your account to pay.', variant: 'destructive' });
-      setIsLoading(false);
-      return;
-    }
-    await loadPaystackScript();
-    if (!(window as any).PaystackPop) {
-      toast({ title: 'Payment not ready yet', description: 'Check your connection and try again.', variant: 'destructive' });
       setIsLoading(false);
       return;
     }
@@ -219,13 +216,15 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
         metadata,
         callback_url: callbackUrl,
         tier,
+        period,
       };
       // IMPORTANT: For recurring subscriptions we intentionally initialize an amount-based transaction
       // (not a Paystack plan subscription). We store the authorization_code from the first payment
       // and renew via charge_authorization on our own schedule.
       payload.amount = Number(amount);
       payload.currency = (currency || 'GHS').toUpperCase();
-      payload.channels = [selectedPaymentMethod === 'momo' ? 'mobile_money' : 'card'];
+      // Card also offers Mobile Money on Paystack's page, so the member can always pay with whichever channel the account has on.
+      payload.channels = selectedPaymentMethod === 'momo' ? ['mobile_money'] : ['card', 'mobile_money'];
 
       const { data, error } = await supabase.functions.invoke('paystack-init', {
         body: payload,
@@ -253,53 +252,21 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
       window.location.href = data.authorization_url as string;
       return;
     } catch (serverErr) {
-      // If server init fails, attempt inline as fallback using public key.
-      // This still works for subscriptions because renewal is handled via saved authorization_code.
-      try {
-        const ref = 'DRIPLOVE-' + Date.now() + '-' + Math.random().toString(36).substring(2, 8);
-        const trimmedKey = paystackPublicKey.trim();
-        const paymentConfig: any = {
-          key: trimmedKey,
-          publicKey: trimmedKey,
-          email: emailToUse,
-          ref,
-          callback: (response: any) => {
-            try {
-              const tx_ref = response?.reference;
-              const transaction_id = (response as any)?.transaction || (response as any)?.trxref || '';
-              window.location.href = `/payment-success?status=successful&tx_ref=${encodeURIComponent(tx_ref)}&transaction_id=${encodeURIComponent(transaction_id)}&payment_type=${isOneTime ? 'one-time' : 'subscription'}`;
-            } finally {
-              setIsLoading(false);
-            }
-          },
-          onClose: () => setIsLoading(false),
-          metadata: {
-            custom_fields: [
-              { display_name: 'DripLove User', variable_name: 'driplove_user', value: emailToUse },
-              { display_name: 'DripLove User ID', variable_name: 'user_id', value: authUser?.id || '' },
-              { display_name: 'Payment Method', variable_name: 'payment_method', value: selectedPaymentMethod },
-              { display_name: 'Payment Type', variable_name: 'payment_type', value: isOneTime ? 'one-time' : 'subscription' },
-            ],
-            tier, // checked against the paid amount on the server
-          },
-        };
-
-        const paystackAmount = Math.round(Number(amount) * 100);
-        if (!Number.isFinite(paystackAmount) || paystackAmount < 100) {
-          toast({ title: "Couldn't load the price", description: 'Close this screen, open it again and retry.', variant: 'destructive' });
-          setIsLoading(false);
-          return;
-        }
-        paymentConfig.amount = paystackAmount;
-        paymentConfig.currency = (currency || 'GHS').toUpperCase();
-        paymentConfig.channels = [selectedPaymentMethod === 'momo' ? 'mobile_money' : 'card'];
-
-        const handler = (window as any).PaystackPop.setup(paymentConfig);
-        handler.openIframe();
-      } catch (fallbackErr) {
-        toast({ title: "We couldn't start your payment", description: 'Nothing was charged. Please try again.', variant: 'destructive' });
-        setIsLoading(false);
-      }
+      // The payment only ever starts on the server, which checks the amount against the member's real price and signs the
+      // plan. If that fails nothing has been charged: say so and let them try again (no unchecked browser-side checkout).
+      const message = (serverErr as Error)?.message || '';
+      const priceChanged = /does not match the plan price|today's price/i.test(message);
+      const channelOff = /no active channel/i.test(message);
+      toast({
+        title: priceChanged ? 'The price was updated' : channelOff ? 'Card payments are unavailable right now' : "We couldn't start your payment",
+        description: priceChanged
+          ? 'Close this screen, open it again and retry. Nothing was charged.'
+          : channelOff
+            ? 'Choose Mobile Money and try again. Nothing was charged.'
+            : 'Nothing was charged. Please try again.',
+        variant: 'destructive',
+      });
+      setIsLoading(false);
     }
   };
 
@@ -311,7 +278,7 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
         <button onClick={onClose} aria-label="Close" className="absolute top-2 right-2 text-gray-400 hover:text-white">✕</button>
         {!isIOS() && (
           <h2 className="text-xl font-bold mb-4 text-white">
-            {isOneTime ? 'Get Premium for a month' : 'Subscribe to Premium'}
+            {isOneTime ? 'Get Premium for a month' : tier === 'gold' ? 'Subscribe to Gold' : 'Subscribe to Silver'}
           </h2>
         )}
 
@@ -366,10 +333,10 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
             </div>
           ) : (
             <div>
-              <p>✓ Billed monthly</p>
+              <p>✓ {period === 'week' ? 'Billed every week' : 'Billed every month'}</p>
               <p>✓ Renews automatically</p>
               <p>✓ Cancel any time</p>
-              <p>✓ Every Premium feature included</p>
+              <p>✓ {tier === 'gold' ? 'Everything in Gold' : 'Everything in Silver'}</p>
             </div>
           )}
         </div>

@@ -9,6 +9,8 @@ import { Globe, Crown, ChevronRight } from 'lucide-react';
 import LocationInput from '@/components/forms/LocationInput';
 import UnlockCountriesDialog from './UnlockCountriesDialog';
 import { getCountryName } from '@/constants/locationData';
+import { useMemberTier } from '@/hooks/useGoldMember';
+import { GOLD_COUNTRIES, SILVER_COUNTRIES } from '@/constants/premiumPlans';
 import { getDistanceUnitLabel, toDisplayDistance, fromDisplayDistance } from '@/utils/distanceUnits';
 
 // Must match FREE_USER_MAX_DISTANCE_KM / PREMIUM_USER_MAX_DISTANCE_KM in
@@ -58,6 +60,8 @@ const LocationSection = ({
   const { t } = useTranslation();
   const [showCountryDialog, setShowCountryDialog] = useState(false);
   const unlockedCountries = editedProfile.unlocked_countries || [];
+  // Silver adds up to 3 countries, Gold up to 6 (enforced on the server too).
+  const countriesCap = useMemberTier(userId, isPremium).gold ? GOLD_COUNTRIES : SILVER_COUNTRIES;
   // "Explore overseas" after upgrading: open the picker as soon as Premium is confirmed here.
   useEffect(() => {
     if (!isPremium || !userId) return undefined;
@@ -201,7 +205,7 @@ const LocationSection = ({
 
           <div className="p-4 bg-black rounded-lg border border-pink-500/20">
             <p className="text-sm text-white mb-3">
-              {t('profile.unlockCountriesInfo')}
+              {t('profile.unlockCountriesInfo', { count: countriesCap, defaultValue: 'Discover people in up to {{count}} extra countries beyond your own.' })}
             </p>
 
             {/* Show currently unlocked countries */}
@@ -235,7 +239,7 @@ const LocationSection = ({
               </span>
               <div className="flex items-center gap-1">
                 <span className="text-xs text-white/70">
-                  {unlockedCountries.length}/3
+                  {unlockedCountries.length}/{countriesCap}
                 </span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </div>
@@ -256,11 +260,11 @@ const LocationSection = ({
           </div>
           <div className="flex-1 space-y-1">
             <p className="flex items-center gap-2 text-sm font-semibold text-white">
-              Love without borders
+              {t('profile.loveWithoutBorders', 'Love without borders')}
               <Crown className="w-4 h-4 text-yellow-500" />
             </p>
             <p className="text-xs text-white">
-              Go Premium to unlock up to 3 extra countries beyond your own.
+              {t('profile.unlockCountriesUpsell', { silver: SILVER_COUNTRIES, gold: GOLD_COUNTRIES, defaultValue: 'Silver adds {{silver}} extra countries, Gold adds {{gold}}.' })}
             </p>
           </div>
           <ChevronRight className="w-4 h-4 text-yellow-500/70 shrink-0 mt-1" />

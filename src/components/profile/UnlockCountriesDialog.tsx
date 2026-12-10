@@ -10,6 +10,9 @@ import { Globe, Check, X, Search } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { getCountriesList } from '@/constants/locationData';
+import { useMemberTier } from '@/hooks/useGoldMember';
+import { openPremiumUpgrade } from '@/popups';
+import { GOLD_COUNTRIES, SILVER_COUNTRIES } from '@/constants/premiumPlans';
 
 interface UnlockCountriesDialogProps {
   isOpen: boolean;
@@ -21,9 +24,8 @@ interface UnlockCountriesDialogProps {
   onSave: (countries: string[]) => void;
 }
 
-// Premium members may add up to 3 countries beyond their own (the server enforces the same cap:
+// Silver members may add up to 3 countries beyond their own, Gold members up to 6 (the server enforces the same caps:
 // entitled_country_codes / profile_unlocked_countries_guard).
-const MAX_UNLOCKED = 3;
 
 const UnlockCountriesDialog = ({
   isOpen,
@@ -36,11 +38,13 @@ const UnlockCountriesDialog = ({
 }: UnlockCountriesDialogProps) => {
   const { t } = useTranslation();
   const { toast } = useToast();
+  const isGold = useMemberTier(userId).gold;
+  const MAX_UNLOCKED = isGold ? GOLD_COUNTRIES : SILVER_COUNTRIES;
   const [selectedCountries, setSelectedCountries] = useState<string[]>(unlockedCountries || []);
   const [isSaving, setIsSaving] = useState(false);
   const [countries, setCountries] = useState<{ code: string; name: string }[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  // Tapping a country while 3 are already picked: the limit line below the count lights up.
+  // Tapping a country while the cap is already reached: the limit line below the count lights up.
   const [limitNudged, setLimitNudged] = useState(false);
 
   useEffect(() => {
@@ -118,14 +122,14 @@ const UnlockCountriesDialog = ({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       {/* z-[10001]: this dialog also opens from the DripCheck filters sheet, whose own layer is z-[10000] - at
           the default z-50 it opened underneath that sheet, invisible and impossible to tap. */}
-      <DialogContent className="z-[10001] sm:max-w-md bg-black border border-pink-500/30 text-white">
+      <DialogContent onOpenAutoFocus={(e) => e.preventDefault()} className="z-[10001] sm:max-w-md max-h-[calc(100dvh-2rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] rounded-3xl border border-white/10 bg-[#100b17] text-white outline-none focus:outline-none focus-visible:outline-none focus-visible:ring-0">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-white">
             <Globe className="w-5 h-5 text-pink-400" />
             {t('profile.unlockCountries')}
           </DialogTitle>
           <DialogDescription className="text-white">
-            {t('profile.unlockCountriesDescription')}
+            {t('profile.unlockCountriesDescription', { count: MAX_UNLOCKED, defaultValue: 'Select up to {{count}} extra countries to meet people in.' })}
           </DialogDescription>
         </DialogHeader>
 
@@ -150,7 +154,24 @@ const UnlockCountriesDialog = ({
                 role="status"
                 aria-live="polite"
               >
-                {t('profile.countriesLimitReached', "That's 3 countries, the most you can add. Remove one to choose another.")}
+                {isGold
+                  ? t('profile.countriesLimitReached', { count: MAX_UNLOCKED, defaultValue: "That's {{count}} countries, the most you can add. Remove one to choose another." })
+                  : t('profile.countriesLimitReachedSilver', { count: MAX_UNLOCKED, gold: GOLD_COUNTRIES, defaultValue: "That's {{count}} countries. Gold lets you add {{gold}}." })}
+                {!isGold && (
+                  <>
+                    <br />
+                    <button
+                      type="button"
+                      className="mt-1.5 inline-flex min-h-0 items-center rounded-full border border-yellow-400/40 bg-yellow-400/10 px-3 py-1 text-xs font-semibold text-yellow-300"
+                      onClick={() => {
+                        onClose();
+                        openPremiumUpgrade({ plan: 'gold' });
+                      }}
+                    >
+                      {t('profile.seeGold', 'See Gold')}
+                    </button>
+                  </>
+                )}
               </p>
             )}
             {selectedCountries.length > 0 && (

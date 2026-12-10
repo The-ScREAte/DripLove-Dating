@@ -3,7 +3,8 @@
 // Detects subscription cancellations, renewals, and expirations in real-time
 // FIXED: Now verifies with Google API for accurate expiry times
 
-import { amountForProduct } from '../_shared/premium-plans.ts'
+import { amountForProduct, GOOGLE_SUBSCRIPTION_IDS, periodForProduct, planPricesFromConfig, tierForProduct } from '../_shared/premium-plans.ts'
+import { tierColumnFields } from '../_shared/tier-column.ts'
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { timingSafeEqual } from '../_shared/caller-auth.ts'
@@ -139,6 +140,12 @@ interface GoogleSubscriptionData {
   cancelReason?: number
   /** The subscription product the v3 lookup matched (needed to revoke). */
   subscriptionId?: string
+  /** The product Google confirmed for this token: the v2 line item's productId (never a v3 URL guess). */
+  productId?: string
+  /** The older purchase this token replaced (plan switch / resubscribe), per Google. */
+  linkedPurchaseToken?: string
+  /** Google ended this token because a newer purchase replaced it (plan switch): its end is not the member's end. */
+  replaced?: boolean
 }
 
 async function verifyWithGoogleAPI(
@@ -146,22 +153,63 @@ async function verifyWithGoogleAPI(
   purchaseToken: string,
   subscriptionId?: string
 ): Promise<GoogleSubscriptionData | null> {
-  // Try with provided subscriptionId first, then fallback to known IDs
-  const subscriptionIds = subscriptionId 
-    ? [subscriptionId, 'premium_monthly', 'monthly', 'premium_gold']
-    : ['premium_monthly', 'monthly', 'premium_gold']
+  const base = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${GOOGLE_PACKAGE_NAME}/purchases`
+  const v3Url = (subId: string) => `${base}/subscriptions/${encodeURIComponent(subId)}/tokens/${encodeURIComponent(purchaseToken)}`
+  const headers = { Authorization: `Bearer ${accessToken}` }
 
-  // Try v3 endpoint with each subscription ID
+  // v2 token-only endpoint first: lineItems[0].productId is Google's own word on the product (tier + period).
+  try {
+    const response = await fetch(`${base}/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}`, { headers })
+    if (response.ok) {
+      const data = await response.json()
+      const firstLineItem = Array.isArray(data.lineItems) ? data.lineItems[0] : null
+      const productId = typeof firstLineItem?.productId === 'string' && firstLineItem.productId ? firstLineItem.productId : undefined
+      console.log(`[GOOGLE-WEBHOOK] ✅ Google API verified via v2 endpoint (product ${productId})`)
+
+      // paymentState (free trial) and cancelReason exist only on v3: ask it for exactly this product.
+      let v3: any = null
+      if (productId) {
+        try {
+          const v3Response = await fetch(v3Url(productId), { headers })
+          if (v3Response.ok) v3 = await v3Response.json()
+          else console.warn(`[GOOGLE-WEBHOOK] v3 details for ${productId}: ${v3Response.status}`)
+        } catch (err) {
+          console.warn(`[GOOGLE-WEBHOOK] v3 details for ${productId} failed:`, err)
+        }
+      }
+
+      const expiryMs = firstLineItem?.expiryTime ? Date.parse(firstLineItem.expiryTime) : NaN
+      const startTime = data.startTime ?? firstLineItem?.startTime
+      const startMs = startTime ? Date.parse(startTime) : NaN
+      const linked = data.linkedPurchaseToken ?? v3?.linkedPurchaseToken
+      return {
+        expiryTimeMillis: Number.isFinite(expiryMs) ? expiryMs : 0,
+        startTimeMillis: Number.isFinite(startMs) ? startMs : 0,
+        autoRenewing: firstLineItem?.autoRenewingPlan?.autoRenewEnabled === true,
+        paymentState: typeof v3?.paymentState === 'number' ? v3.paymentState : undefined,
+        cancelReason: typeof v3?.cancelReason === 'number' ? v3.cancelReason : undefined,
+        subscriptionId: productId,
+        productId,
+        linkedPurchaseToken: typeof linked === 'string' && linked ? linked : undefined,
+        replaced: !!data.canceledStateContext?.replacementCancellation || v3?.cancelReason === 2,
+      }
+    }
+    console.warn(`[GOOGLE-WEBHOOK] v2 endpoint: ${response.status}`)
+  } catch (err) {
+    console.warn('[GOOGLE-WEBHOOK] v2 endpoint failed:', err)
+  }
+
+  // Fallback: v3 with the notification's subscriptionId, then the known ids. v3 answers for whichever id it is given, so
+  // the id that matched is only used to revoke; it never decides the tier (productId stays unset).
+  const subscriptionIds = Array.from(new Set(subscriptionId
+    ? [subscriptionId, ...GOOGLE_SUBSCRIPTION_IDS]
+    : [...GOOGLE_SUBSCRIPTION_IDS]))
   for (const subId of subscriptionIds) {
     try {
-      const url = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${GOOGLE_PACKAGE_NAME}/purchases/subscriptions/${subId}/tokens/${purchaseToken}`
-      const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      })
-      
+      const response = await fetch(v3Url(subId), { headers })
       if (response.ok) {
         const data = await response.json()
-        console.log(`[GOOGLE-WEBHOOK] ✅ Google API verified with subscriptionId=${subId}`)
+        console.log(`[GOOGLE-WEBHOOK] ✅ Google API verified via v3 fallback with subscriptionId=${subId}`)
         return {
           expiryTimeMillis: Number(data.expiryTimeMillis),
           startTimeMillis: Number(data.startTimeMillis),
@@ -169,36 +217,13 @@ async function verifyWithGoogleAPI(
           paymentState: data.paymentState,
           cancelReason: data.cancelReason,
           subscriptionId: subId,
+          linkedPurchaseToken: typeof data.linkedPurchaseToken === 'string' && data.linkedPurchaseToken ? data.linkedPurchaseToken : undefined,
+          replaced: data.cancelReason === 2,
         }
       }
     } catch (err) {
       console.warn(`[GOOGLE-WEBHOOK] v3 attempt failed for ${subId}:`, err)
     }
-  }
-
-  // Fallback to v2 token-only endpoint
-  try {
-    const url = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${GOOGLE_PACKAGE_NAME}/purchases/subscriptionsv2/tokens/${purchaseToken}`
-    const response = await fetch(url, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    })
-    
-    if (response.ok) {
-      const data = await response.json()
-      console.log('[GOOGLE-WEBHOOK] ✅ Google API verified via v2 endpoint')
-      
-      const firstLineItem = Array.isArray(data.lineItems) ? data.lineItems[0] : null
-      const expiryTime = firstLineItem?.expiryTime
-      const startTime = firstLineItem?.startTime
-      
-      return {
-        expiryTimeMillis: expiryTime ? Date.parse(expiryTime) : 0,
-        startTimeMillis: startTime ? Date.parse(startTime) : 0,
-        autoRenewing: !!firstLineItem?.autoRenewingPlan,
-      }
-    }
-  } catch (err) {
-    console.warn('[GOOGLE-WEBHOOK] v2 endpoint failed:', err)
   }
 
   return null
@@ -210,7 +235,7 @@ async function findUserByPurchaseToken(supabase: any, purchaseToken: string) {
     // Use maybeSingle() to handle duplicates gracefully
     const { data, error } = await supabase
       .from('user_subscriptions')
-      .select('id, user_id, status, plan_name, expires_at, payment_attempts, provider_transaction_id')
+      .select('id, user_id, status, plan_name, expires_at, auto_renew, payment_attempts, provider_transaction_id')
       .eq('provider_transaction_id', purchaseToken)
       .eq('payment_method', 'google')
       .order('created_at', { ascending: false })
@@ -262,7 +287,7 @@ async function recordPaymentAndCommission(
 
     const { data: paymentConfig } = await supabase
       .from('payment_config')
-      .select('premium_price_monthly, currency, country_prices')
+      .select('premium_price_monthly, currency, country_prices, default_international_price, gold_price, silver_week_price, gold_week_price')
       .single()
 
     let paymentAmount = paymentConfig?.premium_price_monthly || 56
@@ -280,7 +305,7 @@ async function recordPaymentAndCommission(
       .from('subscription_payments')
       .insert({
         user_id: userId,
-        amount: amountForProduct(paymentAmount, productId),
+        amount: amountForProduct(paymentAmount, productId, planPricesFromConfig(paymentConfig as Record<string, unknown> | null)),
         currency: paymentCurrency,
         payment_method: 'google',
         transaction_id: `google_${transactionTag}_${purchaseToken.slice(-16)}`,
@@ -291,7 +316,7 @@ async function recordPaymentAndCommission(
     if (!paymentError && paymentRecord?.id) {
       await supabase.rpc('process_referral_commission', {
         p_user_id: userId,
-        p_payment_amount: amountForProduct(paymentAmount, productId),
+        p_payment_amount: amountForProduct(paymentAmount, productId, planPricesFromConfig(paymentConfig as Record<string, unknown> | null)),
         p_payment_id: paymentRecord.id,
       })
     } else if (paymentError) {
@@ -414,7 +439,39 @@ serve(async (req) => {
     }
 
     // Find user subscription
-    const subscription = await findUserByPurchaseToken(supabase, purchaseToken)
+    let subscription = await findUserByPurchaseToken(supabase, purchaseToken)
+
+    // Plan switch (Silver <-> Gold, week <-> month) or resubscribe: Google issued a NEW token linked to an older one. If the
+    // new token never reached google-iap-validator, our row still carries the old token: move it onto the new one, so
+    // this notification (and every later one for the new token) finds the member, and the old token's end no longer
+    // decides their Premium. Tier, period and expiry are then written below from Google's data for the new token.
+    if (!subscription && googleData?.linkedPurchaseToken && googleData.linkedPurchaseToken !== purchaseToken) {
+      const previous = await findUserByPurchaseToken(supabase, googleData.linkedPurchaseToken)
+      if (previous) {
+        const { error: moveError } = await supabase
+          .from('user_subscriptions')
+          .update({ provider_transaction_id: purchaseToken, updated_at: new Date().toISOString() })
+          .eq('id', previous.id)
+        if (moveError?.message?.includes('IAP_SUBSCRIPTION_ALREADY_LINKED')) {
+          // The new token already grants Premium on another account: leave both rows as they are.
+          console.warn('[GOOGLE-WEBHOOK] Replacing token is already linked to another account - not moving the subscription')
+        } else if (moveError) {
+          console.error('[GOOGLE-WEBHOOK] Could not move the subscription onto the replacing token - asking Pub/Sub to retry:', moveError)
+          return json(500, { error: 'Failed to move subscription to the new purchase token, retry' })
+        } else {
+          console.log(`[GOOGLE-WEBHOOK] 🔁 Moved user ${previous.user_id}'s subscription from the replaced token to the new one`)
+          subscription = { ...previous, provider_transaction_id: purchaseToken }
+        }
+      }
+    }
+
+    // The product GOOGLE confirmed for this token decides tier + billing period and the recorded amount (the notification's
+    // own subscriptionId is only a fallback for the amount). No confirmation => the plan columns are left untouched.
+    const verifiedProductId: string | null = googleData?.productId ?? null
+    const planFields: Record<string, string> = verifiedProductId
+      ? await tierColumnFields(supabase, tierForProduct(verifiedProductId), periodForProduct(verifiedProductId))
+      : {}
+    const paidProductId: string | undefined = verifiedProductId ?? subscriptionId
     
     // Handle different notification types
     switch (notificationType) {
@@ -431,6 +488,7 @@ serve(async (req) => {
           const { error } = await updateSubscriptionByToken(supabase, purchaseToken, {
             status: 'active',
             plan_name: 'premium',
+            ...planFields,
             expires_at: expiresAt,
             starts_at: startsAt,
             next_billing_date: expiresAt,
@@ -482,6 +540,7 @@ serve(async (req) => {
           // If user has turned off auto-renew in Play Store, mark as cancelled (still premium until expires_at)
           status: autoRenew ? 'active' : 'cancelled',
           plan_name: 'premium',
+          ...planFields,
           expires_at: newExpiry.toISOString(),
           next_billing_date: newExpiry.toISOString(),
           payment_attempts: 0,
@@ -503,7 +562,7 @@ serve(async (req) => {
           subscription.user_id,
           purchaseToken,
           `renew_${newExpiry.getTime()}`,
-          subscriptionId
+          paidProductId
         )
         break
       
@@ -515,8 +574,9 @@ serve(async (req) => {
         }
 
         // Cancelled during the free trial: Premium ends now, not at the end of
-        // the trial (see _shared/google-trial.ts).
-        if (accessToken && isCancelledFreeTrial(googleData)) {
+        // the trial (see _shared/google-trial.ts). A token replaced by a plan
+        // switch is not a cancellation by the member.
+        if (accessToken && isCancelledFreeTrial(googleData) && !googleData?.replaced) {
           const revoked = googleData?.subscriptionId
             ? await revokeGoogleSubscription(accessToken, GOOGLE_PACKAGE_NAME, googleData.subscriptionId, purchaseToken)
             : false
@@ -568,6 +628,13 @@ serve(async (req) => {
           if (!error) {
             console.log('[GOOGLE-WEBHOOK] ✅ Corrected to active based on Google API')
           }
+          break
+        }
+
+        // Plan switch: Google ended this token because a newer purchase replaced it, so this is not the member's end
+        // (the replacing token's notifications move the row onto it - see above).
+        if (googleData?.replaced) {
+          console.warn(`[GOOGLE-WEBHOOK] 🛡️ Skipping downgrade on EXPIRED: Google reports this token was replaced by a newer purchase (user ${subscription.user_id})`)
           break
         }
 
@@ -678,6 +745,7 @@ serve(async (req) => {
         const { error: recoverError } = await updateSubscriptionByToken(supabase, purchaseToken, {
           status: 'active',
           plan_name: 'premium',
+          ...planFields,
           expires_at: recoveryExpiry,
           next_billing_date: recoveryExpiry,
           payment_attempts: 0,
@@ -697,7 +765,7 @@ serve(async (req) => {
             subscription.user_id,
             purchaseToken,
             `recover_${new Date(recoveryExpiry).getTime()}`,
-            subscriptionId
+            paidProductId
           )
         }
         break

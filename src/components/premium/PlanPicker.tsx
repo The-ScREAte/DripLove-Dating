@@ -1,6 +1,6 @@
-import { Check, Crown, Sparkles } from 'lucide-react';
+import { Check, Crown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { GOLD_PERKS, PREMIUM_PLANS, type PremiumPlanId } from '@/constants/premiumPlans';
+import { PREMIUM_PLANS, type PremiumPeriod, type PremiumPlanId } from '@/constants/premiumPlans';
 import type { PlanOffer, PlanOffers } from '@/hooks/usePlanOffers';
 
 interface PlanPickerProps {
@@ -8,6 +8,10 @@ interface PlanPickerProps {
   selected: PremiumPlanId;
   onSelect: (plan: PremiumPlanId) => void;
   disabled?: boolean;
+  /** Show just this plan (a Silver member is only offered Gold). */
+  only?: PremiumPlanId;
+  /** The billing period the prices are for (weekly or monthly). */
+  period: PremiumPeriod;
 }
 
 const TIER_STYLE: Record<PremiumPlanId, { ring: string; fill: string; crown: string; dot: string }> = {
@@ -19,7 +23,7 @@ const TIER_STYLE: Record<PremiumPlanId, { ring: string; fill: string; crown: str
  * Two tiers, one choice: Silver (everything in Premium) or Gold (everything in Silver, plus extras). Prices come from
  * the store in the member's own currency; nothing about price is hard-coded here.
  */
-const PlanPicker = ({ offers, selected, onSelect, disabled }: PlanPickerProps) => {
+const PlanPicker = ({ offers, selected, onSelect, disabled, only, period }: PlanPickerProps) => {
   const { t } = useTranslation();
 
   const card = (offer: PlanOffer) => {
@@ -43,9 +47,9 @@ const PlanPicker = ({ offers, selected, onSelect, disabled }: PlanPickerProps) =
         aria-checked={isSelected}
         disabled={disabled}
         onClick={() => onSelect(offer.plan)}
-        className={`relative w-full rounded-xl border px-3 py-3 text-left transition-colors ${
+        className={`relative w-full prem-card rounded-2xl border px-3.5 text-left transition-[border-color,background-color,box-shadow] ${
           isSelected ? `${style.ring} ${style.fill}` : 'border-white/15 bg-white/[0.04] hover:border-white/30'
-        } disabled:opacity-60`}
+        } ${isGold && isSelected ? 'shadow-[0_10px_32px_-14px_rgba(250,204,21,0.45)]' : ''} disabled:opacity-60`}
       >
         <span className="flex items-center gap-3">
           <span
@@ -64,33 +68,25 @@ const PlanPicker = ({ offers, selected, onSelect, disabled }: PlanPickerProps) =
                 </span>
               )}
             </span>
-            <span className="mt-0.5 block text-[11px] text-white/65 md:text-xs">
-              {trialLine ?? t(`premium.plans.${offer.plan}.tagline`, isGold ? 'Everything in Silver, plus more' : 'All Premium features')}
+            <span className="prem-card-sub mt-0.5 block text-[11px] text-white/65 md:text-xs">
+              {trialLine ?? t(`premium.plans.${offer.plan}.tagline`, isGold ? 'Unlimited swipes, plus exclusive perks' : 'More swipes, undos and hellos')}
             </span>
           </span>
           <span className="shrink-0 text-right">
             <span className="block text-sm font-bold text-white md:text-lg">{offer.price}</span>
-            <span className="block text-[10px] text-white/55 md:text-xs">{t('premium.plans.perMonth', 'per month')}</span>
+            <span className="block text-[10px] text-white/55 md:text-xs">
+              {period === 'week' ? t('premium.plans.perWeek', 'per week') : t('premium.plans.perMonth', 'per month')}
+            </span>
           </span>
         </span>
-        {isGold && (
-          <ul className="mt-2 space-y-1 pl-8">
-            {GOLD_PERKS.map((perk) => (
-              <li key={perk} className="flex items-start gap-1.5 text-[11px] text-yellow-100/90 md:text-xs">
-                <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-yellow-400" aria-hidden="true" />
-                <span>{t(`premium.plans.perks.${perk}`, 'Priority placement in Discover and Circle')}</span>
-              </li>
-            ))}
-          </ul>
-        )}
       </button>
     );
   };
 
   return (
     <div role="radiogroup" aria-label={t('premium.plans.choose', 'Choose your plan')} className="space-y-2 text-left">
-      {offers.offers.gold && card(offers.offers.gold)}
-      {offers.offers.silver && card(offers.offers.silver)}
+      {offers.offers.gold && only !== 'silver' && card(offers.offers.gold)}
+      {offers.offers.silver && only !== 'gold' && card(offers.offers.silver)}
     </div>
   );
 };

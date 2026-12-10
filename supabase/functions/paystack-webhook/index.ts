@@ -5,7 +5,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { crypto } from 'https://deno.land/std@0.177.0/crypto/mod.ts'
 import { getPaystackSecretKey } from '../_shared/paystack-utils.ts'
-import { claimPaymentReference, isAcceptableGhsPayment, isGoldPaymentGhs } from '../_shared/payment-guards.ts'
+import { claimPaymentReference, isAcceptableGhsPayment, resolveWebPlan, webPeriodDays } from '../_shared/payment-guards.ts'
 import { tierColumnFields } from '../_shared/tier-column.ts'
 import { timingSafeEqual } from '../_shared/caller-auth.ts'
 
@@ -350,7 +350,7 @@ serve(async (req) => {
         console.warn('[PAYSTACK-WEBHOOK] charge.success without reference ignored')
         return json(200, { message: 'charge.success without reference ignored' })
       }
-      const amountCheck = await isAcceptableGhsPayment(supabase, amountMajor, currency)
+      const amountCheck = await isAcceptableGhsPayment(supabase, amountMajor, currency, userId)
       if (!amountCheck.ok) {
         console.warn(`[PAYSTACK-WEBHOOK] Payment not accepted as premium purchase: ${amountCheck.reason} (ref ${reference})`)
         // 200 so Paystack does not retry; this will never become valid.
@@ -385,16 +385,23 @@ serve(async (req) => {
         .limit(1)
         .maybeSingle()
 
+      // What did this charge buy? Server-stamped tier/period are re-checked against the real paid amount; the amount wins.
+      const stampedMeta = (eventData as { metadata?: { tier?: unknown; period?: unknown; plan_sig?: unknown } } | null)?.metadata
+      const plan = await resolveWebPlan(supabase, amountMajor, stampedMeta?.tier, stampedMeta?.period, {
+        userId,
+        sig: stampedMeta?.plan_sig,
+        amountMinor: Number(amount),
+        currency: currency || 'GHS',
+      })
+      const periodDays = webPeriodDays(plan.period)
       const nextExpiry =
         currentSub?.expires_at && new Date(currentSub.expires_at) > new Date()
-          ? addDays(new Date(currentSub.expires_at), 30)
-          : addDays(new Date(), 30)
+          ? addDays(new Date(currentSub.expires_at), periodDays)
+          : addDays(new Date(), periodDays)
       const subscriptionCode = extractSubscriptionCode(eventData)
 
-      const stampedTier = (eventData as { metadata?: { tier?: unknown } } | null)?.metadata?.tier
-      const tier: 'silver' | 'gold' = stampedTier === 'gold' && (await isGoldPaymentGhs(supabase, amountMajor)) ? 'gold' : 'silver'
-      // a charge that carries no tier (older flows) must not touch the tier a member already has
-      const tierFields = stampedTier === 'gold' || stampedTier === 'silver' ? await tierColumnFields(supabase, tier) : {}
+      // a charge that carries no tier and matches no price (older flows) must not touch the plan a member already has
+      const tierFields = plan.stamped || plan.classified ? await tierColumnFields(supabase, plan.tier, plan.period) : {}
 
       const upsertPayload: Record<string, unknown> = {
         user_id: userId,

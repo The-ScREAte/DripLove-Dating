@@ -19,6 +19,9 @@ import { PUBLIC_PROFILE_COLUMNS } from '@/utils/profileColumns';
 import { uniqueTopic } from '@/utils/realtime';
 import { useToast } from '@/hooks/use-toast';
 import { requestPopup, openPremiumUpgrade } from '@/popups';
+import { useMemberTier } from '@/hooks/useGoldMember';
+import SilverLikesBanner from '@/components/SilverLikesBanner';
+import { SILVER_LIKERS } from '@/constants/premiumPlans';
 import { ProfileDetailsPanel } from './profile-card/ProfileDetailsPanel';
 import { useExpandLayoutAnimation } from '@/hooks/useExpandLayoutAnimation';
 import { useCaptionedPhotos, toTitleCase } from './profile-card/profileCardUtils';
@@ -213,6 +216,8 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
   // Premium member as free (a teaser flash) or a free member as Premium.
   const premiumKnown = isPremiumProp !== undefined;
   const isPremium = isPremiumProp === true;
+  const memberTier = useMemberTier(currentUser?.id, isPremium);
+  const silverCapped = isPremium && memberTier.loaded && memberTier.silver;
   const { t } = useTranslation();
   const { toast } = useToast();
   // Drives the "Try for free today" vs standard upgrade copy below - real
@@ -1798,6 +1803,8 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
             </div>
           </div>
         ) : (
+          <>
+          {silverCapped && likers.length >= SILVER_LIKERS && <SilverLikesBanner t={t} />}
           <div className="grid grid-cols-2 gap-3 px-2 md:grid-cols-3 md:gap-8 md:px-8 lg:grid-cols-4 lg:gap-14 lg:px-12 max-w-[1400px] mx-auto">
             {likers.map((liker, likerIndex) => {
               const isLocked = !isPremium;
@@ -1867,6 +1874,7 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
               );
             })}
           </div>
+          </>
         )}
 
         {isPremium && hasMoreLikers && likers.length > 0 && (

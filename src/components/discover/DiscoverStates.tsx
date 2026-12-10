@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Crown, Heart, RefreshCw, WifiOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import HoppingLogo from '@/components/HoppingLogo';
+import { GOLD_COUNTRIES, SILVER_COUNTRIES } from '@/constants/premiumPlans';
 
 /**
  * Card-shaped skeleton shown while Discover loads its first deck (or refills
@@ -45,11 +46,13 @@ interface DiscoverEmptyStateProps {
   needsProfile?: boolean;
   onSetUpProfile?: () => void;
   isPremium: boolean;
+  /** Capped Silver member: offer Gold instead of the first upgrade. */
+  isSilver?: boolean;
   trialEligible: boolean;
   onRefresh: () => void;
   onAdjustFilters: () => void;
   onPlayGames: () => void;
-  onUpgrade: () => void;
+  onUpgrade: (plan?: 'gold') => void;
 }
 
 /**
@@ -63,6 +66,7 @@ export const DiscoverEmptyState: React.FC<DiscoverEmptyStateProps> = ({
   needsProfile = false,
   onSetUpProfile,
   isPremium,
+  isSilver = false,
   trialEligible,
   onRefresh,
   onAdjustFilters,
@@ -123,9 +127,24 @@ export const DiscoverEmptyState: React.FC<DiscoverEmptyStateProps> = ({
         </div>
 
         {!isPremium && (
-          <Button variant="soft" size="sm" onClick={onUpgrade}>
+          <Button variant="soft" size="sm" onClick={() => onUpgrade()}>
             <Crown className="h-3.5 w-3.5" aria-hidden="true" />
-            {trialEligible ? t('discover.tryPremiumFree') : t('discover.upgradeForMoreCountriesButton')}
+            {trialEligible
+              ? t('discover.tryPremiumFree')
+              : t('discover.moreCountries.free', {
+                  silver: SILVER_COUNTRIES,
+                  gold: GOLD_COUNTRIES,
+                  defaultValue: 'Silver adds {{silver}} extra countries, Gold adds {{gold}}.',
+                })}
+          </Button>
+        )}
+        {isPremium && isSilver && (
+          <Button variant="soft" size="sm" onClick={() => onUpgrade('gold')}>
+            <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('discover.moreCountries.silver', {
+              gold: GOLD_COUNTRIES,
+              defaultValue: 'Gold adds up to {{gold}} extra countries.',
+            })}
           </Button>
         )}
       </div>

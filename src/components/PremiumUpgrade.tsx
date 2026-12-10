@@ -1,6 +1,7 @@
 
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import PaystackPaymentModal from './PaystackPaymentModal';
+import '@/components/premium/premium-fit.css';
 import PaywallLegal from './premium/PaywallLegal';
 import { usePopupBusy } from '@/popups/hooks';
 import { isIOS, isNativeApp } from '@/utils/iap';
@@ -8,15 +9,21 @@ import { buyPlan, restorePurchases } from '../iap';
 import { buyGooglePlan, canUseGoogleIAP, restoreGooglePurchases, isAndroid, getGoogleProducts } from '../iap-google';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Crown, Heart, RotateCcw, Users, Check, X, Globe, CheckCircle, Sparkles, ChevronLeft, Circle, SlidersHorizontal, Zap, Lock } from 'lucide-react';
+import { Crown, Heart, RotateCcw, Users, Check, X, Globe, CheckCircle, Sparkles, ChevronLeft, Zap, Lock, MessageCircleHeart } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useEnhancedSubscription } from '@/hooks/useEnhancedSubscription';
 import { usePricingConfig } from '@/hooks/usePricingConfig';
 import { useFreeTrialOffer } from '@/hooks/useFreeTrialOffer';
 import { usePlanOffers } from '@/hooks/usePlanOffers';
+import { useMemberTier } from '@/hooks/useGoldMember';
 import PlanPicker from '@/components/premium/PlanPicker';
-import { DEFAULT_PLAN_ID, type PremiumPlanId } from '@/constants/premiumPlans';
+import PeriodToggle from '@/components/premium/PeriodToggle';
+import {
+  DEFAULT_PERIOD, DEFAULT_PLAN_ID, FREE_BOOST_MIN, FREE_HELLOS, FREE_SWIPES, FREE_UNDOS, GOLD_BOOST_MIN, GOLD_COUNTRIES, GOLD_HELLOS,
+  SILVER_BOOST_MIN, SILVER_COUNTRIES, SILVER_HELLOS, SILVER_LIKERS, SILVER_SWIPES, SILVER_UNDOS, allProductIds, planForProductId,
+  type PremiumPeriod, type PremiumPlanId,
+} from '@/constants/premiumPlans';
 import { convertCurrency } from '@/services/exchangeRateService';
 import { useTranslation } from 'react-i18next';
 import { Capacitor } from '@capacitor/core';
@@ -65,7 +72,8 @@ function isCancellationError(err: unknown): boolean {
       ? (err as { code?: unknown }).code
       : undefined
 
-  return message.includes('cancel') || code === 'UserCancel' || code === 2
+  // 6777006 = the purchase plugin's "user cancelled" code (App Store and Google Play)
+  return message.includes('cancel') || code === 'UserCancel' || code === 2 || code === 6777006
 }
 
 function getProductId(value: unknown): string | undefined {
@@ -78,7 +86,8 @@ function getProductId(value: unknown): string | undefined {
 interface PremiumUpgradeProps {
   currentUser: ({ id?: string | null; email?: string | null } & Record<string, unknown>);
   onClose?: () => void;
-  preselectedPlan?: 'premium';
+  /** Which plan starts selected. A Silver member is only ever offered Gold. */
+  preselectedPlan?: 'silver' | 'gold';
   /** From a smart-suggestion push: who's waiting, without saying who (shown above the plans). */
   teaser?: { title: string; detail?: string | null };
 }
@@ -160,11 +169,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
     function onProductUpdated() {
       const store = getCdvStore();
 
-      const product2 = store?.get?.('com.driplove.dating.premium.monthlysub2');
-      const product3 = store?.get?.('com.driplove.dating.premium.monthlysub3');
-      const product = product3 || product2;
-
-      const hasOffer = !!product?.getOffer?.();
+      // any of our App Store products (Silver / Gold, weekly / monthly) being ready is enough to buy
+      const hasOffer = allProductIds('ios').some((id) => !!store?.get?.(id)?.getOffer?.());
       setCanBuy(hasOffer);
 
       if (hasOffer) {
@@ -179,9 +185,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
 
     function onVerified(r?: unknown) {
       const productId = getProductId(r)
-      const isOurProduct = productId === 'com.driplove.dating.premium.monthlysub2' ||
-        productId === 'com.driplove.dating.premium.monthlysub3' ||
-        productId === 'premium_monthly';
+      const isOurProduct = !!planForProductId(productId);
       if (isOurProduct) {
         // Covers both Apple and Google purchases - previously only reset the
         // Apple loading flag, so a real successful Google Play purchase left
@@ -201,8 +205,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
 
     function onUnverified(r?: unknown) {
       const productId = getProductId(r)
-      const isOurProduct = productId === 'com.driplove.dating.premium.monthlysub2' ||
-        productId === 'com.driplove.dating.premium.monthlysub3';
+      const isOurProduct = !!planForProductId(productId);
       if (isOurProduct) {
         setIapLoading(false);
         toast({
@@ -316,15 +319,31 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
 
   // Two tiers, Silver and Gold. The choice appears only when the store really sells both; otherwise the screen is the
   // single offer it always was (and buys whichever tier the store has).
-  const planOffers = usePlanOffers();
-  const [chosenPlan, setChosenPlan] = useState<PremiumPlanId>(DEFAULT_PLAN_ID);
-  const activePlan: PremiumPlanId = planOffers.canChoose ? chosenPlan : (planOffers.only ?? 'silver');
+  const allOffers = usePlanOffers();
+  // Weekly or monthly: the toggle only shows when the store (or the web price list) sells both.
+  const [chosenPeriod, setChosenPeriod] = useState<PremiumPeriod>(DEFAULT_PERIOD);
+  const period: PremiumPeriod = allOffers.periods.includes(chosenPeriod) ? chosenPeriod : allOffers.periods[0];
+  const planOffers = allOffers.byPeriod[period];
+  const [chosenPlan, setChosenPlan] = useState<PremiumPlanId>(preselectedPlan ?? DEFAULT_PLAN_ID);
+  // A Silver member is only ever offered Gold (the upgrade). Free members choose between the two.
+  const memberTier = useMemberTier(currentUser?.id, isPremium);
+  const silverUpgrade = isPremium && memberTier.loaded && memberTier.silver && !!planOffers.offers.gold;
+  const activePlan: PremiumPlanId = silverUpgrade ? 'gold' : planOffers.canChoose ? chosenPlan : (planOffers.only ?? 'silver');
   const activeOffer = planOffers.canChoose ? planOffers.offers[activePlan] : undefined;
   const headerTrialEligible = activeOffer ? activeOffer.trial.hasFreeTrial : pageTrialEligible;
+  // The whole page takes the colour of the plan that is selected: gold = yellow, silver = silver. (One plain card, no
+  // choice, keeps the classic gold look.)
+  const silverTheme = planOffers.canChoose && activePlan === 'silver';
+  const theme = silverTheme
+    ? { accent: 'text-slate-200', icon: 'text-slate-300', value: 'text-slate-100', tint: 'bg-slate-300/[0.06]', cta: 'bg-gradient-to-r from-slate-100 via-slate-300 to-slate-400 text-slate-900 hover:from-slate-200 hover:to-slate-400 shadow-[0_6px_20px_rgba(148,163,184,0.25)]' }
+    : { accent: 'text-yellow-400', icon: 'text-yellow-400', value: 'text-yellow-200', tint: 'bg-yellow-400/[0.06]', cta: '' };
+  const tierName = t(`premium.plans.${activePlan}.name`, activePlan === 'gold' ? 'Gold' : 'Silver');
   const headerTrialLabel = activeOffer ? activeOffer.trial.trialPeriodLabel : pageTrialOfferInfo.trialPeriodLabel;
   
   // Extract pricing info - displayPrice contains the full localized price from IAP
   const displayPrice = pricingConfig.displayPrice; // e.g., "$4.99", "₵39.99", "₦4,499"
+  // the same price without a trailing "/month", for lines that add their own period ("$9.99 a month")
+  const displayPriceBare = displayPrice.replace(/\s*\/\s*(month|mo)\b.*$/i, '');
   const monthlyPrice = pricingConfig.monthlyPrice;
   const currency = pricingConfig.currency;
   const currencySymbol = pricingConfig.currencySymbol;
@@ -386,12 +405,18 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
     : (paystackUseAndroidFallback && isAndroidNative ? parseFloat(ghsPrice) : parseFloat(ghsPrice));
 
   const paystackButtonSubtitle = (() => {
+    const cancel = t('premium.paymentOptions.monthly.subtitle');
     if (paystackUseAndroidFallback && isAndroidNative) {
       // Localized pricing fallback
-      return `${currencySymbol}${monthlyPrice}/month • ${t('premium.paymentOptions.monthly.subtitle')}`;
+      return `${currencySymbol}${monthlyPrice}/month • ${cancel}`;
     }
-    // Primary DB USD pricing
-    return `$${defaultInternationalPrice}/month • ${t('premium.paymentOptions.monthly.subtitle')}`;
+    // The plan chosen on the page: its name, its price and how often it is charged ("Gold · $12.99 a week").
+    if (activeOffer) {
+      const every = period === 'week' ? t('premium.plans.perWeek', 'per week') : t('premium.plans.perMonth', 'per month');
+      return `${tierName} · ${activeOffer.price} ${every} • ${cancel}`;
+    }
+    // Primary DB USD pricing (one plan on the web)
+    return `$${defaultInternationalPrice}/month • ${cancel}`;
   })();
   
   const [paymentMethods, setPaymentMethods] = useState<Array<{ type: 'card' | 'momo' }>>([{ type: 'card' }]);
@@ -406,6 +431,19 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
       return;
     }
     
+    // The store could not be reached, so the plans on screen are the list prices from our database (display only). Buying
+    // always goes through the App Store / Google Play: say what to do instead of opening a sheet that cannot charge.
+    if ((isIosNative || isAndroidNative) && allOffers.fallback) {
+      toast({
+        title: isIosNative ? "Couldn't reach the App Store" : "Google Play isn't available right now",
+        description: isIosNative
+          ? 'Check your connection and that you are signed in to the App Store, then try again.'
+          : 'Check your connection and that you are signed in to the Play Store, then try again.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
     // Check if we're on iOS and IAP initialization has failed
     if (isIosNative && isFlagEnabled('iapInitializationFailed')) {
       toast({
@@ -452,7 +490,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
         });
       }, 180000);
       try {
-        await buyPlan(activePlan);
+        await buyPlan(activePlan, period);
         clearTimeout(timeoutId);
         // Success: let the purchase flow complete
       } catch (err: unknown) {
@@ -479,7 +517,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
         });
       }, 180000);
       try {
-        await buyGooglePlan(activePlan);
+        await buyGooglePlan(activePlan, period);
         clearTimeout(timeoutId);
         // Success: let the purchase flow complete
       } catch (err: unknown) {
@@ -494,11 +532,17 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
         }
       }
     } else {
+      // Card checkout charges the chosen plan converted to cedis at today's rate. If that conversion is not ready, never fall
+      // back to another plan's amount: ask the member to try again (nothing is charged).
+      if (activeOffer && paystackGhsAmount === null) {
+        toast({ title: "Couldn't load today's price", description: 'Please try again in a moment.', variant: 'destructive' });
+        return;
+      }
       setPaymentType(type);
       setShowPaymentOptions(false);
       setShowPaymentModal(true);
     }
-  }, [canBuy, canBuyGoogle, toast, activePlan]);
+  }, [canBuy, canBuyGoogle, toast, activePlan, period, activeOffer, paystackGhsAmount]);
 
   const handlePaymentSuccess = () => {
     // Removed: Premium activated toast
@@ -623,18 +667,25 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   // count is the real limit (50: discover_swipe on the server, FREE_DAILY_SWIPE_LIMIT in DripCheck) -
   // this row used to say "15-20 per day".
   const english = (i18n.resolvedLanguage || i18n.language || 'en').toLowerCase().startsWith('en');
-  const features = useMemo(() => {
+  // One short row per benefit: Free, Silver, Gold. Every number here is enforced on the server (see the tier migrations).
+  const comparison = useMemo(() => {
     const name = (key: string, en: string) => (english ? en : t(key));
+    const unlimited = t('premium.features.unlimitedSwipes.premium');
+    const perDay = (count: number) => t('premium.features.unlimitedSwipes.freeCount', { count, defaultValue: '{{count}} a day' });
+    const perWeek = (count: number) => t('premium.compare.perWeek', { count, defaultValue: '{{count}} a week' });
+    const boost = (count: number, anytime: boolean) =>
+      anytime
+        ? t('premium.compare.boostAny', { count, defaultValue: '{{count}} min, anytime' })
+        : t('premium.compare.boostDaily', { count, defaultValue: '{{count}} min, daily' });
+    const extra = (count: number) => t('premium.compare.countriesN', { count, defaultValue: '{{count}} extra' });
     return [
-      { name: name('premium.features.unlimitedSwipes.name', 'Daily swipes'), free: t('premium.features.unlimitedSwipes.freeCount', { count: 50, defaultValue: '{{count}} a day' }), premium: t('premium.features.unlimitedSwipes.premium'), icon: Heart },
-      { name: t('premium.features.reverseDislikes.name'), free: t('premium.features.reverseDislikes.free'), premium: t('premium.features.reverseDislikes.premium'), icon: RotateCcw },
-      { name: t('premium.features.seeWhoLiked.name'), free: t('premium.features.seeWhoLiked.free'), premium: t('premium.features.seeWhoLiked.premium'), icon: Users },
-      { name: t('premium.features.boost.name', 'Boost'), free: t('premium.features.boost.free', '1 x 15 min a day'), premium: t('premium.features.boost.premium', '20 min, any time'), icon: Zap },
-      { name: name('premium.features.unlockCountries.name', 'Extra countries'), free: t('premium.features.unlockCountries.free'), premium: t('premium.features.unlockCountries.premium'), icon: Globe },
-      { name: t('premium.features.circleUp.name'), free: t('premium.features.circleUp.free'), premium: t('premium.features.circleUp.premium'), icon: Circle },
-      { name: name('premium.features.filteredSearch.name', 'Filtered search'), free: t('premium.features.filteredSearch.free'), premium: t('premium.features.filteredSearch.premium'), icon: SlidersHorizontal },
-      { name: name('premium.features.adFrequency.name', 'Ads'), free: t('premium.features.adFrequency.free'), premium: t('premium.features.adFrequency.premium'), icon: X },
-      { name: name('premium.features.prioritySupport.name', 'Priority support'), free: t('premium.features.prioritySupport.free'), premium: t('premium.features.prioritySupport.premium'), icon: Crown },
+      { key: 'swipes', name: name('premium.features.unlimitedSwipes.name', 'Daily swipes'), free: perDay(FREE_SWIPES), silver: perDay(SILVER_SWIPES), gold: unlimited, icon: Heart },
+      { key: 'undo', name: t('premium.features.reverseDislikes.name'), free: perDay(FREE_UNDOS), silver: perDay(SILVER_UNDOS), gold: unlimited, icon: RotateCcw },
+      { key: 'liked', name: t('premium.features.seeWhoLiked.name'), free: t('premium.features.seeWhoLiked.free'), silver: t('premium.compare.latest', { count: SILVER_LIKERS, defaultValue: 'Latest {{count}}' }), gold: t('premium.features.seeWhoLiked.premium'), icon: Users },
+      { key: 'boost', name: t('premium.features.boost.name', 'Boost'), free: boost(FREE_BOOST_MIN, false), silver: boost(SILVER_BOOST_MIN, true), gold: boost(GOLD_BOOST_MIN, true), icon: Zap },
+      { key: 'hellos', name: t('premium.compare.hellosName', 'Hellos'), free: perWeek(FREE_HELLOS), silver: perWeek(SILVER_HELLOS), gold: perWeek(GOLD_HELLOS), icon: MessageCircleHeart },
+      { key: 'countries', name: name('premium.features.unlockCountries.name', 'Extra countries'), free: '-', silver: extra(SILVER_COUNTRIES), gold: extra(GOLD_COUNTRIES), icon: Globe },
+      { key: 'priority', name: t('premium.compare.priorityName', 'Priority'), free: '-', silver: '-', gold: t('premium.compare.yes', 'Yes'), icon: Crown },
     ];
   }, [t, english]);
 
@@ -645,31 +696,55 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   // this, a user could sit on the purchase screen and tap an option again
   // during that window. Once premium is confirmed, show that instead of ever
   // rendering the payment options again.
-  if (!subscriptionLoading && isPremium && !showPaymentModal) {
+  if (!subscriptionLoading && isPremium && !showPaymentModal && !silverUpgrade) {
+    const planKey: 'gold' | 'silver' | 'legacy' = memberTier.gold ? 'gold' : memberTier.legacy ? 'legacy' : 'silver';
+    const goldLook = planKey === 'gold';
+    const endsOn = memberTier.expiresAt ?? subscriptionStatus?.expires_at ?? null;
+    const date = endsOn ? new Date(endsOn).toLocaleDateString() : null;
+    const cancelled = (memberTier.status ?? subscriptionStatus?.status) === 'cancelled';
+    // what this member's plan includes, from the same rows as the comparison table (a grandfathered member: unlimited
+    // swipes, undos and likers like Gold, everything else like Silver)
+    const own = (row: (typeof comparison)[number]) =>
+      planKey === 'gold' ? row.gold : planKey === 'legacy' && ['swipes', 'undo', 'liked'].includes(row.key) ? row.gold : row.silver;
+    const rows = comparison.filter((row) => !(planKey !== 'gold' && row.key === 'priority'));
     return (
       <div
-        className="h-full w-full flex items-center justify-center overflow-y-auto px-4"
+        className="h-full w-full overflow-y-auto px-4"
         style={{
           background: 'linear-gradient(to bottom, rgba(0,0,0,0.95), rgba(20,10,20,0.92))',
           paddingTop: 'clamp(16px, env(safe-area-inset-top, 0px), 72px)',
+          paddingBottom: 'calc(var(--app-bottom-nav-height, 6.5rem) + 0.75rem)',
           minHeight: '100%',
         }}
       >
-        <div className="max-w-sm w-full text-center py-10">
-          <Crown className="w-14 h-14 mx-auto mb-4 text-yellow-400" />
-          <h2 className="text-xl font-bold text-white mb-2">
-            {t('premium.alreadyPremium.title', "You're Already Premium!")}
+        <div className="mx-auto w-full max-w-sm py-8 text-center">
+          <Crown className={`mx-auto mb-3 h-12 w-12 ${goldLook ? 'text-yellow-400' : 'text-slate-300'}`} aria-hidden="true" />
+          <h2 className="text-xl font-bold text-white">
+            {planKey === 'gold'
+              ? t('premium.already.gold', "You're on Gold")
+              : planKey === 'legacy'
+                ? t('premium.already.premium', "You're on Premium")
+                : t('premium.already.silver', "You're on Silver")}
           </h2>
-          <p className="text-gray-400 text-sm mb-6">
-            {subscriptionStatus?.expires_at
-              ? t('premium.alreadyPremium.subtitleWithDate', 'Your plan is active until {{date}}.', {
-                  date: new Date(subscriptionStatus.expires_at).toLocaleDateString(),
-                })
-              : t('premium.alreadyPremium.subtitle', 'Your plan is active - enjoy all the premium features.')}
-          </p>
-          <Button variant="premium" size="md"
-            onClick={() => (onClose ? onClose() : window.history.back())}
-          >
+          {date && (
+            <p className="mt-1 text-sm text-white/60">
+              {cancelled
+                ? t('premium.already.ends', { date, defaultValue: 'Ends on {{date}}' })
+                : t('premium.already.renews', { date, defaultValue: 'Renews on {{date}}' })}
+            </p>
+          )}
+          <ul className="mt-5 divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/10 bg-white/[0.03] text-left">
+            {rows.map((row) => (
+              <li key={row.key} className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-white">
+                  <row.icon className={`h-4 w-4 shrink-0 ${goldLook ? 'text-yellow-400' : 'text-slate-300'}`} aria-hidden="true" />
+                  <span className="truncate">{row.name}</span>
+                </span>
+                <span className={`shrink-0 text-[12px] font-semibold ${goldLook ? 'text-yellow-200' : 'text-slate-100'}`}>{own(row)}</span>
+              </li>
+            ))}
+          </ul>
+          <Button variant="premium" size="md" className="mt-6" onClick={() => (onClose ? onClose() : window.history.back())}>
             {t('premium.back', 'Back')}
           </Button>
         </div>
@@ -698,27 +773,29 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
     }}
   >
       <div
-        className="max-w-3xl md:max-w-4xl lg:max-w-5xl mx-auto px-4 sm:px-5 md:px-6 lg:px-8 dl-rise"
+        className="max-w-md mx-auto px-4 sm:px-5 dl-rise flex flex-col"
         style={{
+          minHeight: '100%',
           paddingBottom: Capacitor.getPlatform() === 'web' ? 0 : 'env(safe-area-inset-bottom, 0px)'
         }}
       >
-          {/* Header Section */}
-          <div className="text-center mb-4 md:mb-6">
-            <div className="relative flex items-center justify-center mb-2 md:mb-4">
-              <button
-                type="button"
-                onClick={() => (onClose ? onClose() : window.history.back())}
-                aria-label={t('premium.back', 'Back')}
-                className="absolute left-0 top-1/2 -translate-y-1/2 flex items-center justify-center text-white active:opacity-60 transition-opacity"
-                style={{ background: 'none', border: 'none', padding: 0 }}
-              >
-                <ChevronLeft className="w-8 h-8" strokeWidth={3} />
-              </button>
-              <div className="relative">
-                <Crown className="w-10 h-10 sm:w-14 sm:h-14 md:w-16 md:h-16 text-yellow-400 drop-shadow-lg" />
-                <div className="absolute -top-1 -right-1 w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 md:w-4 md:h-4 bg-yellow-300 rounded-full animate-pulse"></div>
+          {/* Header */}
+          <div className="prem-head relative flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() => (onClose ? onClose() : window.history.back())}
+              aria-label={t('premium.back', 'Back')}
+              className="absolute left-0 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center text-white active:opacity-60 transition-opacity"
+              style={{ background: 'none', border: 'none', padding: 0 }}
+            >
+              <ChevronLeft className="h-7 w-7" strokeWidth={2.5} />
+            </button>
+            <div className="text-center">
+              <div className="flex items-center justify-center gap-2">
+                <Crown className={`h-5 w-5 ${theme.icon}`} aria-hidden="true" />
+                <h1 className="text-lg font-bold tracking-tight text-white">{t('premium.upgradeButton')}</h1>
               </div>
+              <p className={silverUpgrade ? 'mt-0.5 text-xs text-white/55' : 'mx-auto mt-1 max-w-[280px] text-[13px] italic leading-snug text-pink-100/75'}>{silverUpgrade ? t('premium.upgradeGold.subtitle', "You're on Silver. Gold unlocks more.") : t('premium.heart', 'Invest in love, and love will find its way back to you.')}</p>
             </div>
           </div>
 
@@ -740,165 +817,130 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
             </div>
           )}
 
-          {/* Plans Section */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-5 lg:gap-6 w-full">
-            
-            {/* Premium Plan - Featured */}
-            <div className="order-1 md:order-1 w-full">
-              <Card className="border-2 border-yellow-400/70 relative overflow-hidden shadow-xl bg-gradient-to-br from-neutral-900 to-black transition-all duration-300 w-full">
-                {/* Popular Badge */}
-                <div className="absolute -top-1 -right-1 bg-gradient-to-r from-yellow-400 to-orange-400 text-black px-2 md:px-3 py-1 md:py-1.5 text-xs md:text-sm font-bold rounded-bl-lg shadow-lg responsive-text">
-                  {t('premium.mostPopular')}
-                </div>
-
-              <CardHeader className="text-center pb-3 md:pb-5 pt-4 md:pt-7 px-2 md:px-4">
-                {headerTrialEligible && (
-                  <div className="mx-auto mb-2 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-pink-500/20 to-purple-500/20 border border-pink-500/40 px-2.5 py-1 text-[10px] md:text-xs font-semibold uppercase tracking-wide text-pink-300">
-                    <Sparkles className="w-3 h-3" />
-                    {headerTrialLabel ? `${headerTrialLabel} free` : 'Free trial'}
-                  </div>
-                )}
-                <CardTitle className="text-lg sm:text-xl md:text-2xl lg:text-3xl font-bold flex items-center justify-center text-white responsive-text">
-                  <Crown className="w-5 h-5 sm:w-7 sm:h-7 md:w-8 md:h-8 text-yellow-400 mr-2 sm:mr-3" />
-                  {t('premium.premiumPlan')}
-                </CardTitle>
-                <div className="mt-2 md:mt-3">
-                  <div className="space-y-2 md:space-y-3">
-                    {planOffers.canChoose ? (
-                      <PlanPicker
-                        offers={planOffers}
-                        selected={activePlan}
-                        onSelect={setChosenPlan}
-                        disabled={iapLoading || googleIapLoading}
-                      />
-                    ) : (
-                      <>
-                    {/* Monthly payment option - shows localized IAP price, or the real
-                        free-trial offer straight from Apple/Google when one is active */}
-                    <div className="p-1.5 md:p-2 bg-gradient-to-r from-pink-500/10 to-sky-500/10 border border-pink-500/40 rounded-lg">
-                      {pageTrialEligible ? (
-                        <>
-                          <div className="text-sm sm:text-base md:text-xl font-bold text-yellow-400">
-                            Free for {pageTrialOfferInfo.trialPeriodLabel || 'a limited time'}
-                          </div>
-                          <div className="text-[10px] md:text-xs text-white/70 mt-0.5">
-                            then {pageTrialOfferInfo.priceAfterTrial || (pricingConfig.loading ? '...' : displayPrice)}/month
-                          </div>
-                          {/* Google Play trials end the moment they're cancelled (see
-                              supabase/functions/_shared/google-trial.ts). */}
-                          {Capacitor.getPlatform() === 'android' && (
-                            <div className="text-[10px] md:text-xs text-white/50 mt-0.5">
-                              Cancelling during the free trial ends Premium immediately.
-                            </div>
-                          )}
-                        </>
-                      ) : (
-                        <div className="text-sm sm:text-base md:text-xl font-bold text-white">
-                          {pricingConfig.loading ? '...' : displayPrice}
-                        </div>
-                      )}
-                      <div className="text-[9px] md:text-xs text-sky-300 font-medium mt-0.5">📱 {t('premium.monthlySubscription')}</div>
-                    </div>
-                      </>
+          {/* Plans: Silver and Gold (one card when the store sells a single product) */}
+          <section aria-label={t('premium.plans.choose', 'Choose your plan')}>
+            {allOffers.periods.length > 1 && (
+              <PeriodToggle periods={allOffers.periods} selected={period} onSelect={setChosenPeriod} saving={allOffers.saving[activePlan] ?? null} tone={silverUpgrade ? 'gold' : activePlan} disabled={iapLoading || googleIapLoading} />
+            )}
+            {!allOffers.ready ? (
+              // the price list is still being read: a quiet placeholder, never a half-built plan card
+              <div className="space-y-2" aria-busy="true" aria-label={t('premium.plans.loading', 'Loading plans')}>
+                <div className="h-8 animate-pulse rounded-full bg-white/[0.06]" />
+                <div className="h-[76px] animate-pulse rounded-xl bg-white/[0.06]" />
+                <div className="h-[76px] animate-pulse rounded-xl bg-white/[0.04]" />
+              </div>
+            ) : silverUpgrade ? (
+              <PlanPicker offers={planOffers} selected="gold" onSelect={setChosenPlan} only="gold" period={period} disabled={iapLoading || googleIapLoading} />
+            ) : planOffers.canChoose ? (
+              <PlanPicker offers={planOffers} selected={activePlan} onSelect={setChosenPlan} period={period} disabled={iapLoading || googleIapLoading} />
+            ) : (
+              <div className="rounded-xl border border-yellow-400/60 bg-yellow-400/[0.06] px-4 py-3.5 text-center">
+                {headerTrialEligible ? (
+                  <>
+                    <p className="text-base font-bold text-yellow-400">
+                      {`Free for ${headerTrialLabel || 'a limited time'}`}
+                    </p>
+                    <p className="mt-0.5 text-xs text-white/70">
+                      {`then ${pageTrialOfferInfo.priceAfterTrial || (pricingConfig.loading ? '...' : displayPrice)}/month`}
+                    </p>
+                    {Capacitor.getPlatform() === 'android' && (
+                      <p className="mt-1 text-[11px] text-white/50">Cancelling during the free trial ends Premium immediately.</p>
                     )}
-                  </div>
-                </div>
-              </CardHeader>
+                  </>
+                ) : (
+                  <p className="text-xl font-bold text-white">{pricingConfig.loading ? '...' : displayPrice}</p>
+                )}
+                <p className="mt-0.5 text-[11px] font-medium text-sky-300">{t('premium.monthlySubscription')}</p>
+              </div>
+            )}
+          </section>
 
-              <CardContent className="space-y-1.5 md:space-y-4 px-2 md:px-5 pb-4 md:pb-7">
-                {features.map((feature, index) => (
-                  <div key={index} className="flex items-center space-x-2 md:space-x-3 p-1 md:p-2.5 bg-white/5 rounded-lg">
-                    <div className="bg-yellow-400/20 p-1 md:p-1.5 rounded-full flex-shrink-0">
-                      <feature.icon className="w-3.5 h-3.5 md:w-5 md:h-5 text-yellow-400" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="font-semibold text-white text-[11px] md:text-base responsive-text truncate">{feature.name}</div>
-                      <div className="text-[10px] md:text-sm text-green-400 font-medium responsive-text">{feature.premium}</div>
-                    </div>
-                    <Check className="w-3.5 h-3.5 md:w-5 md:h-5 text-green-400 flex-shrink-0" />
-                  </div>
-                ))}
+          {/* Call to action: right under the plans, compact */}
+          <div className="prem-cta-wrap text-center">
+            <Button
+              variant="premium"
+              className={`dl-cta-shine relative h-12 min-h-0 w-full overflow-hidden text-[15px] ${theme.cta}`}
+              onClick={handleUpgrade}
+              disabled={iapLoading || googleIapLoading || !allOffers.ready}
+            >
+              <Crown className="mr-2 h-4 w-4" aria-hidden="true" />
+              {headerTrialEligible
+                ? 'Start free trial'
+                : silverUpgrade
+                  ? t('premium.plans.upgradeToGold', 'Upgrade to Gold')
+                  : planOffers.canChoose
+                    ? t('premium.plans.continue', { defaultValue: 'Continue with {{plan}}', plan: tierName })
+                    : t('premium.upgradeButton')}
+            </Button>
+            <p className="mt-1.5 text-[11px] text-white/50">
+              {headerTrialEligible
+                ? t(period === 'week' ? 'premium.plans.thenPriceWeek' : 'premium.plans.thenPrice', { defaultValue: period === 'week' ? 'then {{price}} a week · Cancel anytime' : 'then {{price}} a month · Cancel anytime', price: activeOffer?.trial.priceAfterTrial ?? activeOffer?.price ?? pageTrialOfferInfo.priceAfterTrial ?? displayPriceBare })
+                : t('premium.plans.cancelAnytime', 'Cancel anytime')}
+            </p>
+          </div>
 
-                {/* Extra Premium Features */}
-                <div className="flex items-center space-x-2 md:space-x-3 p-1 md:p-2.5 bg-gradient-to-r from-yellow-400/10 to-orange-400/10 rounded-lg border border-yellow-400/30">
-                  <div className="bg-yellow-400/20 p-1 md:p-1.5 rounded-full flex-shrink-0">
-                    <Crown className="w-3.5 h-3.5 md:w-5 md:h-5 text-yellow-400" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-white text-[11px] md:text-base responsive-text truncate">{english ? 'All future features' : t('premium.features.allFutureFeatures.name')}</div>
-                    <div className="text-[10px] md:text-sm text-green-400 font-medium responsive-text">{t('premium.features.allFutureFeatures.premium')}</div>
-                  </div>
-                  <Check className="w-3.5 h-3.5 md:w-5 md:h-5 text-green-400 flex-shrink-0" />
-                </div>
-
-                {/* CTA Button */}
-                <div className="pt-2 md:pt-4 text-center">
-                  <Button variant="premium" size="lg" className="w-full"
-                    onClick={handleUpgrade}
+          {/* What the selected plan includes, next to Free (changes with the selection) */}
+          <section className="prem-compare flex flex-col overflow-hidden rounded-xl border border-white/10 bg-white/[0.03]" aria-label={t('premium.plans.compare', "What's included")} aria-live="polite">
+            <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,0.8fr)_minmax(0,1.1fr)] items-center gap-2 border-b border-white/10 bg-white/[0.04] px-4 py-1.5 text-[10px] font-semibold uppercase tracking-wider">
+              <span className="text-white/50">{t('premium.plans.compare', "What's included")}</span>
+              <span className="text-white/50">{silverUpgrade ? t('premium.plans.silver.name', 'Silver') : t('premium.plans.free', 'Free')}</span>
+              <span className={`flex items-center gap-1 ${theme.accent}`}>
+                <Crown className="h-3 w-3" aria-hidden="true" />
+                {tierName}
+              </span>
+            </div>
+            <ul className="prem-compare-list flex flex-1 flex-col divide-y divide-white/[0.06]">
+              {comparison.map((row) => {
+                const goldOnly = (planOffers.canChoose || silverUpgrade) && row.gold !== row.silver;
+                // always the values of the plan that is actually sold (one plain card = that plan, usually Silver)
+                const shown = activePlan === 'gold' ? row.gold : row.silver;
+                const extra = goldOnly && activePlan === 'gold';
+                return (
+                  <li
+                    key={row.key}
+                    className={`grid grid-cols-[minmax(0,1.1fr)_minmax(0,0.8fr)_minmax(0,1.1fr)] items-center gap-2 prem-compare-row ${extra ? theme.tint : ''}`}
                   >
-                    <Crown className="w-4 h-4 md:w-5 md:h-5 mr-1.5 md:mr-2" />
-                    {headerTrialEligible ? 'Start free trial' : t('premium.upgradeButton')}
-                  </Button>
-                  
-                  {/* Restore Purchases Link for iOS and Android */}
-                  {showRestoreButton && (
-                    <button
-                      onClick={handleRestorePurchases}
-                      disabled={restoreLoading}
-                      className="mt-3 text-xs md:text-sm text-gray-300 hover:text-white underline disabled:opacity-50 transition-colors"
-                    >
-                      {restoreLoading ? t('premium.restoringPurchases') : t('premium.restorePurchases')}
-                    </button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <row.icon className={`h-3.5 w-3.5 shrink-0 ${theme.icon}`} aria-hidden="true" />
+                      <span className="prem-row-name font-medium leading-tight text-white">{row.name}</span>
+                    </span>
+                    <span className="prem-row-free leading-tight text-white/45">{silverUpgrade ? row.silver : row.free}</span>
+                    <span className={`prem-row-val font-semibold leading-tight ${theme.value}`}>
+                      {shown}
+                      {goldOnly && activePlan === 'silver' && (
+                        <span className="prem-goldhint mt-0.5 block text-[10px] font-medium text-slate-400">
+                          {t('premium.plans.goldHint', { defaultValue: 'Gold: {{value}}', value: row.gold })}
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
 
-          {/* Free Plan */}
-          <div className="order-2 md:order-2 w-full">
-            <Card variant="surface" className="border-2 relative transition-all duration-300 w-full">
-              <CardHeader className="text-center pb-3 md:pb-5 px-2 md:px-4">
-                <CardTitle className="text-lg sm:text-xl md:text-2xl font-bold text-gray-200 responsive-text">{t('premium.freePlan')}</CardTitle>
-                <div className="mt-2 md:mt-3">
-                  <div className="text-xl sm:text-2xl md:text-3xl font-bold text-gray-200">{currencySymbol} 0</div>
-                  <div className="text-[10px] md:text-xs text-gray-400 mt-1">{t('premium.basicFeaturesOnly')}</div>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-1.5 md:space-y-3 px-2 md:px-5 pb-4 md:pb-7">
-                {features.map((feature, index) => (
-                  <div key={index} className="flex items-center space-x-2 md:space-x-3 p-1 md:p-2.5 bg-white/5 rounded-lg">
-                    <div className="bg-white/10 p-1 md:p-1.5 rounded-full flex-shrink-0">
-                      <feature.icon className="w-3.5 h-3.5 md:w-5 md:h-5 text-gray-400" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="font-medium text-gray-200 text-[11px] md:text-base responsive-text truncate">{feature.name}</div>
-                      <div className="text-[10px] md:text-sm text-gray-400 responsive-text">{feature.free}</div>
-                    </div>
-                    <X className="w-3.5 h-3.5 md:w-5 md:h-5 text-gray-500 flex-shrink-0" />
-                  </div>
-                ))}
-                <div className="pt-3 md:pt-5 text-center">
-                  <p className="text-gray-400 text-xs md:text-sm mt-2 responsive-text">
-                    {t('premium.limitedFeatures')}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-
-        {/* Trust Indicators */}
-        <div className="text-center mt-6 md:mt-10 mb-3 md:mb-5">
-          <p className="text-white/80 text-xs md:text-sm mb-2 md:mb-3 responsive-text">
-            {t('premium.trustIndicators.joinMembers')}
+          <p className="prem-closing mx-auto max-w-[280px] text-center text-[13px] italic leading-snug text-pink-100/75">
+            {t('premium.closing', 'Every great love story begins with one brave hello.')}
           </p>
-          <div className="flex flex-wrap justify-center items-center gap-2 md:gap-5 text-white/60">
-            <span className="text-xs">{t('premium.trustIndicators.sslSecured')}</span>
-            <span className="text-xs">{t('premium.trustIndicators.safePayments')}</span>
-            <span className="text-xs">{t('premium.trustIndicators.mobileOptimized')}</span>
+
+          {/* Footer: restore, renewal terms, trust */}
+          <div className="prem-foot text-center">
+            {showRestoreButton && (
+              <button
+                onClick={handleRestorePurchases}
+                disabled={restoreLoading}
+                className="mb-2 text-xs text-gray-300 underline transition-colors hover:text-white disabled:opacity-50"
+              >
+                {restoreLoading ? t('premium.restoringPurchases') : t('premium.restorePurchases')}
+              </button>
+            )}
+            <PaywallLegal
+              platform={isIosNative ? 'ios' : isAndroidNative ? 'android' : 'web'}
+              price={activeOffer?.price ?? (isAndroidNative ? (googlePrice || displayPrice) : displayPrice)}
+              period={period}
+              showRenewal={false}
+            />
           </div>
-        </div>
       </div>
 
       {/* Payment Type Selection Modal */}
@@ -1071,8 +1113,9 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
               {/* Disclosure + legal links - required on every purchase screen */}
               <PaywallLegal
                 platform={isIosNative ? 'ios' : isAndroidNative ? 'android' : 'web'}
-                price={isAndroidNative ? (googlePrice || displayPrice) : displayPrice}
+                price={activeOffer?.price ?? (isAndroidNative ? (googlePrice || displayPrice) : displayPrice)}
                 showRenewal={!isIosNative}
+                period={period}
               />
             </div>
           </div>
@@ -1084,6 +1127,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
         isOpen={showPaymentModal && (!deviceIsNative || !deviceIsIos)}
         onClose={() => setShowPaymentModal(false)}
         tier={activePlan}
+        period={period}
         amount={Number.isFinite(paystackChargedGhsAmount) ? paystackChargedGhsAmount : parseFloat(ghsPrice)}
         currency="GHS"
         displayAmount={Number.isFinite(paystackDisplayAmount) ? paystackDisplayAmount : parseFloat(monthlyPrice)}

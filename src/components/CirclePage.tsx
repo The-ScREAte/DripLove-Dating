@@ -882,6 +882,9 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
   const [showCircleOutOfLikes, setShowCircleOutOfLikes] = useState(false);
   const circleDailyLimit = getCircleDailyLikeLimit(isPremium);
   const circleLikesLeft = Math.max(0, circleDailyLimit - circleLikesUsed);
+  // The 20 / 100 limit only means something once the plan is known: while isPremium is still undefined the limit reads
+  // as the free 20, which would block a paid member locally. The server enforces the real cap either way.
+  const circleLimitReady = circleLikesLoaded && isPremium !== undefined;
   // Ticks once a minute purely to force a re-check of cooldown expiry while
   // the tab stays open (e.g. left open across midnight) - the actual expiry
   // math reads Date.now() fresh each time, this just triggers that recheck.
@@ -911,7 +914,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
   const circleDayRef = useRef(new Date().toISOString().slice(0, 10));
   const circleLikesSyncedAtRef = useRef(Date.now());
   const circleAtLimitRef = useRef(false);
-  circleAtLimitRef.current = circleLikesLoaded && circleLikesUsed >= circleDailyLimit;
+  circleAtLimitRef.current = circleLimitReady && circleLikesUsed >= circleDailyLimit;
   useEffect(() => {
     const userId = currentUser?.id;
     if (!userId) return undefined;
@@ -1801,7 +1804,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
   const performSwipeAction = useCallback((profile: CircleProfile, direction: 'like' | 'pass') => {
     const userId = currentUser?.id;
     if (!userId || swipeInFlightRef.current.has(profile.id)) return;
-    if (direction === 'like' && circleLikesLoaded && circleLikesUsed >= circleDailyLimit) {
+    if (direction === 'like' && circleLimitReady && circleLikesUsed >= circleDailyLimit) {
       setShowCircleOutOfLikes(true);
       return;
     }
@@ -1950,7 +1953,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
       }
     };
     void persist().finally(() => { swipeInFlightRef.current.delete(profile.id); });
-  }, [currentUser?.id, currentUser?.first_name, isPremium, toast, categoryBrowse, categoryBrowseIndex, applyProfileImages, prefetchUpcoming, loadMoreCategory, closeProfileView, activeRowKey, markRowExhausted, circleLikesLoaded, circleLikesUsed, circleDailyLimit, sendMatchNotification, sendMultipleLikesNotification]);
+  }, [currentUser?.id, currentUser?.first_name, isPremium, toast, categoryBrowse, categoryBrowseIndex, applyProfileImages, prefetchUpcoming, loadMoreCategory, closeProfileView, activeRowKey, markRowExhausted, circleLimitReady, circleLikesUsed, circleDailyLimit, sendMatchNotification, sendMultipleLikesNotification]);
 
   const handleCircleLike = useCallback((profile: CircleProfile) => performSwipeAction(profile, 'like'), [performSwipeAction]);
   const handleCirclePass = useCallback((profile: CircleProfile) => performSwipeAction(profile, 'pass'), [performSwipeAction]);
@@ -2210,7 +2213,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
             <p className="text-pink-300 text-xs font-medium px-6 mb-2">{t('circle.luckySwipeUsed', 'You used your lucky swipe!')}</p>
             <RefillStrip
               title={refillLabel(remainingMs)}
-              body={eligibleForTrial ? t('circle.seeMoreTrial', 'Start a free trial to see more now') : t('circle.seeMorePremium', 'Go Premium to see more now')}
+              body={eligibleForTrial ? t('circle.seeMoreTrial', 'Start a free trial to see more now') : t('circle.seeMorePremium', 'Go Silver to see more now')}
               onClick={() => openPremiumUpgrade()}
             />
           </div>
@@ -2227,7 +2230,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
           <p className="text-white/40 text-xs px-6 mb-2">{t('circle.nobodyNew', 'Nobody new to show right now.')}</p>
           <RefillStrip
             title={t('circle.meetMoreTitle', 'Meet more people')}
-            body={t('circle.meetMoreBody', 'Go Premium to add more countries')}
+            body={t('circle.meetMoreBody', 'Go Silver to add more countries')}
             onClick={() => openPremiumUpgrade()}
           />
         </div>
@@ -2308,8 +2311,9 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
             <Heart className="w-12 h-12 mb-3 text-pink-500/80" />
             <h2 className="text-lg font-semibold mb-1.5 text-white">Out of swipes for today</h2>
             <p className="text-gray-400 text-sm mb-5 max-w-xs">
-              You&apos;ve used all {circleDailyLimit} of today&apos;s Circle likes. They refill tomorrow
-              {!isPremium ? ', or get 100 a day with Premium.' : '.'}
+              {isPremium
+                ? t('circle.outOfLikesBody', { count: circleDailyLimit, defaultValue: "You've used all {{count}} of today's Circle likes. They refill tomorrow." })
+                : t('circle.outOfLikesBodyUpsell', { count: circleDailyLimit, paid: getCircleDailyLikeLimit(true), defaultValue: "You've used all {{count}} of today's Circle likes. They refill tomorrow, or get {{paid}} a day with Silver." })}
             </p>
             <div className="w-full flex flex-col items-center gap-3">
               {/* a Premium member already has the bigger allowance - nothing to sell them here */}
@@ -2359,13 +2363,13 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
             {!isPremium && emptyCategoryKind !== 'error' && (
               <div className="mb-3">
                 <p className="text-yellow-400 text-sm mb-3 max-w-xs mx-auto">
-                  Premium lets you add more countries and meet more people.
+                  {t('circle.emptyUpsell', 'Silver lets you add more countries and meet more people.')}
                 </p>
                 <Button variant="premium" size="sm"
                   onClick={() => { setEmptyCategoryLabel(null); openPremiumUpgrade(); }}
                 >
                   <Crown className="w-3.5 h-3.5 mr-1.5" />
-                  {eligibleForTrial ? 'Start free trial' : 'Unlock more countries'}
+                  {eligibleForTrial ? t('circle.unlockCtaTrial', 'Start free trial') : t('circle.unlockMoreCountries', 'Unlock more countries')}
                 </Button>
               </div>
             )}
@@ -2417,7 +2421,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
           ? `${categoryBrowse.label} · ${categoryBrowseIndex + 1}/${categoryBrowse.profiles.length}${categoryMoreRef.current && !categoryMoreRef.current.exhausted ? '+' : ''}`
           : undefined}
         nextPreviewImageUrl={nextBrowseProfile?.firstImage || undefined}
-        dailyLikeCounter={circleLikesLoaded ? { remaining: circleLikesLeft, limit: circleDailyLimit } : undefined}
+        dailyLikeCounter={circleLimitReady ? { remaining: circleLikesLeft, limit: circleDailyLimit } : undefined}
         readOnly
       />
       </div>
@@ -2437,7 +2441,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
               <span className="ci-title-accent">{t('circle.title', 'Circle Up')}</span>
             </h2>
           </div>
-          {circleLikesLoaded && (
+          {circleLimitReady && (
             <span
               className={`flex items-center gap-1 flex-shrink-0 text-[11px] font-medium rounded-full px-2.5 py-1 ${
                 circleLikesLeft === 0 ? 'bg-white/[0.06] text-white/50' : 'bg-pink-400/10 text-pink-100 shadow-[inset_0_0_0_1px_rgba(244,114,182,0.3)]'
@@ -2660,7 +2664,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
               }}
             >
               <Crown className="w-4 h-4" />
-              {eligibleForTrial ? t('circle.unlockCtaTrial', 'Start free trial') : t('circle.unlockCta', 'Unlock with Premium')}
+              {eligibleForTrial ? t('circle.unlockCtaTrial', 'Start free trial') : t('circle.unlockCta', 'Unlock with Silver')}
             </Button>
             <button
               type="button"

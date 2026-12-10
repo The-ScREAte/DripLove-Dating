@@ -4,6 +4,18 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Send, X, Sparkles, Heart, Shield, Crown, HelpCircle, Star } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import {
+  FREE_BOOST_MIN, FREE_HELLOS, FREE_SWIPES, FREE_UNDOS, GOLD_BOOST_MIN, GOLD_COUNTRIES, GOLD_HELLOS,
+  SILVER_BOOST_MIN, SILVER_COUNTRIES, SILVER_HELLOS, SILVER_LIKERS, SILVER_SWIPES, SILVER_UNDOS,
+} from '@/constants/premiumPlans';
+
+// DripBot's plan facts, all built from the plan constants so they cannot drift from what the app enforces. No prices:
+// those are set in the stores and shown on the Premium page.
+const UPGRADE_HINT = '👉 Upgrade: Profile → Upgrade to Premium';
+const PLAN_COMPARE =
+  `🆓 FREE: ${FREE_SWIPES} swipes a day, ${FREE_UNDOS} undos, who liked you hidden, ${FREE_HELLOS} hellos a week, your own country only.\n\n` +
+  `🥈 SILVER: ${SILVER_SWIPES} swipes a day, ${SILVER_UNDOS} undos, see your latest ${SILVER_LIKERS} likes, Boost any time (${SILVER_BOOST_MIN} min), ${SILVER_HELLOS} hellos a week, ${SILVER_COUNTRIES} extra countries.\n\n` +
+  `🥇 GOLD: unlimited swipes and undos, see everyone who liked you, a longer Boost (${GOLD_BOOST_MIN} min), ${GOLD_HELLOS} hellos a week, ${GOLD_COUNTRIES} extra countries and priority placement.`;
 
 interface Message {
   id: string;
@@ -90,7 +102,7 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
 
     // Premium features / what premium includes
     if (msg.includes('premium') || msg.includes('upgrade') || msg.includes('subscription') || msg.includes('what does premium') || msg.includes('membership')) {
-      return "💎 DRIPLOVE PREMIUM\n\n✨ WHAT YOU GET:\n• ♾️ Unlimited daily swipes\n• ❤️ See everyone who liked you\n• ↩️ Unlimited reverse (undo passes)\n• 🌍 Up to 3 extra countries to match in\n• 🔕 Fewer ads\n• 🎧 Priority support\n\n🎁 New here? If you're eligible, the Premium page will show a free trial before you're charged.\n\n👉 Upgrade: Profile → Upgrade to Premium";
+      return `💎 DRIPLOVE PREMIUM: SILVER AND GOLD\n\n${PLAN_COMPARE}\n\n🎁 New here? If you're eligible, the Premium page will show a free trial before you're charged.\n\n${UPGRADE_HINT}`;
     }
 
     // Cancel subscription
@@ -100,17 +112,17 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
 
     // Explore more countries
     if (msg.includes('more countries') || msg.includes('other countries') || msg.includes('explore countries') || msg.includes('change country') || msg.includes('location') || msg.includes('international')) {
-      return "🌍 EXPLORE OTHER COUNTRIES\n\n🆓 FREE: matching is limited to your own registered country.\n\n💎 PREMIUM: unlock up to 3 extra countries to match in.\n\n📱 TO SET THEM:\nProfile → Edit → Preferences → Countries\n\n👉 Upgrade: Profile → Upgrade to Premium";
+      return `🌍 EXPLORE OTHER COUNTRIES\n\n🆓 FREE: matching is limited to your own registered country.\n\n🥈 SILVER: add up to ${SILVER_COUNTRIES} extra countries.\n\n🥇 GOLD: add up to ${GOLD_COUNTRIES} extra countries.\n\n📱 TO SET THEM:\nProfile → Edit → Preferences → Countries\n\n${UPGRADE_HINT}`;
     }
 
     // See who liked me
     if (msg.includes('who liked') || msg.includes('see likes') || msg.includes('my likes') || msg.includes('who like me') || msg.includes('people who liked')) {
-      return "❤️ WHO LIKED ME\n\n🆓 FREE: you can see that people liked you, but not their full profile.\n\n💎 PREMIUM: see everyone who liked you on the Liked tab and match instantly with one tap.\n\n👉 Upgrade: Profile → Upgrade to Premium";
+      return `❤️ WHO LIKED ME\n\n🆓 FREE: the people who liked you stay hidden.\n\n🥈 SILVER: see your latest ${SILVER_LIKERS} likes on the Liked tab.\n\n🥇 GOLD: see everyone who liked you and match with one tap.\n\n${UPGRADE_HINT}`;
     }
 
     // Daily swipes
     if (msg.includes('swipe') || msg.includes('daily limit') || msg.includes('how many') || msg.includes('swipes left') || msg.includes('out of swipes')) {
-      return "👆 DAILY SWIPES\n\n🆓 FREE: 50 likes a day, resetting daily.\n\n💎 PREMIUM: unlimited swipes, no waiting.\n\n👉 Upgrade: Profile → Upgrade to Premium";
+      return `👆 DAILY SWIPES\n\n🆓 FREE: ${FREE_SWIPES} a day, resetting daily.\n\n🥈 SILVER: ${SILVER_SWIPES} a day.\n\n🥇 GOLD: unlimited.\n\n${UPGRADE_HINT}`;
     }
 
     // Reporting users / safety
@@ -140,12 +152,12 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
 
     // Features
     if (msg.includes('feature') || msg.includes('can i') || msg.includes('what can') || msg.includes('how does') || msg.includes('app work')) {
-      return "📱 DRIPLOVE FEATURES\n\n🆓 FREE:\n• Build your profile\n• 50 likes a day\n• Match, chat, video/voice calls\n• Face verification\n\n💎 PREMIUM adds:\n• Unlimited swipes\n• See everyone who liked you\n• Reverse passes (undo)\n• Up to 3 extra countries\n• Fewer ads, priority support\n\n👉 Upgrade: Profile → Upgrade to Premium";
+      return `📱 DRIPLOVE FEATURES\n\nFor everyone: build your profile, match, chat, video/voice calls and face verification.\n\n${PLAN_COMPARE}\n\n${UPGRADE_HINT}`;
     }
 
     // Match/Dating help
     if (msg.includes('match') || msg.includes('no match') || msg.includes('not working') || msg.includes('get more matches') || msg.includes('tips') || msg.includes('advice')) {
-      return "💕 GET MORE MATCHES\n\n✨ TOP TIPS:\n\n📸 PHOTOS:\n• Use clear, recent photos\n• Show your face in main photo\n• Add variety (hobbies, travel, lifestyle)\n• Smile - it works!\n\n📝 PROFILE:\n• Write a genuine, unique bio\n• Complete all sections\n• Share your interests\n• Be specific, not generic\n\n🎯 ACTIVITY:\n• Be active and swipe regularly\n• Respond to messages promptly\n• Send personalized openers\n\n💎 Consider Premium for increased visibility and unlimited opportunities!";
+      return "💕 GET MORE MATCHES\n\n✨ TOP TIPS:\n\n📸 PHOTOS:\n• Use clear, recent photos\n• Show your face in main photo\n• Add variety (hobbies, travel, lifestyle)\n• Smile - it works!\n\n📝 PROFILE:\n• Write a genuine, unique bio\n• Complete all sections\n• Share your interests\n• Be specific, not generic\n\n🎯 ACTIVITY:\n• Be active and swipe regularly\n• Respond to messages promptly\n• Send personalized openers\n\n💎 Gold gives your profile priority placement, and Boost puts you in front of more people.";
     }
 
     // Safety/Privacy
@@ -195,12 +207,12 @@ const LiveChat: React.FC<LiveChatProps> = ({ open, onOpenChange }) => {
 
     // Super Like or special features
     if (msg.includes('super') || msg.includes('boost') || msg.includes('spotlight')) {
-      return "⭐ SPECIAL FEATURES\n\n💎 PREMIUM PERKS:\n• Unlimited likes\n• See everyone who liked you\n• Undo a pass\n• Match in up to 3 extra countries\n\n🚀 TO GET NOTICED:\n• Complete your profile 100%\n• Add quality photos\n• Be active daily\n\n👉 Upgrade: Profile → Upgrade to Premium";
+      return `⭐ SPECIAL FEATURES\n\n${PLAN_COMPARE}\n\n🚀 TO GET NOTICED:\n• Complete your profile 100%\n• Add quality photos\n• Be active daily\n• Try a Boost (Free: ${FREE_BOOST_MIN} min once a day)\n\n${UPGRADE_HINT}`;
     }
 
     // Age/Preferences
     if (msg.includes('age') || msg.includes('prefer') || msg.includes('filter') || msg.includes('distance')) {
-      return "⚙️ PREFERENCES\n\n📱 TO UPDATE:\n1. Go to Profile\n2. Tap Edit at the top\n3. Find 'Preferences' section\n4. Adjust your settings:\n   • Age range\n   • Distance\n   • Gender preference\n   • Countries (Premium)\n5. Save changes\n\n💡 TIP: Wider preferences = more potential matches!\n\nClose and reopen the app if changes don't appear immediately.";
+      return "⚙️ PREFERENCES\n\n📱 TO UPDATE:\n1. Go to Profile\n2. Tap Edit at the top\n3. Find 'Preferences' section\n4. Adjust your settings:\n   • Age range\n   • Distance\n   • Gender preference\n   • Countries (Silver or Gold)\n5. Save changes\n\n💡 TIP: Wider preferences = more potential matches!\n\nClose and reopen the app if changes don't appear immediately.";
     }
 
     // Default response - more helpful and engaging

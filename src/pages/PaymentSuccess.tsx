@@ -8,21 +8,34 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import HoppingLogo from '@/components/HoppingLogo';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
+import {
+  GOLD_BOOST_MIN, GOLD_COUNTRIES, GOLD_HELLOS, SILVER_BOOST_MIN, SILVER_COUNTRIES, SILVER_HELLOS, SILVER_LIKERS, SILVER_SWIPES, SILVER_UNDOS,
+} from '@/constants/premiumPlans';
 
-// Kept in sync with the real feature list on PremiumUpgrade.tsx (premium.features.*
-// in the locale files) - this screen used to promise a shorter, slightly different
-// list than what Premium actually includes (Circle Up, Filtered Search and Ad
-// Frequency were missing entirely).
-const premiumFeatures = [
-  { name: 'Unlimited swipes', icon: Heart },
-  { name: 'See who liked you', icon: Users },
-  { name: 'Match in other countries', icon: Globe },
-  { name: 'Boost any time', icon: Zap },
-  { name: 'Undo a pass', icon: RotateCcw },
-  { name: 'Circle Up', icon: Circle },
-  { name: 'Filtered search', icon: SlidersHorizontal },
-  { name: 'Fewer ads', icon: Sparkles },
-];
+// What the member just bought, from the same numbers as the Premium page (src/constants/premiumPlans.ts).
+type Bought = 'silver' | 'gold';
+const featuresFor = (tier: Bought) =>
+  tier === 'gold'
+    ? [
+        { name: 'Unlimited swipes', icon: Heart },
+        { name: 'Unlimited undos', icon: RotateCcw },
+        { name: 'See everyone who liked you', icon: Users },
+        { name: `${GOLD_BOOST_MIN}-min Boost, any time`, icon: Zap },
+        { name: `${GOLD_HELLOS} hellos a week`, icon: Sparkles },
+        { name: `${GOLD_COUNTRIES} extra countries`, icon: Globe },
+        { name: 'Priority placement', icon: Crown },
+        { name: 'Circle Up and filters', icon: SlidersHorizontal },
+      ]
+    : [
+        { name: `${SILVER_SWIPES} swipes a day`, icon: Heart },
+        { name: `${SILVER_UNDOS} undos a day`, icon: RotateCcw },
+        { name: `Your latest ${SILVER_LIKERS} likes`, icon: Users },
+        { name: `${SILVER_BOOST_MIN}-min Boost, any time`, icon: Zap },
+        { name: `${SILVER_HELLOS} hellos a week`, icon: Sparkles },
+        { name: `${SILVER_COUNTRIES} extra countries`, icon: Globe },
+        { name: 'Circle Up', icon: Circle },
+        { name: 'Filtered search', icon: SlidersHorizontal },
+      ];
 
 // Single source of truth for entitlement (grace period, cancelled-until-expiry, payment_pending).
 const isPremiumActive = isEntitledToPremium;
@@ -65,6 +78,7 @@ const PaymentSuccess: React.FC = () => {
   const { toast } = useToast();
   const [upgrading, setUpgrading] = useState(false);
   const [upgradeSuccess, setUpgradeSuccess] = useState(false);
+  const [bought, setBought] = useState<Bought>('silver');
   const [error, setError] = useState<string | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -103,6 +117,28 @@ const PaymentSuccess: React.FC = () => {
     }
     return false;
   }, []);
+
+  // Which plan was bought (so the screen says Silver or Gold and lists the right perks). Tolerates the tier column not existing yet.
+  useEffect(() => {
+    if (!upgradeSuccess) return;
+    let cancelled = false;
+    void (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      const uid = session?.user?.id;
+      if (!uid) return;
+      const { data, error } = await supabase
+        .from('user_subscriptions')
+        .select('tier')
+        .eq('user_id', uid)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!cancelled && !error && (data as { tier?: string } | null)?.tier === 'gold') setBought('gold');
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [upgradeSuccess]);
 
   // Cleanup timer on unmount
   useEffect(() => {
@@ -192,7 +228,7 @@ const PaymentSuccess: React.FC = () => {
     // happened. Still do one last read here as defense-in-depth -- this page is the
     // only thing standing between "purchase succeeded" and the user seeing
     // confirmation, so it shouldn't blindly trust the URL query string alone.
-    if (payment_type === 'iap' && status === 'successful') {
+    if ((payment_type === 'iap' || payment_type === 'restore') && status === 'successful') {
       setError(null);
       setUpgrading(true);
       (async () => {
@@ -431,24 +467,29 @@ const PaymentSuccess: React.FC = () => {
   const ready = !upgrading && upgradeSuccess;
   return (
     <div
-      className="min-h-fill flex flex-col items-center justify-center px-4 py-8 text-white"
-      style={{ background: 'radial-gradient(120% 70% at 50% 0%, rgba(236,72,153,0.28) 0%, rgba(168,85,247,0.14) 38%, #07030a 72%)' }}
+      className="min-h-fill flex flex-col items-center justify-center px-4 text-white"
+      style={{
+        paddingTop: 'max(2rem, calc(env(safe-area-inset-top, 0px) + 1rem))',
+        paddingBottom: 'max(2rem, calc(env(safe-area-inset-bottom, 0px) + 1rem))',
+        paddingLeft: 'max(1rem, env(safe-area-inset-left, 0px))',
+        paddingRight: 'max(1rem, env(safe-area-inset-right, 0px))',
+        background: 'radial-gradient(120% 70% at 50% 0%, rgba(236,72,153,0.28) 0%, rgba(168,85,247,0.14) 38%, #07030a 72%)' }}
     >
       <div className="w-full max-w-md animate-fade-in">
         <div className="flex flex-col items-center text-center">
           <span
             className="grid h-16 w-16 place-items-center rounded-full shadow-[0_10px_40px_-8px_rgba(236,72,153,0.7)]"
-            style={{ background: 'linear-gradient(135deg, #fcd34d 0%, #f59e0b 100%)' }}
+            style={{ background: bought === 'gold' ? 'linear-gradient(135deg, #fcd34d 0%, #f59e0b 100%)' : 'linear-gradient(135deg, #f1f5f9 0%, #94a3b8 100%)' }}
             aria-hidden="true"
           >
-            <Crown className="h-8 w-8 text-amber-900" />
+            <Crown className={`h-8 w-8 ${bought === 'gold' ? 'text-amber-900' : 'text-slate-700'}`} />
           </span>
-          <h1 className="mt-4 text-[26px] font-extrabold leading-tight tracking-tight">You're Premium</h1>
+          <h1 className="mt-4 text-[26px] font-extrabold leading-tight tracking-tight">{bought === 'gold' ? "You're on Gold" : "You're on Silver"}</h1>
           <p className="mt-1.5 text-[15px] text-white/65">Payment confirmed. All of this is now yours.</p>
         </div>
 
         <ul className="mt-6 grid grid-cols-2 gap-2.5">
-          {premiumFeatures.map((feature) => (
+          {featuresFor(bought).map((feature) => (
             <li key={feature.name} className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.05] px-3 py-2.5">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-pink-500/15 text-pink-300" aria-hidden="true">
                 <feature.icon className="h-4 w-4" />
@@ -472,7 +513,7 @@ const PaymentSuccess: React.FC = () => {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[16px] font-bold leading-tight">Explore overseas</span>
-            <span className="mt-0.5 block text-[13px] leading-tight text-white/80">Pick up to 3 countries to meet people in</span>
+            <span className="mt-0.5 block text-[13px] leading-tight text-white/80">{`Pick up to ${bought === 'gold' ? GOLD_COUNTRIES : SILVER_COUNTRIES} countries to meet people in`}</span>
           </span>
           <ChevronRight className="h-5 w-5 shrink-0 text-white/85" aria-hidden="true" />
         </button>

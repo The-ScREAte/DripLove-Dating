@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { App as CapacitorApp } from '@capacitor/app';
+import { useMemberTier } from '@/hooks/useGoldMember';
 import {
   clearBoostFocus,
   countWinsForBoost,
@@ -41,6 +42,8 @@ interface Toast {
 interface Props {
   userId?: string | null;
   openPremium: () => void;
+  /** The app's own premium flag: when it flips, the boost is read again (optional; the member's plan is also watched directly). */
+  isPremium?: boolean;
   openTab: (tab: 'liked' | 'chat') => void;
 }
 
@@ -48,7 +51,7 @@ interface Props {
  * Mounted ONCE in MainApp. Keeps my boost state fresh, draws the launch animation, the boost sheet
  * and the light "From your Boost" toasts. Renders nothing until the backend answers (and for good without it).
  */
-const BoostHost: React.FC<Props> = ({ userId, openPremium, openTab }) => {
+const BoostHost: React.FC<Props> = ({ userId, openPremium, isPremium, openTab }) => {
   const { t } = useTranslation();
   const available = useBoostAvailable();
   const launch = useBoostLaunch();
@@ -59,6 +62,22 @@ const BoostHost: React.FC<Props> = ({ userId, openPremium, openTab }) => {
   useEffect(() => {
     setBoostHandlers({ openPremium });
   }, [openPremium]);
+
+  // The boost length and who may go again depend on the plan (Free 15 min once a day, Silver 15 any time, Gold 30 any time),
+  // so when the plan changes (purchase, restore, renewal) read the boost again at once: sheet, button and length follow.
+  const tier = useMemberTier(userId, isPremium);
+  const planKey = `${isPremium ? 1 : 0}|${tier.loaded ? (tier.gold ? 'gold' : tier.premium ? 'silver' : 'free') : '?'}`;
+  const lastPlanKey = useRef<string | null>(null);
+  useEffect(() => {
+    const prev = lastPlanKey.current;
+    lastPlanKey.current = planKey;
+    if (!userId || prev === null || prev === planKey) return;
+    // The plan simply finishing its first read (same premium flag) changes nothing.
+    const [prevFlag, prevPlan] = prev.split('|');
+    const [flag] = planKey.split('|');
+    if (prevPlan === '?' && prevFlag === flag) return;
+    void loadBoost(true);
+  }, [planKey, userId]);
 
   // Cold start from a boost push: the route carries ?boost=1 (MainApp strips it a few seconds later).
   useEffect(() => {
@@ -164,7 +183,7 @@ const BoostHost: React.FC<Props> = ({ userId, openPremium, openTab }) => {
       )}
       {sheetOpen && (
         <Suspense fallback={null}>
-          <BoostSheet />
+          <BoostSheet userId={userId} isPremium={isPremium} />
         </Suspense>
       )}
       {toast &&

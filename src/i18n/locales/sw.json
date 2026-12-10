@@ -303,8 +303,8 @@
     "noNewUpdates": "Hakuna masasisho mapya.",
     "dobChangeNote": "Unahitaji kubadilisha siku yako ya kuzaliwa? Wasiliana na usaidizi.",
     "unlockCountries": "Fungua Nchi",
-    "unlockCountriesDescription": "Chagua hadi nchi 3 za ziada (Premium).",
-    "unlockCountriesInfo": "Premium hukuwezesha kuona watu katika hadi nchi 3 za ziada.",
+    "unlockCountriesDescription": "Chagua hadi nchi {{count}} za ziada kukutana na watu.",
+    "unlockCountriesInfo": "Gundua watu katika hadi nchi {{count}} za ziada mbali na nchi yako.",
     "selectedCountries": "Zilizochaguliwa",
     "yourCountry": "Nchi yako",
     "currentlyUnlocked": "Zilizofunguliwa sasa",
@@ -313,7 +313,7 @@
     "countriesUnlocked": "Nchi zimefunguliwa",
     "countriesUnlockedDescription": "Sasa utaona watu kutoka nchi hizi kwenye DripCheck.",
     "errorSavingCountries": "Hatukuweza kuhifadhi nchi zako. Tafadhali jaribu tena.",
-    "countriesLimitReached": "Hizo ni nchi 3, kiwango cha juu unachoweza kuongeza. Ondoa moja ili kuchagua nyingine.",
+    "countriesLimitReached": "Hizo ni nchi {{count}}, kiwango cha juu. Ondoa moja ili uchague nyingine.",
     "approximateLocation": "Mahali Kadirio",
     "approximateLocationDescription": "Hatukuweza kupata jiji lako kamili. Bado utaona watu wa eneo lako.",
     "locationRequired": "Mahali Panahitajika",
@@ -321,7 +321,11 @@
     "languages": "Lugha",
     "pets": "Wanyama kipenzi",
     "socialMedia": "Mitandao ya kijamii",
-    "advertisement": "Tangazo"
+    "advertisement": "Tangazo",
+    "countriesLimitReachedSilver": "Hizo ni nchi {{count}}. Gold hukuruhusu kuongeza {{gold}}.",
+    "seeGold": "Tazama Gold",
+    "loveWithoutBorders": "Mapenzi bila mipaka",
+    "unlockCountriesUpsell": "Silver huongeza nchi {{silver}} za ziada, Gold huongeza {{gold}}."
   },
   "discover": {
     "discover": "DripCheck",
@@ -357,10 +361,14 @@
     "nopeOverlay": "HAPANA",
     "outOfSwipes": {
       "title": "Umekwisha kupapasa leo!",
-      "freeUserMessage": "Watumiaji wa bure wanapata kupapasa mara 20 kwa siku. Rudi kesho au boresha hadi Premium kwa kupapasa bila kikomo!",
+      "freeUserMessage": "Swipe zako zinajazwa kesho. Silver inakupa {{silver}} kwa siku, Gold haina kikomo.",
       "premiumUserMessage": "Kuonyesha upya mechi zako...",
       "upgradeButton": "Boresha hadi Premium",
-      "okButton": "Sawa"
+      "okButton": "Sawa",
+      "silverTitle": "Hizo ni swipe zako {{count}} za leo",
+      "silverMessage": "Gold haina kikomo cha kila siku.",
+      "seePlans": "Tazama mipango",
+      "goGold": "Nenda Gold"
     },
     "welcomeToPremium": {
       "title": "Karibu kwa Premium!",
@@ -441,15 +449,22 @@
       "sharedInterest": "Nyote wawili mnapenda {{interest}}",
       "youBothLike": "Nyote wawili mnapenda"
     },
-    "upgradeForMoreCountries": "Pata Premium ukutane na watu katika hadi nchi 3 zaidi, ukiwa na swipe zisizo na kikomo.",
-    "upgradeForMoreCountriesButton": "Fungua Nchi Zaidi",
     "energyHint": "Malengo sawa, haiba inayofanana. Walio karibu zaidi kwanza",
     "modeEnergy": "Nishati Yangu",
     "emptyEnergyTitle": "Hakuna mechi za nishati yako kwa sasa",
     "emptyEnergyDesc": "Rudi hivi karibuni. Watu wapya hujiunga kila siku.",
     "energyNeedsProfileTitle": "Tuambie nishati yako",
     "energyNeedsProfileDesc": "Weka lengo lako na haiba yako kwenye wasifu ili ukutane na watu wanaoendana nawe.",
-    "energyNeedsProfileCta": "Weka haiba yangu"
+    "energyNeedsProfileCta": "Weka haiba yangu",
+    "undoLimit": {
+      "title": "Kikomo cha kila siku kimefikiwa",
+      "free": "Umetumia urejeshaji wako {{count}} wa leo. Silver ina {{silver}} kwa siku, Gold haina kikomo.",
+      "silver": "Umetumia urejeshaji wako {{count}} wa leo. Gold haina kikomo."
+    },
+    "moreCountries": {
+      "free": "Silver inaongeza nchi {{silver}}, Gold inaongeza {{gold}}.",
+      "silver": "Gold inaongeza hadi nchi {{gold}}."
+    }
   },
   "matches": {
     "matches": "Mechi",
@@ -491,7 +506,9 @@
     "emptySecondary": "Boresha wasifu wangu",
     "teaserHint_one": "Mtu {{count}} amekupenda. Pata Premium kuona ni nani na kumpenda pia.",
     "teaserHint_other": "Watu {{count}} wamekupenda. Pata Premium kuona ni nani na kuwapenda pia.",
-    "likedYouWhen": "Alikupenda {{when}}"
+    "likedYouWhen": "Alikupenda {{when}}",
+    "silverCap": "Likes {{count}} zako za hivi karibuni",
+    "seeAllGold": "Ona zote kwa Gold"
   },
   "chat": {
     "messages": "Ujumbe",
@@ -640,7 +657,8 @@
       "unlimitedSwipes": {
         "name": "Swipe za Kila Siku Bila Kikomo",
         "free": "15-20 per day",
-        "premium": "Bila kikomo"
+        "premium": "Bila kikomo",
+        "freeCount": "{{count}} kwa siku"
       },
       "reverseDislikes": {
         "name": "Rudisha Usipendeze",
@@ -721,7 +739,9 @@
       "renewalStore": "Hujisasisha kila mwezi kwa {{price}} hadi utakapoghairi. Ghairi wakati wowote katika mipangilio ya {{store}}.",
       "renewalWeb": "Hujisasisha kila siku 30 kwa {{price}} hadi utakapoghairi. Ghairi wakati wowote kutoka kwenye wasifu wako.",
       "terms": "Masharti ya Matumizi",
-      "privacy": "Sera ya Faragha"
+      "privacy": "Sera ya Faragha",
+      "renewalStoreWeek": "Inajisasisha kila wiki kwa {{price}} hadi utakapoghairi. Ghairi wakati wowote kwenye mipangilio ya {{store}}.",
+      "renewalWebWeek": "Inajisasisha kila siku 7 kwa {{price}} hadi utakapoghairi. Ghairi wakati wowote kutoka kwenye wasifu wako."
     },
     "paymentIssue": {
       "title": "Tatizo la malipo",
@@ -733,11 +753,11 @@
     "plans": {
       "silver": {
         "name": "Fedha",
-        "tagline": "Vipengele vyote vya Premium"
+        "tagline": "Swipe zaidi, kutendua na salamu"
       },
       "gold": {
         "name": "Dhahabu",
-        "tagline": "Kila kitu cha Fedha, na zaidi"
+        "tagline": "Swipe zisizo na kikomo na faida za kipekee"
       },
       "perMonth": "kwa mwezi",
       "bestValue": "Maarufu zaidi",
@@ -746,8 +766,62 @@
       },
       "freeThen": "Bure {{days}}, kisha {{price}}",
       "trial": "Jaribio la bure",
-      "choose": "Chagua mpango wako"
-    }
+      "choose": "Chagua mpango wako",
+      "subtitle": "Chagua mpango. Ghairi wakati wowote.",
+      "continue": "Endelea na {{plan}}",
+      "compare": "Kinachojumuishwa",
+      "free": "Bure",
+      "premium": "Premium",
+      "goldHint": "Dhahabu: {{value}}",
+      "perDay": "{{price}} kwa siku",
+      "thenPrice": "kisha {{price}} kwa mwezi · Ghairi wakati wowote",
+      "buttonSub": "{{price}} kwa mwezi · Ghairi wakati wowote",
+      "upgradeToGold": "Pandisha hadi Gold",
+      "perWeek": "kwa wiki",
+      "buttonSubWeek": "{{price}} kwa wiki · Ghairi wakati wowote",
+      "thenPriceWeek": "kisha {{price}} kwa wiki · Ghairi wakati wowote",
+      "loading": "Inapakia mipango",
+      "cancelAnytime": "Ghairi wakati wowote",
+      "chip": {
+        "swipes": "Swipe zisizo na kikomo",
+        "boost": "Boost ya dakika {{count}}",
+        "hellos": "Salamu {{count}} kwa wiki",
+        "countries": "Nchi {{count}}",
+        "priority": "Kipaumbele"
+      }
+    },
+    "compare": {
+      "perWeek": "{{count}} kwa wiki",
+      "countriesGold": "Hadi nchi 6 za ziada",
+      "hellosName": "Salamu",
+      "priorityName": "Kipaumbele cha kuonekana",
+      "priorityGold": "Unaonekana mapema",
+      "more": "Pamoja na Circle Up, utafutaji wa vichujio, usaidizi wa kipaumbele na vipengele vyote vijavyo.",
+      "boostDaily": "Dakika {{count}}, kila siku",
+      "boostAny": "Dakika {{count}}, wakati wowote",
+      "latest": "{{count}} wa hivi karibuni",
+      "countriesN": "{{count}} za ziada",
+      "yes": "Ndiyo"
+    },
+    "already": {
+      "gold": "Uko kwenye Gold",
+      "silver": "Uko kwenye Silver",
+      "premium": "Uko kwenye Premium",
+      "ends": "Inaisha {{date}}",
+      "renews": "Inajisasisha {{date}}"
+    },
+    "upgradeGold": {
+      "subtitle": "Uko kwenye Silver. Gold hufungua zaidi."
+    },
+    "period": {
+      "choose": "Malipo",
+      "week": "Kila wiki",
+      "month": "Kila mwezi",
+      "save": "Okoa {{percent}}%"
+    },
+    "heart": "Wekeza katika mapenzi, na mapenzi yatakupata.",
+    "closing": "Kila hadithi nzuri ya mapenzi huanza na salamu moja ya ujasiri.",
+    "also": "Pia inajumuisha"
   },
   "notifications": {
     "notifications": "Arifa",
@@ -1707,7 +1781,7 @@
     "unlockTitle": "wanachama katika {{circle}}",
     "unlockTitleMany": "Jiunge na wanachama wengi katika {{circle}}",
     "unlockBody": "Fungua duara hili kukutana na wanachama wanaolingana na unachotafuta.",
-    "unlockCta": "Fungua kwa Premium",
+    "unlockCta": "Fungua kwa Silver",
     "unlockCtaTrial": "Anza jaribio la bure",
     "maybeLater": "Labda baadaye",
     "lockedCardTitle": "Fungua ili kuona",
@@ -1723,10 +1797,10 @@
     "newPicksInMinutes": "Chaguo mpya baada ya dakika {{count}}",
     "luckySwipeUsed": "Umetumia swipe yako ya bahati!",
     "seeMoreTrial": "Anza jaribio la bure ili kuona zaidi sasa",
-    "seeMorePremium": "Pata Premium ili kuona zaidi sasa",
+    "seeMorePremium": "Pata Silver uone zaidi sasa",
     "nobodyNew": "Hakuna mtu mpya wa kuonyesha kwa sasa.",
     "meetMoreTitle": "Kutana na watu zaidi",
-    "meetMoreBody": "Pata Premium ili kuongeza nchi zaidi",
+    "meetMoreBody": "Pata Silver uongeze nchi zaidi",
     "refilling": "Inajazwa upya",
     "moreComing": "Zaidi zinakuja",
     "seenEveryone": "Umewaona wote kwa sasa.",
@@ -1736,7 +1810,11 @@
     "emptyPoolCta": "Badilisha umbali wangu",
     "keepBrowsing": "Endelea kuvinjari",
     "backToCircle": "Rudi kwenye Circle",
-    "upgradeCta": "Boresha hadi Premium"
+    "upgradeCta": "Boresha hadi Premium",
+    "outOfLikesBody": "Umetumia likes zote {{count}} za Circle za leo. Zinarudi kesho.",
+    "outOfLikesBodyUpsell": "Umetumia likes zote {{count}} za Circle za leo. Zinarudi kesho, au pata {{paid}} kwa siku ukiwa na Silver.",
+    "emptyUpsell": "Silver hukuruhusu kuongeza nchi zaidi na kukutana na watu wengi zaidi.",
+    "unlockMoreCountries": "Fungua nchi zaidi"
   },
   "icebreaker": {
     "errors": {
@@ -1841,7 +1919,9 @@
       "title": "Zote {{limit}} zimetumika wiki hii",
       "body": "Nafasi {{limit}} mpya za kusema hujambo baada ya {{time}}.",
       "bodyNoTime": "Nafasi {{limit}} mpya za kusema hujambo kila siku 7.",
-      "ok": "Nimeelewa"
+      "ok": "Nimeelewa",
+      "upsellFree": "Silver: hujambo {{silver}} kwa wiki. Gold: {{gold}}.",
+      "upsellGold": "Gold: {{gold}} kwa wiki."
     },
     "notAvailable": "Bado haipatikani. Jaribu tena baadaye."
   },
@@ -1903,7 +1983,7 @@
       "ready": "Boost wasifu wako",
       "active": "Boost imewashwa",
       "waiting": "Boost ya bure inayofuata baada ya {{time}}",
-      "upsell": "Fanya Boost wakati wowote ukiwa na Premium",
+      "upsell": "Fanya Boost wakati wowote ukiwa na Silver",
       "activeLeft": "Boost imewashwa, imebaki {{time}}",
       "minutes_one": "dakika {{count}}",
       "minutes_other": "dakika {{count}}",
@@ -1919,9 +1999,9 @@
       "activeTitle": "Una Boost",
       "activeBody": "Unaonekana kwanza kwenye DripCheck hadi kipima muda kiishe.",
       "premiumAgain": "Unaweza kufanya Boost tena inapoisha.",
-      "freeNext": "Boost yako ya bure inayofuata ni kesho. Ukiwa na Premium, fanya Boost wakati wowote.",
+      "freeNext": "Boost yako ya bure inayofuata ni kesho. Fanya Boost wakati wowote ukiwa na Silver.",
       "ok": "Nimeelewa",
-      "getPremium": "Pata Premium",
+      "getPremium": "Angalia mipango",
       "readyTitle": "Boost wasifu wako",
       "readyBody": "Onekana kwanza kwenye DripCheck kwa dakika {{minutes}}.",
       "tip": "Kidokezo: watu wengi huswipe jioni.",
@@ -1929,14 +2009,16 @@
       "error": "Hatukuweza kuanzisha Boost yako. Tafadhali jaribu tena.",
       "waitTitle": "Boost ya bure inayofuata baada ya {{time}}",
       "waitTitleSoon": "Boost yako ya bure iko karibu tayari",
-      "waitBody": "Wanachama wa bure hupata Boost moja ya dakika {{free}} kwa siku. Wanachama wa Premium wanaweza kufanya Boost ya dakika {{premium}} wakati wowote.",
+      "waitBody": "Bure: Boost moja ya dakika {{free}} kwa siku. Silver: dakika {{silver}} wakati wowote. Gold: {{gold}}.",
       "notNow": "Si sasa",
       "likes_one": "kupendwa mara {{count}}",
       "likes_other": "kupendwa mara {{count}}",
       "messages_one": "ujumbe {{count}}",
       "messages_other": "jumbe {{count}}",
       "resultsBoth": "{{likes}} na {{messages}} hadi sasa",
-      "resultsOne": "{{what}} hadi sasa"
+      "resultsOne": "{{what}} hadi sasa",
+      "goldNudge": "Boost za Gold hudumu dakika {{gold}}.",
+      "goGold": "Chukua Gold"
     },
     "win": {
       "badge": "Kutoka kwa Boost yako",
@@ -2169,6 +2251,16 @@
           "hint": "Kuwa mahususi, mchangamfu na uliza swali la kweli."
         }
       }
+    }
+  },
+  "freeTrial": {
+    "title": "Jaribu DripLove Silver bila malipo",
+    "features": {
+      "swipes": "Swipe {{count}} kwa siku",
+      "countries": "Nchi {{count}} za ziada",
+      "boost": "Boost wakati wowote",
+      "likers": "Ona likes {{count}} za hivi karibuni",
+      "filters": "Vichujio vya kupata aina yako"
     }
   }
 }

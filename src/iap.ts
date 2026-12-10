@@ -5,7 +5,7 @@ import { toast } from '@/hooks/use-toast';
 import { recordRatingNegative } from '@/rating/ratingMoments';
 import { isTransientInvokeError, withTransientRetry } from '@/utils/iapRetry';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
-import { DEFAULT_PLAN_ID, allProductIds, planProductIds, type PremiumPlanId } from '@/constants/premiumPlans';
+import { DEFAULT_PERIOD, DEFAULT_PLAN_ID, allProductIds, planProductIds, type PremiumPeriod, type PremiumPlanId } from '@/constants/premiumPlans';
 
 const noopLog = (..._args: unknown[]) => {};
 
@@ -92,6 +92,31 @@ function hasRecentIapPending(): boolean {
   }
 }
 
+// While Restore Purchases runs, approved transactions the store (re)delivers
+// belong to the restore, not to a purchase: they must not run the purchase
+// path (validation + redirect to /payment-success + error toasts, once per
+// transaction in parallel). They are queued here and the restore routine
+// finishes them after its own single receipt validation.
+let restoresInProgress = 0;
+const restoreApprovedQueue: any[] = [];
+
+// The store's own app-receipt transaction (StoreKit 1 adds a virtual approved
+// transaction with this id for the app bundle). It is not a purchase.
+const APPLE_APPLICATION_TRANSACTION_ID = 'appstore.application';
+
+// Error code the plugin uses for a payment sheet the user closed.
+const PLUGIN_PAYMENT_CANCELLED_CODE = 6777006;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function finishTransaction(t: any) {
+  try {
+    if (t?.finish && typeof t.finish === 'function') t.finish();
+  } catch (e) {
+    console.warn('[IAP] Could not finish transaction:', e);
+  }
+}
+
 // GAP FIX: the validator can reject a receipt because the underlying
 // Apple/Google subscription is already linked to a DIFFERENT account (see
 // prevent_shared_iap_subscription). validateReceiptWithServer's `error` can
@@ -145,6 +170,17 @@ function findTransactionForProduct(store: any, productId: string): any {
   return undefined;
 }
 
+// The validator asks Apple (up to 45s, plus a sandbox retry), so the client
+// waits long enough for a normal slow answer.
+const CLIENT_VALIDATION_TIMEOUT_MS = 60000;
+
+// Validation requests still running on the server, by transaction (or
+// receipt). A client-side timeout does not stop the server request, so a
+// retry - or another approved event for the same transaction - waits for that
+// same request instead of firing a parallel duplicate, and a late success is
+// still picked up.
+const inFlightValidations = new Map<string, Promise<{ data: any; error: any }>>();
+
 // Send a receipt/purchase token to our own server for verification. Shared
 // by both a fresh purchase (handleApprovedTransaction) and Restore Purchases,
 // so the two paths can never disagree about what counts as "verified".
@@ -157,21 +193,41 @@ async function validateReceiptWithServer(
 ): Promise<{ valid: boolean; active: boolean; error?: any; transient?: boolean }> {
   const { supabase } = await import('@/integrations/supabase/client');
   const validatorFunction = isAndroid() ? 'google-iap-validator' : 'iap-receipt-validator';
+  const requestKey = `${validatorFunction}|${userId}|${transactionId || receiptData}`;
+
+  // The request this validation last stopped waiting for (client timeout). Its
+  // answer can land during the pause before the retry - after it has left
+  // inFlightValidations - so the retry reads that answer instead of sending a
+  // second request.
+  let timedOutRequest: Promise<{ data: any; error: any }> | undefined;
 
   const invokeOnce = () => {
+    let request = timedOutRequest ?? inFlightValidations.get(requestKey);
+    timedOutRequest = undefined;
+    if (!request) {
+      const tracked: Promise<{ data: any; error: any }> = (supabase.functions.invoke(validatorFunction, {
+        body: {
+          receiptData,
+          productId,
+          user_id: userId,
+          purchaseToken: purchaseToken || transactionId,
+          transactionId,
+        },
+      }) as Promise<{ data: any; error: any }>).finally(() => {
+        if (inFlightValidations.get(requestKey) === tracked) inFlightValidations.delete(requestKey);
+      });
+      inFlightValidations.set(requestKey, tracked);
+      request = tracked;
+    }
+    const awaited = request;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const validationTimeout = new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error('Receipt validation timeout')), 25000);
+      timer = setTimeout(() => {
+        timedOutRequest = awaited;
+        reject(new Error('Receipt validation timeout'));
+      }, CLIENT_VALIDATION_TIMEOUT_MS);
     });
-    const validationPromise = supabase.functions.invoke(validatorFunction, {
-      body: {
-        receiptData,
-        productId,
-        user_id: userId,
-        purchaseToken: purchaseToken || transactionId,
-        transactionId,
-      },
-    });
-    return Promise.race([validationPromise, validationTimeout]) as Promise<{ data: any; error: any }>;
+    return Promise.race([awaited, validationTimeout]).finally(() => clearTimeout(timer));
   };
 
   try {
@@ -196,7 +252,23 @@ async function validateReceiptWithServer(
 // store.when().verified() -- moved here so it can run directly off the
 // approved Transaction (which has real receipt data), instead of the fake
 // VerifiedReceipt produced by the unconfigured local validator.
+//
+// The store can report the same approved transaction more than once (receipt
+// refreshes); only one validation per transaction runs at a time.
+const approvedInProgress = new Set<string>();
+
 async function handleApprovedTransaction(t: any) {
+  const key = typeof t?.transactionId === 'string' ? t.transactionId : '';
+  if (key && approvedInProgress.has(key)) return;
+  if (key) approvedInProgress.add(key);
+  try {
+    await processApprovedTransaction(t);
+  } finally {
+    if (key) approvedInProgress.delete(key);
+  }
+}
+
+async function processApprovedTransaction(t: any) {
   // GUARD: Prevent redirect if already on payment-success page or recently completed
   if (isOnPaymentSuccessPage() || wasPaymentRecentlyCompleted()) {
     noopLog('[IAP] Already on success page or recently completed, just finishing transaction');
@@ -291,6 +363,7 @@ async function handleApprovedTransaction(t: any) {
         // it's retried - finish it so Apple's queue stops automatically
         // redelivering it on every future app launch, which is what was
         // causing this same toast to silently reappear on every open.
+        clearIapPending();
         if (t.finish && typeof t.finish === 'function') t.finish();
       } else {
         toast({
@@ -301,6 +374,7 @@ async function handleApprovedTransaction(t: any) {
         // leave it silently redelivering forever; a genuinely-charged user
         // can always recover their entitlement via the explicit "Restore
         // Purchases" action, which re-validates regardless of finish state.
+        clearIapPending();
         if (t.finish && typeof t.finish === 'function') t.finish();
       }
       return;
@@ -491,6 +565,26 @@ export function initIAP() {
           // network dropped right after paying) comes back through this same
           // event on the next launch, in a fresh page load where
           // window.iapPurchaseInitiated has already reset to false.
+          //
+          // Only our subscription products can take the purchase path: the
+          // plugin's virtual 'appstore.application' transaction (the app
+          // receipt itself) is also "approved", and validating it used to
+          // redirect to /payment-success with nothing bought.
+          const approvedProductId = t?.products?.[0]?.id;
+          const isOurSubscription =
+            t?.transactionId !== APPLE_APPLICATION_TRANSACTION_ID &&
+            typeof approvedProductId === 'string' &&
+            PRODUCT_IDS.includes(approvedProductId);
+          if (!isOurSubscription) {
+            finishTransaction(t);
+            return;
+          }
+          if (restoresInProgress > 0) {
+            // Restore Purchases validates the whole receipt once and then
+            // finishes these itself (see restorePurchases).
+            if (!restoreApprovedQueue.includes(t)) restoreApprovedQueue.push(t);
+            return;
+          }
           if (window.iapPurchaseInitiated || hasRecentIapPending()) {
             handleApprovedTransaction(t);
           } else {
@@ -522,6 +616,8 @@ export function initIAP() {
             noopLog('[IAP] Available products:', store.products?.map(p => ({ id: p.id, title: p.title, price: p.pricing?.price })));
             clearTimeout(initializationTimeout);
             window.iapInitializationFailed = false;
+            // read by usePlanOffers: the store is up, so an empty product list is final (no long wait on the Premium page)
+            (window as unknown as { iapInitialized?: boolean }).iapInitialized = true;
             resolve(); // Resolve when store is ready
           });
         } else {
@@ -547,15 +643,7 @@ export function initIAP() {
       return;
     }
     
-    if (store.refresh && typeof store.refresh === 'function') {
-      try {
-        store.refresh();
-      } catch (error) {
-        console.error('[IAP] Store refresh error:', error);
-      }
-    } else {
-      console.error('[IAP] store.refresh not available');
-    }
+    // store.initialize() above already loads the products and receipts (plugin v13 removed store.refresh(), which only threw).
     };
 
     // Check if deviceready already fired
@@ -578,9 +666,9 @@ export function initIAP() {
 }
 
 // 🛍 Call to purchase from your UI - auto-selects the valid product
-export const buyPlan = async (plan: PremiumPlanId = DEFAULT_PLAN_ID) => {
-  // The store products that make up the chosen plan (monthly keeps its older fallback product), newest first
-  const PRODUCT_IDS = planProductIds(plan, 'ios');
+export const buyPlan = async (plan: PremiumPlanId = DEFAULT_PLAN_ID, period: PremiumPeriod = DEFAULT_PERIOD) => {
+  // The store product of the chosen tier and billing period (weekly or monthly)
+  const PRODUCT_IDS = planProductIds(plan, 'ios', period);
   
   // @ts-ignore
   const store = window.CdvPurchase?.store;
@@ -590,17 +678,39 @@ export const buyPlan = async (plan: PremiumPlanId = DEFAULT_PLAN_ID) => {
   }
   
   // Store current user_id BEFORE purchase for session-independent activation
+  let purchaseUserId: string | undefined;
   try {
     const { supabase } = await import('@/integrations/supabase/client');
     const { data: { user } } = await supabase.auth.getUser();
     if (user?.id) {
+      purchaseUserId = user.id;
       localStorage.setItem('driplove_iap_user_id', user.id);
       noopLog('[IAP] Stored user_id for purchase:', user.id);
     }
   } catch (e) {
     console.warn('[IAP] Could not store user_id:', e);
   }
-  
+
+  // Attach the member's id (a UUID) to the purchase. StoreKit passes a UUID
+  // applicationUsername through as the transaction's appAccountToken, so
+  // apple-app-store-webhook can find the member from SUBSCRIBED even when the
+  // app never got to report the purchase. 'disabled' = send the id unchanged
+  // (the plugin's default would hash it under StoreKit 2). Cleared when no one
+  // is signed in, so a purchase is never tagged with a previous account.
+  try {
+    store.applicationUsername = purchaseUserId && UUID_RE.test(purchaseUserId) ? purchaseUserId : undefined;
+    store.obfuscator = 'disabled';
+  } catch (e) {
+    console.warn('[IAP] Could not set applicationUsername:', e);
+  }
+
+  // a purchase right after an earlier one (Silver -> Gold) must be validated, not skipped by the "just completed" shortcut
+  try {
+    localStorage.removeItem('driplove_iap_completed');
+    localStorage.removeItem('driplove_iap_completed_ts');
+  } catch {
+    /* ignore */
+  }
   window.iapPurchaseInitiated = true;
   markIapPending();
 
@@ -631,6 +741,7 @@ export const buyPlan = async (plan: PremiumPlanId = DEFAULT_PLAN_ID) => {
     console.error('[IAP] No valid product found among:', PRODUCT_IDS);
     noopLog('[IAP] Available products:', store.products?.map(p => ({ id: p.id, canPurchase: p.canPurchase, title: p.title })));
     window.iapPurchaseInitiated = false;
+    clearIapPending();
     throw new Error('No valid subscription product available');
   }
 
@@ -642,7 +753,7 @@ export const buyPlan = async (plan: PremiumPlanId = DEFAULT_PLAN_ID) => {
     // Explicitly prefer whichever offer actually has a FreeTrial phase so a
     // configured trial can never get silently skipped by picking the wrong
     // offer at purchase time.
-    const offers: Array<{ pricingPhases?: Array<{ paymentMode?: string }>; order?: () => Promise<void> }> =
+    const offers: Array<{ pricingPhases?: Array<{ paymentMode?: string }>; order?: () => Promise<unknown> }> =
       Array.isArray(product.offers) ? product.offers : [];
     const trialOffer = offers.find((o) =>
       (o.pricingPhases || []).some((p) => p.paymentMode === 'FreeTrial')
@@ -650,7 +761,13 @@ export const buyPlan = async (plan: PremiumPlanId = DEFAULT_PLAN_ID) => {
     const offer = trialOffer ?? product.getOffer?.();
     if (offer && typeof offer.order === 'function') {
       noopLog('[IAP] Ordering product:', product.id, trialOffer ? '(trial offer)' : '(default offer)');
-      await offer.order();
+      // The plugin does not throw on cancel/failure: order() RESOLVES with an
+      // error object ({isError, code, message}). Turn that into a throw so the
+      // caller's catch runs and the button never stays on "Processing...".
+      const orderResult = await offer.order();
+      if (orderResult && typeof orderResult === 'object' && (orderResult as { isError?: unknown }).isError) {
+        throw toOrderError(orderResult as { code?: unknown; message?: unknown });
+      }
     } else {
       console.error('[IAP] No valid offer found for product:', product.id);
       window.iapPurchaseInitiated = false;
@@ -659,12 +776,26 @@ export const buyPlan = async (plan: PremiumPlanId = DEFAULT_PLAN_ID) => {
   } catch (error) {
     console.error('[IAP] Order failed:', error);
     window.iapPurchaseInitiated = false;
+    // Nothing was bought: a stale pending flag would make the next launch
+    // validate whatever the store reports as approved.
+    clearIapPending();
     throw error;
   }
 };
 
+// An Error for a plugin order() error result. Keeps the plugin's code and
+// message, so a cancel stays recognisable (message mentions "cancel").
+function toOrderError(err: { code?: unknown; message?: unknown }): Error {
+  const rawMessage = typeof err.message === 'string' && err.message ? err.message : 'Purchase failed';
+  const cancelled = err.code === PLUGIN_PAYMENT_CANCELLED_CODE;
+  const message = cancelled && !rawMessage.toLowerCase().includes('cancel')
+    ? `Purchase cancelled: ${rawMessage}`
+    : rawMessage;
+  return Object.assign(new Error(message), { code: err.code, cancelled });
+}
+
 /** Kept for the existing callers: buying "Premium" with no tier chosen is Silver (or the only tier the store has). */
-export const buyMonthly = async () => buyPlan((await import('@/hooks/usePlanOffers')).readPlanOffers().only ?? 'silver');
+export const buyMonthly = async () => buyPlan((await import('@/hooks/usePlanOffers')).readPlanOffers().byPeriod.month.only ?? 'silver', 'month');
 
 const RESTORE_PRODUCT_IDS = allProductIds('ios');
 
@@ -698,10 +829,18 @@ export function restorePurchases(): Promise<{ restored: boolean; message: string
       return;
     }
 
-    window.iapPurchaseInitiated = true;
+    // NOT window.iapPurchaseInitiated: that sends every transaction the
+    // restore redelivers down the purchase path (redirect to /payment-success
+    // mid-restore, error toasts, one parallel validation per transaction).
+    // The approved handler queues them while this is set instead.
+    restoresInProgress += 1;
+    let restoreValidationTransient = false;
 
+    let finished = false;
     const finish = (result: { restored: boolean; message: string }) => {
-      window.iapPurchaseInitiated = false;
+      if (finished) return;
+      finished = true;
+      restoresInProgress = Math.max(0, restoresInProgress - 1);
       resolve(result);
     };
 
@@ -717,9 +856,9 @@ export function restorePurchases(): Promise<{ restored: boolean; message: string
         if (store.restorePurchases && typeof store.restorePurchases === 'function') {
           noopLog('[IAP] Calling store.restorePurchases() and awaiting completion...');
           await store.restorePurchases();
-        } else if (store.refresh && typeof store.refresh === 'function') {
-          noopLog('[IAP] restorePurchases() unavailable, falling back to store.refresh()...');
-          await store.refresh();
+        } else if (store.update && typeof store.update === 'function') {
+          noopLog('[IAP] restorePurchases() unavailable, falling back to store.update()...');
+          await store.update();
         } else {
           return { restored: false, message: "Restore isn't available on this device." };
         }
@@ -740,9 +879,10 @@ export function restorePurchases(): Promise<{ restored: boolean; message: string
             if (!receiptData) continue;
 
             noopLog('[IAP] Validating restored Google purchase for product:', id);
-            const { valid, active, error } = await validateReceiptWithServer(
+            const { valid, active, error, transient } = await validateReceiptWithServer(
               user.id, id, transaction?.transactionId, receiptData, purchaseToken
             );
+            if (transient) restoreValidationTransient = true;
             if (valid && active) {
               try { localStorage.removeItem('driplove_iap_user_id'); } catch (e) {}
               return { restored: true, message: 'Your Premium is back.' };
@@ -772,14 +912,22 @@ export function restorePurchases(): Promise<{ restored: boolean; message: string
         }
 
         noopLog('[IAP] Validating restored Apple receipt...');
-        const { valid, active, error } = await validateReceiptWithServer(user.id, '', undefined, receiptData);
+        const { valid, active, error, transient } = await validateReceiptWithServer(user.id, '', undefined, receiptData);
+        if (transient) restoreValidationTransient = true;
         if (valid && active) {
           try { localStorage.removeItem('driplove_iap_user_id'); } catch (e) {}
+          clearIapPending();
           return { restored: true, message: 'Your Premium is back.' };
         }
         const message = extractValidationErrorMessage(error);
         if (message && message.toLowerCase().includes('already linked')) {
           return { restored: false, message };
+        }
+        // Our server could not be reached: that says nothing about the
+        // subscription, so never tell a paying member it "may have ended"
+        // (same wording as the Google Play restore).
+        if (transient) {
+          return { restored: false, message: "We couldn't reach our server. Your purchase is safe - please try again in a moment." };
         }
         return { restored: false, message: NOT_FOUND_MESSAGE };
       } catch (error) {
@@ -788,7 +936,20 @@ export function restorePurchases(): Promise<{ restored: boolean; message: string
       }
     };
 
-    const result = await Promise.race([doRestore(), safetyTimeout]);
+    // The restore routine is the only place that finishes the transactions the
+    // store approved during the restore - after its own validation, and not
+    // when our server could not be reached (they then stay unfinished, so the
+    // store redelivers them on a later launch).
+    const runRestore = async () => {
+      try {
+        return await doRestore();
+      } finally {
+        const queued = restoreApprovedQueue.splice(0);
+        if (!restoreValidationTransient) queued.forEach(finishTransaction);
+      }
+    };
+
+    const result = await Promise.race([runRestore(), safetyTimeout]);
     finish(result);
   });
 }

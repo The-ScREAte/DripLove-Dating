@@ -5,6 +5,8 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { isServiceRoleRequest } from '../_shared/caller-auth.ts'
+import { GOOGLE_SUBSCRIPTION_IDS, periodForProduct, tierForProduct } from '../_shared/premium-plans.ts'
+import { tierColumnFields } from '../_shared/tier-column.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
@@ -127,6 +129,63 @@ async function getAndroidPublisherAccessToken(): Promise<string> {
   return await generateAccessToken(serviceAccount, 'https://www.googleapis.com/auth/androidpublisher')
 }
 
+interface GoogleSubscriptionState {
+  expiryTimeMillis: number
+  startTimeMillis: number
+  autoRenewing: boolean
+  /** The product Google confirmed for this token (v2 line item). Unset on the v3 fallback, which answers for any id. */
+  productId?: string
+  /** Google ended this token because a newer purchase replaced it (plan switch): its end is not the member's end. */
+  replaced: boolean
+}
+
+// v2 (token-only) first: lineItems[0].productId is Google's own word on the product, so a Gold token is never read as
+// Silver because premium_monthly happened to be tried first. v3 over the known ids is only the fallback, and then the
+// tier is left as it is.
+async function fetchGoogleSubscription(accessToken: string, purchaseToken: string): Promise<GoogleSubscriptionState | null> {
+  const base = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${GOOGLE_PACKAGE_NAME}/purchases`
+  const headers = { Authorization: `Bearer ${accessToken}` }
+
+  try {
+    const response = await fetch(`${base}/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}`, { headers })
+    if (response.ok) {
+      const data = await response.json()
+      const firstLineItem = Array.isArray(data.lineItems) ? data.lineItems[0] : null
+      const expiryMs = firstLineItem?.expiryTime ? Date.parse(firstLineItem.expiryTime) : NaN
+      const startTime = data.startTime ?? firstLineItem?.startTime
+      const startMs = startTime ? Date.parse(startTime) : NaN
+      return {
+        expiryTimeMillis: expiryMs,
+        startTimeMillis: startMs,
+        autoRenewing: firstLineItem?.autoRenewingPlan?.autoRenewEnabled === true,
+        productId: typeof firstLineItem?.productId === 'string' && firstLineItem.productId ? firstLineItem.productId : undefined,
+        replaced: !!data.canceledStateContext?.replacementCancellation,
+      }
+    }
+    console.warn(`[GOOGLE-SYNC] v2 lookup: ${response.status}`)
+  } catch (err) {
+    console.warn('[GOOGLE-SYNC] v2 lookup failed:', err)
+  }
+
+  for (const subscriptionId of GOOGLE_SUBSCRIPTION_IDS) {
+    try {
+      const response = await fetch(`${base}/subscriptions/${encodeURIComponent(subscriptionId)}/tokens/${encodeURIComponent(purchaseToken)}`, { headers })
+      if (response.ok) {
+        const data = await response.json()
+        return {
+          expiryTimeMillis: Number(data.expiryTimeMillis),
+          startTimeMillis: Number(data.startTimeMillis),
+          autoRenewing: data.autoRenewing === true,
+          replaced: data.cancelReason === 2,
+        }
+      }
+    } catch (err) {
+      console.warn(`[GOOGLE-SYNC] v3/${subscriptionId} lookup failed:`, err)
+    }
+  }
+  return null
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders })
@@ -144,7 +203,7 @@ serve(async (req) => {
     // Get all active Google Play subscriptions
     const { data: subscriptions, error: fetchError } = await supabase
       .from('user_subscriptions')
-      .select('user_id, provider_transaction_id, expires_at, plan_name, status')
+      .select('user_id, provider_transaction_id, expires_at, starts_at, plan_name, status, payment_attempts')
       .eq('payment_method', 'google')
       .in('status', ['active', 'payment_pending', 'cancelled'])
     
@@ -177,22 +236,8 @@ serve(async (req) => {
           continue
         }
         
-        // Try both subscription IDs
-        const subscriptionIds = ['premium_monthly', 'monthly', 'premium_gold']
-        let googleData: any = null
-        
-        for (const subscriptionId of subscriptionIds) {
-          const url = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${GOOGLE_PACKAGE_NAME}/purchases/subscriptions/${subscriptionId}/tokens/${purchaseToken}`
-          
-          const response = await fetch(url, {
-            headers: { Authorization: `Bearer ${accessToken}` },
-          })
-          
-          if (response.ok) {
-            googleData = await response.json()
-            break
-          }
-        }
+        const googleData = await fetchGoogleSubscription(accessToken, purchaseToken)
+        const verifiedSubscriptionId: string | null = googleData?.productId ?? null
         
         if (!googleData) {
           console.warn(`[GOOGLE-SYNC] Could not verify subscription for user ${sub.user_id}`)
@@ -200,9 +245,9 @@ serve(async (req) => {
           continue
         }
         
-        const expiryTimeMillis = Number(googleData.expiryTimeMillis)
-        const startTimeMillis = Number(googleData.startTimeMillis)
-        const autoRenewing = googleData.autoRenewing === true
+        const expiryTimeMillis = googleData.expiryTimeMillis
+        const startTimeMillis = googleData.startTimeMillis
+        const autoRenewing = googleData.autoRenewing
         
         if (!Number.isFinite(expiryTimeMillis)) {
           console.warn(`[GOOGLE-SYNC] Invalid expiry time for user ${sub.user_id}`)
@@ -216,6 +261,22 @@ serve(async (req) => {
           : sub.starts_at || new Date().toISOString()
         
         const isActive = expiryTimeMillis > Date.now()
+
+        if (!isActive) {
+          // Plan switch: Google ended this token because a newer purchase replaced it. That is not the member's end; the
+          // replacing token's webhook / validation moves the row onto it.
+          if (googleData.replaced) {
+            console.warn(`[GOOGLE-SYNC] 🛡️ Skipping downgrade for user ${sub.user_id}: Google reports this token was replaced by a newer purchase`)
+            continue
+          }
+          // SAFEGUARD (same as the webhook's EXPIRED handler): never downgrade while our DB still shows time remaining;
+          // the hourly subscription-checker / handle_subscription_expiry reconcile once it has passed.
+          const dbExpiryMs = sub.expires_at ? new Date(sub.expires_at).getTime() : NaN
+          if (Number.isFinite(dbExpiryMs) && dbExpiryMs > Date.now()) {
+            console.warn(`[GOOGLE-SYNC] 🛡️ Skipping downgrade for user ${sub.user_id}: DB expires_at=${sub.expires_at} still in future`)
+            continue
+          }
+        }
         
         // Update database if status changed
         const dbExpiresAt = new Date(sub.expires_at).getTime()
@@ -232,6 +293,10 @@ serve(async (req) => {
             .update({
               status: newStatus,
               plan_name: newPlanName,
+              // tier + billing period of the product Google confirmed for this token (v2 only; left as is otherwise)
+              ...(isActive && verifiedSubscriptionId
+                ? await tierColumnFields(supabase, tierForProduct(verifiedSubscriptionId), periodForProduct(verifiedSubscriptionId))
+                : {}),
               expires_at: expiresAt,
               starts_at: startsAt,
               next_billing_date: isActive ? expiresAt : null,

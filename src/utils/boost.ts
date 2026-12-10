@@ -1,9 +1,15 @@
 // Boost - pure helpers (no React, no network) so they can be unit tested.
 
-/** Free boost length (backend: one per day). */
-export const FREE_BOOST_MINUTES = 15;
-/** Premium boost length (back to back, one at a time). */
-export const PREMIUM_BOOST_MINUTES = 20;
+import { FREE_BOOST_MIN, GOLD_BOOST_MIN, SILVER_BOOST_MIN } from '@/constants/premiumPlans';
+
+// Boost lengths come from src/constants/premiumPlans.ts (one source). The server's get_my_boost / activate_boost send the
+// real length (duration_minutes); these are only the fallbacks until it answers.
+/** Free: 15 minutes, once a day. */
+export const FREE_BOOST_MINUTES = FREE_BOOST_MIN;
+/** Silver: 15 minutes, any time (back to back, one at a time). Kept under its old name: "premium" = any paid member. */
+export const PREMIUM_BOOST_MINUTES = SILVER_BOOST_MIN;
+/** Gold: 30 minutes, any time. */
+export const GOLD_BOOST_MINUTES = GOLD_BOOST_MIN;
 
 /** "14:59" under an hour, "1:02:03" above; never negative. */
 export function formatBoostClock(ms: number): string {

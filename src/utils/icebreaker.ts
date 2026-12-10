@@ -3,16 +3,17 @@
 // only decides what to SHOW. Kept pure so it is unit-tested.
 
 import { vibeLabel } from '@/constants/vibe';
+import { FREE_HELLOS, GOLD_HELLOS, SILVER_HELLOS } from '@/constants/premiumPlans';
 
 export const ICEBREAKER_MAX_LEN = 280;
 
 export interface IcebreakerQuota {
   isPremium: boolean;
-  /** First hellos per 7-day window (10). null only if unknown. */
+  /** First hellos per 7-day window (Free 5, Silver 15, Gold 25; the server decides). null only if unknown. */
   limit: number | null;
   used: number;
   remaining: number | null;
-  /** When the current 7-day window ends and the allowance renews to a fresh 10 (null = no window running yet). */
+  /** When the current 7-day window ends and the allowance renews to a fresh full set (null = no window running yet). */
   resetsAt?: string | null;
 }
 
@@ -23,7 +24,7 @@ export type IcebreakerAction = 'hidden' | 'send' | 'sent' | 'say_hi' | 'renewing
  *  hidden  - backend not available (migration not applied) or it is your own profile
  *  say_hi  - you're already matched: open the chat instead
  *  sent    - you already have an open icebreaker to them
- *  renewing - this week's 10 are used up: the button stays, tapping it says when the week renews
+ *  renewing - this week's hellos are used up: the button stays, tapping it says when the week renews
  *  send    - normal state (also while the status is still loading, so the button never flickers)
  */
 export function icebreakerAction(input: {
@@ -43,7 +44,7 @@ export function icebreakerAction(input: {
 
 /**
  * The chances indicator is a heart and a NUMBER (no sentence on screen). Screen readers still get words.
- *  left - count > 0 (of 10 this week)
+ *  left - count > 0 (of this week's allowance)
  *  none - used up until the week renews
  */
 export type ChancesDisplay = { kind: 'unknown' } | { kind: 'left'; count: number; limit: number | null } | { kind: 'none'; premium: boolean };
@@ -86,12 +87,22 @@ export const FREE_OPENERS: Record<string, string> = {
 };
 export const FREE_OPENER_IDS = Object.keys(FREE_OPENERS);
 
-/** First hellos per 7-day window. The week renews to a fresh 10 (unused ones are not added on). The server is the
- *  authority; this only fills the number in while the backend isn't reachable. */
-export const WEEKLY_CHANCES = 10;
+/** Which plan a member is on, for the hellos allowance. */
+export type HelloTier = 'free' | 'silver' | 'gold';
+
+/** First hellos per 7-day window for a plan (Free 5, Silver 15, Gold 25). The week renews to a fresh full set (unused ones
+ *  are not added on). The server is the authority; this only fills the number in while the backend isn't reachable. */
+export const weeklyHellos = (tier: HelloTier): number => (tier === 'gold' ? GOLD_HELLOS : tier === 'silver' ? SILVER_HELLOS : FREE_HELLOS);
+/** Free members' weekly allowance (kept for callers that only know the base number). */
+export const WEEKLY_CHANCES = FREE_HELLOS;
 /** How long the other person has to answer. */
 export const ICEBREAKER_REPLY_HOURS = 24;
-export const defaultQuota = (isPremium: boolean): IcebreakerQuota => ({ isPremium, limit: WEEKLY_CHANCES, used: 0, remaining: WEEKLY_CHANCES, resetsAt: null });
+/** A starting quota for a plan. A bare `true` (paid, tier unknown) means Silver; `false` means Free. */
+export const defaultQuota = (tier: HelloTier | boolean): IcebreakerQuota => {
+  const t: HelloTier = tier === true ? 'silver' : tier === false ? 'free' : tier;
+  const limit = weeklyHellos(t);
+  return { isPremium: t !== 'free', limit, used: 0, remaining: limit, resetsAt: null };
+};
 type Tr = (key: string, fallback: string, options?: Record<string, unknown>) => string;
 
 /**

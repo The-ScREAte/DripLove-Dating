@@ -10,6 +10,10 @@ import {
   PolicyLink,
 } from '@/components/legal/LegalPage';
 import { COMPANY, LEGAL_LAST_UPDATED } from '@/components/legal/legalInfo';
+import {
+  FREE_BOOST_MIN, FREE_HELLOS, FREE_SWIPES, FREE_UNDOS, GOLD_BOOST_MIN, GOLD_COUNTRIES, GOLD_HELLOS,
+  SILVER_BOOST_MIN, SILVER_COUNTRIES, SILVER_HELLOS, SILVER_LIKERS, SILVER_SWIPES, SILVER_UNDOS,
+} from '@/constants/premiumPlans';
 
 interface TermsOfServiceProps {
   onBack: () => void;
@@ -225,11 +229,19 @@ const TermsOfService = ({ onBack }: TermsOfServiceProps) => {
       {/* ------------------------------------------------------------------ */}
       <LegalPart numeral="IV" title="Paid Services and Programs">
         <LegalSection number={13} title="Premium Subscriptions">
+          {/* LEGAL READ ADVISED: the plan features and limits below mirror src/constants/premiumPlans.ts. Have counsel review
+              this clause before it goes live, and keep it in step with the plan numbers whenever they change. */}
           <p>
-            DripLove Premium is an optional paid subscription that currently includes unlimited daily swipes,
-            unlimited reverse dislikes, the ability to see every member who liked you, reduced advertising, access to
-            up to four (4) additional countries and priority support. Features are subject to change.
+            DripLove Premium is an optional paid monthly subscription offered in two tiers, Silver and Gold. Features
+            and limits vary by tier and may change.
           </p>
+          <LegalList
+            items={[
+              `Silver currently includes up to ${SILVER_SWIPES} swipes a day, up to ${SILVER_UNDOS} undos a day, the ability to see your latest ${SILVER_LIKERS} likes, a ${SILVER_BOOST_MIN}-minute Boost at any time, up to ${SILVER_HELLOS} first hellos a week and up to ${SILVER_COUNTRIES} additional countries.`,
+              `Gold currently includes everything in Silver with unlimited swipes and undos, the ability to see every member who liked you, a ${GOLD_BOOST_MIN}-minute Boost at any time, up to ${GOLD_HELLOS} first hellos a week, up to ${GOLD_COUNTRIES} additional countries and priority placement in discovery.`,
+              `Free accounts currently include up to ${FREE_SWIPES} swipes a day, ${FREE_UNDOS} undos a day, ${FREE_HELLOS} first hellos a week and one ${FREE_BOOST_MIN}-minute Boost a day.`,
+            ]}
+          />
           <LegalList
             items={[
               "Payments are processed by the Apple App Store, Google Play or Paystack, according to where you subscribe, and are subject to that provider's terms.",

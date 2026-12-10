@@ -74,7 +74,7 @@ export function initBoostLiveActivityBridge(overrides: Partial<BoostLiveActivity
     if (!b.endsAt || b.endsAt <= d.now()) return;
     running = b.boostId;
     runningEndsAt = b.endsAt;
-    const minutes = b.kind === 'premium' ? PREMIUM_BOOST_MINUTES : FREE_BOOST_MINUTES;
+    const minutes = b.durationMinutes || (b.kind === 'premium' ? PREMIUM_BOOST_MINUTES : FREE_BOOST_MINUTES);
     const startedAt = Math.min(d.now(), b.endsAt - minutes * 60_000);
     quiet(
       d.plugin.start({

@@ -1,0 +1,54 @@
+/* The Premium page is meant to fit one screen with no scrolling. It is roomy on tall phones and tightens step by step as the
+   screen gets shorter (by viewport height, so it also covers small phones, split windows and landscape tablets). */
+
+.prem-head { margin-bottom: 1.25rem; }
+.prem-toggle { margin-bottom: 0.75rem; }
+.prem-toggle button { height: 2.25rem; }
+.prem-card { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+.prem-cta-wrap { margin-top: 0.75rem; }
+.prem-compare { margin-top: 0.75rem; }
+.prem-compare { flex: 1 1 auto; max-height: 28rem; }
+/* tall screens: the list grows to use the free height, rows share it evenly and the text is larger */
+.prem-compare-list > li { flex: 1 1 0; max-height: 4.5rem; }
+.prem-compare-row { padding: 0.625rem 1rem; }
+.prem-row-name { font-size: 14px; }
+.prem-row-free { font-size: 12.5px; }
+.prem-row-val { font-size: 14px; }
+.prem-closing { margin-top: 1.25rem; }
+.prem-foot { margin-top: 1rem; }
+
+@media (max-height: 940px) {
+  /* the "Gold: ..." hints under the Silver values only when there is room for them */
+  .prem-goldhint { display: none; }
+  .prem-head { margin-bottom: 0.75rem; }
+  .prem-compare-row { padding-top: 0.45rem; padding-bottom: 0.45rem; }
+  .prem-closing { margin-top: 0.75rem; }
+  .prem-foot { margin-top: 0.5rem; }
+}
+
+@media (max-height: 860px) {
+  .prem-row-name { font-size: 13px; }
+  .prem-row-free { font-size: 12px; }
+  .prem-row-val { font-size: 13px; }
+  .prem-head { margin-bottom: 0.5rem; }
+  .prem-toggle { margin-bottom: 0.5rem; }
+  .prem-toggle button { height: 2rem; }
+  .prem-card { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+  .prem-cta-wrap, .prem-compare { margin-top: 0.5rem; }
+  .prem-compare-row { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+  .prem-closing { margin-top: 0.5rem; }
+}
+
+@media (max-height: 760px) {
+  .prem-row-name { font-size: 12px; }
+  .prem-row-free, .prem-row-val { font-size: 11px; }
+  .prem-card-sub, .prem-closing { display: none; }
+  .prem-compare-row { padding-top: 0.15rem; padding-bottom: 0.15rem; }
+}
+
+@media (max-height: 660px) {
+  .prem-card { padding-top: 0.3rem; padding-bottom: 0.3rem; }
+  .prem-cta-wrap button { height: 2.5rem; }
+  .prem-compare-row { padding-top: 0; padding-bottom: 0; }
+  .prem-foot { margin-top: 0.25rem; }
+}

@@ -303,8 +303,8 @@
     "noNewUpdates": "لا توجد تحديثات جديدة.",
     "dobChangeNote": "تريد تغيير تاريخ ميلادك؟ تواصل مع الدعم.",
     "unlockCountries": "فتح دول أخرى",
-    "unlockCountriesDescription": "اختر حتى 3 دول إضافية (Premium).",
-    "unlockCountriesInfo": "يتيح لك Premium اكتشاف أشخاص في حتى 3 دول إضافية.",
+    "unlockCountriesDescription": "اختر حتى {{count}} دول إضافية للتعرف على أشخاص فيها.",
+    "unlockCountriesInfo": "اكتشف أشخاصًا في حتى {{count}} دول إضافية إلى جانب دولتك.",
     "selectedCountries": "المحددة",
     "yourCountry": "بلدك",
     "currentlyUnlocked": "المفتوحة حاليًا",
@@ -313,7 +313,7 @@
     "countriesUnlocked": "تم فتح الدول",
     "countriesUnlockedDescription": "سترى الآن أشخاصًا من هذه الدول في DripCheck.",
     "errorSavingCountries": "تعذّر حفظ دولك. يرجى المحاولة مرة أخرى.",
-    "countriesLimitReached": "هذه 3 دول، وهو الحد الأقصى. أزل واحدة لاختيار أخرى.",
+    "countriesLimitReached": "هذه {{count}} دول، وهو الحد الأقصى. أزل واحدة لاختيار أخرى.",
     "approximateLocation": "موقع تقريبي",
     "approximateLocationDescription": "لم نتمكن من تحديد مدينتك بدقة. ستظل ترى أشخاصًا في منطقتك.",
     "locationRequired": "الموقع مطلوب",
@@ -321,7 +321,11 @@
     "languages": "اللغات",
     "pets": "الحيوانات الأليفة",
     "socialMedia": "وسائل التواصل الاجتماعي",
-    "advertisement": "إعلان"
+    "advertisement": "إعلان",
+    "countriesLimitReachedSilver": "هذه {{count}} دول. مع Gold يمكنك إضافة {{gold}}.",
+    "seeGold": "عرض Gold",
+    "loveWithoutBorders": "حب بلا حدود",
+    "unlockCountriesUpsell": "يضيف Silver {{silver}} دول إضافية، ويضيف Gold {{gold}}."
   },
   "discover": {
     "discover": "DripCheck",
@@ -357,10 +361,14 @@
     "nopeOverlay": "لا",
     "outOfSwipes": {
       "title": "انتهت عمليات التمرير لهذا اليوم!",
-      "freeUserMessage": "يحصل المستخدمون المجانيون على 20 تمريرة يوميًا. عد غدًا أو قم بالترقية إلى بريميوم للحصول على تمريرات غير محدودة!",
+      "freeUserMessage": "تتجدد سحباتك غدًا. توفر لك Silver ‏{{silver}} يوميًا، أما Gold فبلا حد.",
       "premiumUserMessage": "تحديث تطابقاتك...",
       "upgradeButton": "الترقية إلى بريميوم",
-      "okButton": "حسنًا"
+      "okButton": "حسنًا",
+      "silverTitle": "هذه سحباتك الـ {{count}} لليوم",
+      "silverMessage": "Gold بلا حد يومي.",
+      "seePlans": "عرض الباقات",
+      "goGold": "انتقل إلى Gold"
     },
     "welcomeToPremium": {
       "title": "مرحبًا بك في بريميوم!",
@@ -441,15 +449,22 @@
       "sharedInterest": "كلاكما يحب {{interest}}",
       "youBothLike": "كلاكما يحب"
     },
-    "upgradeForMoreCountries": "انتقل إلى Premium لتتعرّف على أشخاص في حتى 3 دول إضافية، مع تمريرات غير محدودة.",
-    "upgradeForMoreCountriesButton": "افتح المزيد من الدول",
     "energyHint": "الأهداف نفسها وشخصية متقاربة. الأقرب أولاً",
     "modeEnergy": "طاقتي",
     "emptyEnergyTitle": "لا توجد تطابقات طاقة الآن",
     "emptyEnergyDesc": "عد قريبًا. ينضم أشخاص جدد كل يوم.",
     "energyNeedsProfileTitle": "أخبرنا عن طاقتك",
     "energyNeedsProfileDesc": "حدّد هدفك وشخصيتك في ملفك الشخصي لتتعرّف على من يناسبك.",
-    "energyNeedsProfileCta": "تحديد شخصيتي"
+    "energyNeedsProfileCta": "تحديد شخصيتي",
+    "undoLimit": {
+      "title": "بلغت الحد اليومي",
+      "free": "استخدمت {{count}} تراجعات اليوم. تتيح Silver ‏{{silver}} يوميًا، وGold بلا حد.",
+      "silver": "استخدمت {{count}} تراجعات اليوم. Gold بلا حد."
+    },
+    "moreCountries": {
+      "free": "تضيف Silver ‏{{silver}} دول، وتضيف Gold ‏{{gold}}.",
+      "silver": "تضيف Gold حتى {{gold}} دول."
+    }
   },
   "matches": {
     "matches": "التطابقات",
@@ -499,7 +514,9 @@
     "teaserHint_few": "{{count}} أشخاص أعجبوا بك. انتقل إلى Premium لتعرف من هم وتبادلهم الإعجاب.",
     "teaserHint_many": "{{count}} شخصًا أعجبوا بك. انتقل إلى Premium لتعرف من هم وتبادلهم الإعجاب.",
     "teaserHint_other": "{{count}} شخص أعجبوا بك. انتقل إلى Premium لتعرف من هم وتبادلهم الإعجاب.",
-    "likedYouWhen": "أعجب بك {{when}}"
+    "likedYouWhen": "أعجب بك {{when}}",
+    "silverCap": "آخر {{count}} إعجابًا لك",
+    "seeAllGold": "شاهد الكل مع Gold"
   },
   "chat": {
     "messages": "الرسائل",
@@ -648,7 +665,8 @@
       "unlimitedSwipes": {
         "name": "تمريرات يومية غير محدودة",
         "free": "15-20 per day",
-        "premium": "غير محدود"
+        "premium": "غير محدود",
+        "freeCount": "{{count}} يوميًا"
       },
       "reverseDislikes": {
         "name": "عكس عدم الإعجاب",
@@ -729,7 +747,9 @@
       "renewalStore": "يتجدد شهريًا بسعر {{price}} حتى تلغيه. يمكنك الإلغاء في أي وقت من إعدادات {{store}}.",
       "renewalWeb": "يتجدد كل 30 يومًا بسعر {{price}} حتى تلغيه. يمكنك الإلغاء في أي وقت من ملفك الشخصي.",
       "terms": "شروط الاستخدام",
-      "privacy": "سياسة الخصوصية"
+      "privacy": "سياسة الخصوصية",
+      "renewalStoreWeek": "يتجدد كل أسبوع بسعر {{price}} حتى تلغي. يمكنك الإلغاء في أي وقت من إعدادات {{store}}.",
+      "renewalWebWeek": "يتجدد كل 7 أيام بسعر {{price}} حتى تلغي. يمكنك الإلغاء في أي وقت من ملفك الشخصي."
     },
     "paymentIssue": {
       "title": "مشكلة في الدفع",
@@ -741,11 +761,11 @@
     "plans": {
       "silver": {
         "name": "فضي",
-        "tagline": "جميع ميزات بريميوم"
+        "tagline": "المزيد من السحبات والتراجع والتحيات"
       },
       "gold": {
         "name": "ذهبي",
-        "tagline": "كل ما في الفضي وأكثر"
+        "tagline": "سحبات غير محدودة ومزايا حصرية"
       },
       "perMonth": "شهريًا",
       "bestValue": "الأكثر شعبية",
@@ -754,8 +774,62 @@
       },
       "freeThen": "{{days}} مجانًا، ثم {{price}}",
       "trial": "تجربة مجانية",
-      "choose": "اختر خطتك"
-    }
+      "choose": "اختر خطتك",
+      "subtitle": "اختر خطتك. يمكنك الإلغاء في أي وقت.",
+      "continue": "المتابعة بخطة {{plan}}",
+      "compare": "ما الذي يتضمنه",
+      "free": "مجاني",
+      "premium": "بريميوم",
+      "goldHint": "ذهبي: {{value}}",
+      "perDay": "{{price}} يوميًا",
+      "thenPrice": "ثم {{price}} شهريًا · يمكنك الإلغاء في أي وقت",
+      "buttonSub": "{{price}} شهريًا · يمكنك الإلغاء في أي وقت",
+      "upgradeToGold": "الترقية إلى Gold",
+      "perWeek": "أسبوعيًا",
+      "buttonSubWeek": "{{price}} أسبوعيًا · يمكنك الإلغاء في أي وقت",
+      "thenPriceWeek": "ثم {{price}} أسبوعيًا · يمكنك الإلغاء في أي وقت",
+      "loading": "جارٍ تحميل الباقات",
+      "cancelAnytime": "يمكنك الإلغاء في أي وقت",
+      "chip": {
+        "swipes": "سحبات غير محدودة",
+        "boost": "تعزيز {{count}} دقيقة",
+        "hellos": "{{count}} تحية أسبوعيًا",
+        "countries": "{{count}} دول",
+        "priority": "أولوية"
+      }
+    },
+    "compare": {
+      "perWeek": "{{count}} أسبوعيًا",
+      "countriesGold": "حتى 6 دول إضافية",
+      "hellosName": "رسائل مرحبًا",
+      "priorityName": "أولوية الظهور",
+      "priorityGold": "تظهر أبكر",
+      "more": "بالإضافة إلى Circle Up والبحث المصفّى والدعم ذي الأولوية وكل الميزات القادمة.",
+      "boostDaily": "{{count}} د، يوميًا",
+      "boostAny": "{{count}} د، في أي وقت",
+      "latest": "آخر {{count}}",
+      "countriesN": "{{count}} إضافية",
+      "yes": "نعم"
+    },
+    "already": {
+      "gold": "أنت على Gold",
+      "silver": "أنت على Silver",
+      "premium": "أنت على Premium",
+      "ends": "ينتهي في {{date}}",
+      "renews": "يتجدد في {{date}}"
+    },
+    "upgradeGold": {
+      "subtitle": "أنت على Silver. يفتح Gold المزيد."
+    },
+    "period": {
+      "choose": "الفوترة",
+      "week": "أسبوعي",
+      "month": "شهري",
+      "save": "وفّر {{percent}}٪"
+    },
+    "heart": "استثمر في الحب، وسيجدك الحب.",
+    "closing": "كل قصة حب عظيمة تبدأ بـ«مرحباً» شجاعة.",
+    "also": "يشمل أيضًا"
   },
   "notifications": {
     "notifications": "الإشعارات",
@@ -1724,7 +1798,7 @@
     "unlockTitle": "عضو في {{circle}}",
     "unlockTitleMany": "انضم إلى الكثير من الأعضاء في {{circle}}",
     "unlockBody": "افتح هذه الدائرة لتتعرّف على الأعضاء الذين يناسبون ما تبحث عنه تمامًا.",
-    "unlockCta": "افتح مع بريميوم",
+    "unlockCta": "افتح مع Silver",
     "unlockCtaTrial": "ابدأ التجربة المجانية",
     "maybeLater": "ربما لاحقًا",
     "lockedCardTitle": "افتح لتشاهد",
@@ -1740,10 +1814,10 @@
     "newPicksInMinutes": "اختيارات جديدة خلال {{count}} د",
     "luckySwipeUsed": "استخدمت تمريرتك المحظوظة!",
     "seeMoreTrial": "ابدأ تجربة مجانية لرؤية المزيد الآن",
-    "seeMorePremium": "انتقل إلى Premium لرؤية المزيد الآن",
+    "seeMorePremium": "اشترك في Silver لترى المزيد الآن",
     "nobodyNew": "لا يوجد أحد جديد لعرضه الآن.",
     "meetMoreTitle": "تعرّف على المزيد من الأشخاص",
-    "meetMoreBody": "انتقل إلى Premium لإضافة المزيد من الدول",
+    "meetMoreBody": "اشترك في Silver لإضافة المزيد من الدول",
     "refilling": "جارٍ التعبئة",
     "moreComing": "المزيد قادم",
     "seenEveryone": "لقد شاهدت الجميع حاليًا.",
@@ -1753,7 +1827,11 @@
     "emptyPoolCta": "تغيير مسافتي",
     "keepBrowsing": "واصل التصفح",
     "backToCircle": "العودة إلى Circle",
-    "upgradeCta": "الترقية إلى Premium"
+    "upgradeCta": "الترقية إلى Premium",
+    "outOfLikesBody": "استخدمت كل {{count}} إعجابات Circle لليوم. ستتجدد غدًا.",
+    "outOfLikesBodyUpsell": "استخدمت كل {{count}} إعجابات Circle لليوم. ستتجدد غدًا، أو احصل على {{paid}} يوميًا مع Silver.",
+    "emptyUpsell": "يتيح لك Silver إضافة المزيد من الدول والتعرف على المزيد من الأشخاص.",
+    "unlockMoreCountries": "افتح المزيد من الدول"
   },
   "icebreaker": {
     "errors": {
@@ -1862,7 +1940,9 @@
       "title": "استخدمت كل الـ {{limit}} هذا الأسبوع",
       "body": "{{limit}} تحيات جديدة بعد {{time}}.",
       "bodyNoTime": "{{limit}} تحيات جديدة كل 7 أيام.",
-      "ok": "حسنًا"
+      "ok": "حسنًا",
+      "upsellFree": "Silver: {{silver}} تحية في الأسبوع. Gold: {{gold}}.",
+      "upsellGold": "Gold: {{gold}} في الأسبوع."
     },
     "notAvailable": "غير متاح بعد. حاول لاحقًا."
   },
@@ -1924,7 +2004,7 @@
       "ready": "عزّز ملفك الشخصي",
       "active": "التعزيز مفعّل",
       "waiting": "التعزيز المجاني التالي بعد {{time}}",
-      "upsell": "عزّز في أي وقت مع Premium",
+      "upsell": "عزّز في أي وقت مع Silver",
       "activeLeft": "التعزيز مفعّل، متبقٍ {{time}}",
       "minutes_zero": "{{count}} دقائق",
       "minutes_one": "{{count}} دقيقة",
@@ -1948,9 +2028,9 @@
       "activeTitle": "ملفك معزَّز",
       "activeBody": "يظهر ملفك أولاً في DripCheck حتى ينتهي المؤقت.",
       "premiumAgain": "يمكنك التعزيز مجددًا عند انتهائه.",
-      "freeNext": "تعزيزك المجاني التالي غدًا. مع Premium، عزّز في أي وقت.",
+      "freeNext": "تعزيزك المجاني التالي غدًا. عزّز في أي وقت مع Silver.",
       "ok": "حسنًا",
-      "getPremium": "احصل على Premium",
+      "getPremium": "عرض الباقات",
       "readyTitle": "عزّز ملفك الشخصي",
       "readyBody": "يظهر ملفك أولاً في DripCheck لمدة {{minutes}} دقيقة.",
       "tip": "نصيحة: يمرّر معظم الناس في المساء.",
@@ -1958,7 +2038,7 @@
       "error": "تعذّر بدء التعزيز. يرجى المحاولة مرة أخرى.",
       "waitTitle": "التعزيز المجاني التالي بعد {{time}}",
       "waitTitleSoon": "تعزيزك المجاني جاهز تقريبًا",
-      "waitBody": "يحصل الأعضاء المجانيون على تعزيز واحد مدته {{free}} دقيقة يوميًا. يمكن لأعضاء Premium التعزيز لمدة {{premium}} دقيقة في أي وقت.",
+      "waitBody": "مجاني: تعزيز واحد مدته {{free}} دقيقة يوميًا. Silver: {{silver}} دقيقة في أي وقت. Gold: {{gold}}.",
       "notNow": "ليس الآن",
       "likes_zero": "{{count}} إعجابات",
       "likes_one": "{{count}} إعجاب",
@@ -1973,7 +2053,9 @@
       "messages_many": "{{count}} رسالة",
       "messages_other": "{{count}} رسالة",
       "resultsBoth": "{{likes}} و{{messages}} حتى الآن",
-      "resultsOne": "{{what}} حتى الآن"
+      "resultsOne": "{{what}} حتى الآن",
+      "goldNudge": "تعزيزات Gold تدوم {{gold}} دقيقة.",
+      "goGold": "انتقل إلى Gold"
     },
     "win": {
       "badge": "من تعزيزك",
@@ -2222,6 +2304,16 @@
           "hint": "كن محددًا ودافئًا واسأل سؤالًا حقيقيًا."
         }
       }
+    }
+  },
+  "freeTrial": {
+    "title": "جرّب DripLove Silver مجانًا",
+    "features": {
+      "swipes": "{{count}} سحبة في اليوم",
+      "countries": "{{count}} دول إضافية",
+      "boost": "Boost في أي وقت",
+      "likers": "شاهد آخر {{count}} إعجابًا",
+      "filters": "فلاتر للعثور على النوع الذي يناسبك"
     }
   }
 }
