@@ -47,6 +47,8 @@ export interface PopupServices {
   onNavigateToVerify: () => void;
   /** Jump to Profile with a section open (used by "Explore overseas" after upgrading). */
   onNavigateToProfileSection: (section: string) => void;
+  /** Switch to the DripCheck (Discover) tab: "Start swiping" after upgrading. */
+  onNavigateToDiscover: () => void;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

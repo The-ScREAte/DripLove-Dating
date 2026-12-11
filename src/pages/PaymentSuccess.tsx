@@ -384,7 +384,7 @@ const PaymentSuccess: React.FC = () => {
       <PremiumUnlockedView
         tier={bought}
         state={ready ? 'ready' : 'confirming'}
-        onContinue={() => leave('/')}
+        onContinue={() => leave('/?tab=dripcheck')}
         onExplore={() => leave('/?tab=profile&premium=activated&open=countries')}
       />
     </div>

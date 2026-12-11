@@ -2168,6 +2168,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
           onNavigateToChat: handleNavigateToChat,
           onNavigateToVerify: handleNavigateToVerify,
           onNavigateToProfileSection: handleNavigateToProfileSection,
+          onNavigateToDiscover: handleNavigateToDiscover,
         }}
       /></TabErrorBoundary>
 

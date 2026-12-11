@@ -112,7 +112,7 @@ registerPopup<{ tier?: 'silver' | 'gold' }>(
       <PremiumUnlockedPopup
         expectedTier={payload?.tier === 'gold' ? 'gold' : 'silver'}
         userId={(services.currentUser?.id as string | undefined) ?? null}
-        onDone={() => { clearPurchaseCompletedFlags(); close('converted'); }}
+        onDone={() => { clearPurchaseCompletedFlags(); services.onNavigateToDiscover(); close('converted'); }}
         onExplore={() => {
           clearPurchaseCompletedFlags();
           services.onNavigateToProfileSection('location');
