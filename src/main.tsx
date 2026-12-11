@@ -54,6 +54,9 @@ initFeel();
 // this class, even before the Capacitor JS bridge finishes loading.
 if (getPlatformSync() === 'web') {
   document.documentElement.classList.add('platform-web');
+} else if (getPlatformSync() === 'ios' || getPlatformSync() === 'android') {
+  // lets CSS tune a few spacings per phone OS (e.g. the header's top gap, see --header-top-pad in index.css)
+  document.documentElement.classList.add(`platform-${getPlatformSync()}`);
 }
 
 // Motion tier, decided once before first paint (see src/motion.css):

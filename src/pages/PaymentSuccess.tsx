@@ -1,8 +1,6 @@
 
 import { COMPANY } from '@/components/legal/legalInfo';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { AlertCircle, ArrowLeft } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
@@ -327,69 +325,37 @@ const PaymentSuccess: React.FC = () => {
     );
   }
 
-  // Don't render anything if not authenticated (will redirect)
+  // Every step that is not "unlocked" uses the same clean screen as the apps' purchase overlay (same look, same wording).
   if (!isAuthenticated) {
     return (
-      <div className="min-h-fill flex flex-col items-center justify-center bg-gradient-to-br from-pink-400 via-purple-500 to-indigo-600 p-4">
-        <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full text-center border-4 border-yellow-300/60 relative">
-          <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-gradient-to-br from-yellow-300 to-yellow-500 rounded-full p-3 shadow-lg">
-            <AlertCircle className="w-14 h-14 text-white" />
-          </div>
-          <h1 className="text-3xl font-extrabold mb-3 mt-8 text-gray-900 tracking-tight">Please sign in</h1>
-          <div className="mb-6 text-gray-700 bg-yellow-50 p-4 rounded-lg border border-yellow-200">
-            {error || 'Sign in to see and confirm your payment.'}
-          </div>
-          <Button variant="premium" size="lg" className="w-full"
-            onClick={() => navigate('/')}
-          >
-            Go home
-          </Button>
-        </div>
+      <div className="min-h-fill bg-background">
+        <PremiumUnlockedView tier={bought} state="problem" title="Please sign in" message={error || 'Sign in to see and confirm your payment.'} onContinue={() => navigate('/')} />
       </div>
     );
   }
 
-  // Show error state with option to go back
   if (error && !upgrading && !upgradeSuccess) {
-    // "Payment confirmed. Premium is taking a little longer..." is a slow activation, not a failed payment: say so, and send the member
-    // back into the app (where Premium switches on by itself) instead of offering to "try again".
+    // "Payment confirmed. ..." is a slow activation, not a failed payment: offer to check again (never to pay again).
     const slowActivation = error.startsWith('Payment confirmed');
     return (
-  <div className="min-h-fill flex flex-col items-center justify-center bg-gradient-to-br from-red-400 via-pink-500 to-purple-600 p-4">
-        <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full text-center border-4 border-red-300/60 relative">
-          <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-gradient-to-br from-red-400 to-red-600 rounded-full p-3 shadow-lg">
-            <AlertCircle className="w-14 h-14 text-white" />
-          </div>
-          <h1 className="text-3xl font-extrabold mb-3 mt-8 text-gray-900 tracking-tight">{slowActivation ? 'Payment received' : 'Payment problem'}</h1>
-          <div className={slowActivation ? 'mb-6 text-amber-800 font-semibold bg-amber-50 p-4 rounded-lg border border-amber-200' : 'mb-6 text-red-600 font-semibold bg-red-50 p-4 rounded-lg border border-red-200'}>
-            {error}
-            {redirectCountdown && (
-              <div className="mt-2 text-sm text-gray-600">
-                Taking you home in {redirectCountdown}s...
-              </div>
-            )}
-          </div>
-          <div className="space-y-3">
-            {slowActivation && <Button variant="primary" className="w-full" onClick={() => { setError(null); setUpgrading(true); setCheckAttempt((value) => value + 1); }}>Check access again</Button>}
-            <Button variant="primary" size="lg" className="w-full"
-              onClick={() => navigate('/')}
-            >
-              <ArrowLeft className="w-5 h-5 mr-2" />
-              {slowActivation ? 'Back to DripLove' : 'Try again'}
-            </Button>
-            {/* on this white card the default (light-on-dark) "line" button was invisible */}
-            {!slowActivation && (
-              <Button variant="line" size="md" className="border-gray-300 text-gray-700 hover:bg-gray-100 hover:text-gray-900"
-                onClick={() => navigate('/')}
-              >
-                Go home
-              </Button>
-            )}
-          </div>
-          <div className="mt-6 text-xs text-gray-400">
-            Need help? Email {COMPANY.email} with your payment details.
-          </div>
-        </div>
+      <div className="min-h-fill bg-background">
+        {slowActivation ? (
+          <PremiumUnlockedView
+            tier={bought}
+            state="slow"
+            onContinue={() => navigate('/')}
+            onRetry={() => { setError(null); setUpgrading(true); setCheckAttempt((value) => value + 1); }}
+          />
+        ) : (
+          <PremiumUnlockedView
+            tier={bought}
+            state="problem"
+            title="Payment problem"
+            message={redirectCountdown ? `${error} Taking you home in ${redirectCountdown}s...` : error}
+            helpEmail={COMPANY.email}
+            onContinue={() => navigate('/')}
+          />
+        )}
       </div>
     );
   }

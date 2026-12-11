@@ -1,20 +1,24 @@
 import { useEffect } from 'react';
-import { Crown, Globe, ChevronRight, LoaderCircle } from 'lucide-react';
+import { AlertCircle, Crown, Globe, ChevronRight, LoaderCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { fireConfetti } from '@/utils/confetti';
 import { countriesFor, unlockedFeaturesFor, type BoughtTier } from '@/components/premium/unlockedFeatures';
 
-export type UnlockedState = 'confirming' | 'ready' | 'slow';
+export type UnlockedState = 'confirming' | 'ready' | 'slow' | 'problem';
 interface Props {
   tier: BoughtTier;
   state: UnlockedState;
   onContinue: () => void;
   onExplore?: () => void;
   onRetry?: () => void;
+  /** For state 'problem': what went wrong (the same clean screen is used for every non-success step on every platform). */
+  title?: string;
+  message?: string;
+  helpEmail?: string;
 }
 
 /** Celebrate only after server confirmation and all mounted entitlement consumers update. */
-export function PremiumUnlockedView({ tier, state, onContinue, onExplore, onRetry }: Props) {
+export function PremiumUnlockedView({ tier, state, onContinue, onExplore, onRetry, title, message, helpEmail }: Props) {
   useEffect(() => {
     if (state === 'ready') fireConfetti();
   }, [state]);
@@ -24,7 +28,7 @@ export function PremiumUnlockedView({ tier, state, onContinue, onExplore, onRetr
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center text-center" aria-live="polite">
           <span className="grid h-16 w-16 place-items-center rounded-full bg-primary/15 text-primary" aria-hidden="true">
-            {state === 'confirming' ? <LoaderCircle className="h-8 w-8 animate-spin" /> : <Crown className="h-8 w-8" />}
+            {state === 'confirming' ? <LoaderCircle className="h-8 w-8 animate-spin" /> : state === 'problem' ? <AlertCircle className="h-8 w-8" /> : <Crown className="h-8 w-8" />}
           </span>
           {state === 'confirming' && <>
             <h1 className="mt-4 text-2xl font-bold" role="status">Updating your access…</h1>
@@ -35,6 +39,13 @@ export function PremiumUnlockedView({ tier, state, onContinue, onExplore, onRetr
             <p className="mt-2 max-w-xs text-sm text-muted-foreground">We haven’t finished confirming your access. Check your connection and try checking again. Do not make another payment.</p>
             {onRetry && <Button className="mt-6 w-full" onClick={onRetry}><LoaderCircle className="mr-2 h-4 w-4" />Check access again</Button>}
             <Button variant="ghost" className="mt-2" onClick={onContinue}>Back to DripLove</Button>
+          </>}
+          {state === 'problem' && <>
+            <span className="sr-only">{title}</span>
+            <h1 className="mt-4 text-2xl font-bold">{title ?? 'Something went wrong'}</h1>
+            {message && <p className="mt-2 max-w-xs text-sm text-muted-foreground">{message}</p>}
+            <Button className="mt-6 w-full" onClick={onContinue}>Back to DripLove</Button>
+            {helpEmail && <p className="mt-4 text-xs text-muted-foreground">Need help? Email {helpEmail}</p>}
           </>}
           {state === 'ready' && <>
             <h1 className="mt-4 text-2xl font-bold">{gold ? "You're on Gold" : "You're on Silver"}</h1>

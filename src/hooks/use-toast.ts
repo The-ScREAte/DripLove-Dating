@@ -170,6 +170,20 @@ const shouldShowToast = (props: Toast): boolean => {
   return false
 }
 
+// The same message is never shown twice within a few seconds (a retry loop or a redelivered purchase used to stack the identical
+// pop-up again and again). A different message, or the same one later, shows as usual.
+const DUPLICATE_TOAST_WINDOW_MS = 5000
+const recentToasts = new Map<string, number>()
+const isDuplicateToast = (props: Toast): boolean => {
+  const key = `${getText(props.title)}|${getText(props.description)}`
+  if (key === "|") return false // nothing to compare (custom content)
+  const now = Date.now()
+  for (const [k, at] of recentToasts) if (now - at > DUPLICATE_TOAST_WINDOW_MS) recentToasts.delete(k)
+  if (recentToasts.has(key)) return true
+  recentToasts.set(key, now)
+  return false
+}
+
 function toast({ ...props }: Toast) {
   const id = genId()
   // A visible error is a bad moment - keeps the store-review engine quiet for a while.
@@ -182,7 +196,7 @@ function toast({ ...props }: Toast) {
     })
   const dismiss = () => dispatch({ type: "DISMISS_TOAST", toastId: id })
 
-  if (!shouldShowToast(props)) {
+  if (!shouldShowToast(props) || isDuplicateToast(props)) {
     return {
       id: id,
       dismiss,

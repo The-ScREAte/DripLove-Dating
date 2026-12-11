@@ -1808,7 +1808,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
                   // ceiling to match) gives a bit more clearance below the safe area
                   // on notched/Dynamic Island devices, where the header previously
                   // sat right at its edge.
-                  paddingTop: 'clamp(16px, calc(env(safe-area-inset-top, 16px) + 8px), 80px)',
+                  paddingTop: 'var(--header-top-pad)',
                   // Scales with viewport width instead of a fixed px-4 py-2, so a
                   // narrow/small-screen Android phone gets a proportionally smaller
                   // header instead of the same absolute padding as a large phone.
