@@ -4,9 +4,16 @@ import { Volume2, VolumeX, Vibrate } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { haptic, playSfxFromTap, hapticsEnabled, setHapticsEnabled, soundEnabled, setSoundEnabled, subscribeFeelPrefs } from '@/lib/feel';
 
-/** The pink-on / white-20-off colours, at a compact size: track 36x20, thumb 16, travel 16 (the track has a 2px border each side). */
+/**
+ * A compact switch: track 28x16, thumb 12 and WHITE (the shared Switch's thumb takes the theme background, which is dark
+ * navy and looks heavy on the pink track), travel 12. Pink when on, white/20 when off. NOTE the two colours are written as
+ * arbitrary values on purpose: index.css remaps every `bg-white` / `bg-white/NN` utility (variants included) to the app's
+ * light-pink tint with !important, which would turn a `bg-white` thumb into pale pink and the off track into pink-grey. The shared Switch is untouched: only
+ * this card shrinks it. The tap target is still the whole row (44px+), so a smaller control is no harder to hit.
+ * (The track has a 2px transparent border each side: inner 24x12, so the 12px thumb fills it exactly and travels 12px.)
+ */
 const COMPACT_SWITCH =
-  'h-5 w-9 shrink-0 [&>span]:h-4 [&>span]:w-4 data-[state=checked]:[&>span]:translate-x-4 data-[state=checked]:bg-pink-500 data-[state=unchecked]:bg-white/20';
+  'h-4 w-7 shrink-0 [&>span]:h-3 [&>span]:w-3 [&>span]:bg-[#fff] [&>span]:shadow-sm data-[state=checked]:[&>span]:translate-x-3 data-[state=checked]:bg-pink-500 data-[state=unchecked]:bg-[rgba(255,255,255,0.2)]';
 
 export interface FeelRowProps {
   icon: React.ReactNode;
@@ -28,7 +35,7 @@ export const FeelRow = ({ icon, title, hint, checked, onChange, divider, locked,
   return (
     <label
       htmlFor={`${id}-switch`}
-      className={`flex min-h-[44px] select-none items-center justify-between gap-3 ${flush ? 'px-0' : 'px-3.5'} py-2 ${locked ? 'cursor-not-allowed' : 'cursor-pointer'} ${divider ? 'border-t border-white/10' : ''}`}
+      className={`flex min-h-[44px] select-none items-center justify-between gap-3 ${flush ? 'px-0' : 'px-3.5'} py-1.5 ${locked ? 'cursor-not-allowed' : 'cursor-pointer'} ${divider ? 'border-t border-white/10' : ''}`}
     >
       <span className="flex min-w-0 items-center gap-2.5">
         {icon}
@@ -49,8 +56,6 @@ export const FeelRow = ({ icon, title, hint, checked, onChange, divider, locked,
         onCheckedChange={onChange}
         aria-labelledby={`${id}-title`}
         aria-describedby={locked && lockNoteId ? `${id}-hint ${lockNoteId}` : `${id}-hint`}
-        // A compact switch (36x20, thumb 16): the shared Switch is untouched, only this card shrinks it. The tap target is
-        // still the whole row (44px+), so a smaller control is no harder to hit.
         className={COMPACT_SWITCH}
       />
     </label>

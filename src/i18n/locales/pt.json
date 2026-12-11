@@ -1619,7 +1619,7 @@
   },
   "rating": {
     "title": "Gosta do DripLove?",
-    "body": "Uma avaliação rápida ajuda mais pessoas a encontrar o amor verdadeiro.",
+    "body": "Ajude outros a encontrar o amor.",
     "rateCta": "Avaliar o DripLove",
     "rateFailed": "Não foi possível abrir a loja. Procure o DripLove na sua loja de apps para avaliar.",
     "feedbackCta": "Diga-nos o que melhorar",
@@ -1636,7 +1636,7 @@
     "cat_bug": "Erros e velocidade",
     "cat_other": "Outro",
     "thanksTitle": "Obrigado por avaliar o DripLove",
-    "thanksBody": "Você ajuda mais pessoas a encontrar o amor de verdade.",
+    "thanksBody": "Você ajuda outros a encontrar o amor.",
     "checkinTitle": "Gostando do DripLove?",
     "checkinBody": "Conte como está sendo até agora.",
     "checkinYes": "Sim, adoro",

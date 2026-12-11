@@ -2,6 +2,7 @@ import React, { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bell, ChevronDown, Eye, Flame, Gamepad2, HeartHandshake, Megaphone, MessageCircle, ShieldCheck, Sparkles, Zap } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { ACCOUNT_CARD } from '@/components/profile/accountCard';
 import { haptic } from '@/lib/feel';
 import { DeviceFeelRows, FeelRow } from '@/components/profile/FeelSettings';
 import { useDeviceFeelState } from '@/components/profile/useDeviceFeelState';
@@ -160,7 +161,7 @@ const NotificationRows = ({ userId }: { userId?: string }) => {
 
 /**
  * Profile > Account > Notifications - ONE place for everything the app can tell a member about, and how it tells them.
- * It is the first item inside Account: a single header row (bell, title, how many are on, chevron) over a hairline, closed
+ * It is an item of Account (right under the rating): one card in the Account card style, whose header row (bell, title, how many are on, chevron) is all that shows, closed
  * until the member taps it. The header already shows the state ("6 of 8 on") so nothing needs opening to see it, and it
  * costs nothing: it only reads this phone's copy of the choices (no network). The rows, and any talking to the server,
  * only exist once the section is open. The choices work on the phone alone and sync to the server whenever it can take
@@ -182,13 +183,13 @@ const NotificationSettings = ({ userId, className = '', defaultOpen = false }: {
   const total = NOTIFICATION_KEYS.length;
 
   return (
-    <section id="section-notifications" className={`mb-3 border-b border-white/10 pb-1 ${className}`}>
+    <section id="section-notifications" className={`${ACCOUNT_CARD} ${className}`}>
       <button
         type="button"
         aria-expanded={open}
         aria-controls={bodyId}
         onClick={() => setOpen((v) => !v)}
-        className="-mx-1 flex min-h-[44px] w-[calc(100%+0.5rem)] items-center gap-2.5 rounded-md px-1 py-2 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500/60"
+        className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500/60"
       >
         <span aria-hidden="true" className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-pink-500/15 text-pink-300">
           <Bell className="h-3.5 w-3.5" strokeWidth={2.1} />
@@ -204,7 +205,7 @@ const NotificationSettings = ({ userId, className = '', defaultOpen = false }: {
         <ChevronDown className={`h-5 w-5 shrink-0 text-white/70 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       {open && (
-        <div id={bodyId} className="pb-2 pt-0.5">
+        <div id={bodyId} className="border-t border-white/10 px-3 pb-1 pt-1.5">
           <NotificationRows userId={userId} />
         </div>
       )}

@@ -42,7 +42,7 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({
       )}
       {/* Always show selector - users should be able to change language anytime */}
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger className={`bg-black/40 border-pink-500/30 text-white ${showLabel ? "w-full" : "w-auto min-w-[80px] h-8 text-xs px-2"}`}>
+        <SelectTrigger className={`border-white/10 bg-white/[0.04] text-white ${showLabel ? "w-full" : "h-8 min-h-0 w-auto min-w-[76px] px-2.5 text-xs"}`}>
           <SelectValue>
             <span className="flex items-center gap-1.5">
               <Globe className={showLabel ? "w-4 h-4" : "w-3 h-3"} />
@@ -50,9 +50,9 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({
             </span>
           </SelectValue>
         </SelectTrigger>
-        <SelectContent className="bg-black border-pink-500/30">
+        <SelectContent className="border-white/10 bg-black">
           {languages.map((lang) => (
-            <SelectItem key={lang.code} value={lang.code} className="text-white focus:bg-pink-500/15 focus:text-white">
+            <SelectItem key={lang.code} value={lang.code} className="text-white focus:bg-white/10 focus:text-white">
               <span className="flex items-center gap-2">
                 <Globe className="w-4 h-4" />
                 <span className="uppercase font-medium">{lang.code}</span>

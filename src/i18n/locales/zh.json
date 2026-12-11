@@ -1617,7 +1617,7 @@
   },
   "rating": {
     "title": "喜欢 DripLove 吗？",
-    "body": "一个简单的评分，能帮助更多人找到真爱。",
+    "body": "帮助更多人找到爱。",
     "rateCta": "为 DripLove 评分",
     "rateFailed": "无法打开应用商店。请在应用商店中搜索 DripLove 进行评分。",
     "feedbackCta": "告诉我们需要改进什么",
@@ -1634,7 +1634,7 @@
     "cat_bug": "问题与速度",
     "cat_other": "其他",
     "thanksTitle": "感谢你为 DripLove 评分",
-    "thanksBody": "你帮助更多人找到真爱。",
+    "thanksBody": "你在帮助更多人找到爱。",
     "checkinTitle": "喜欢 DripLove 吗？",
     "checkinBody": "告诉我们到目前为止的感受。",
     "checkinYes": "是的，我很喜欢",

@@ -1620,7 +1620,7 @@
   },
   "rating": {
     "title": "Unapenda DripLove?",
-    "body": "Ukadiriaji wa haraka husaidia watu zaidi kupata mapenzi ya kweli.",
+    "body": "Saidia wengine kupata mapenzi.",
     "rateCta": "Kadiria DripLove",
     "rateFailed": "Imeshindwa kufungua duka. Tafuta DripLove kwenye duka lako la programu ili kukadiria.",
     "feedbackCta": "Tuambie nini cha kuboresha",
@@ -1637,7 +1637,7 @@
     "cat_bug": "Hitilafu na kasi",
     "cat_other": "Nyingine",
     "thanksTitle": "Asante kwa kukadiria DripLove",
-    "thanksBody": "Unasaidia watu zaidi kupata mapenzi ya kweli.",
+    "thanksBody": "Unasaidia wengine kupata mapenzi.",
     "checkinTitle": "Unafurahia DripLove?",
     "checkinBody": "Tuambie inavyokwenda hadi sasa.",
     "checkinYes": "Ndiyo, naipenda",

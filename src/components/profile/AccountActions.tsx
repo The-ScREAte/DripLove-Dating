@@ -7,11 +7,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { LogOut, AlertTriangle, Loader2, ChevronDown, Settings2 } from 'lucide-react';
+import { LogOut, AlertTriangle, Loader2, ChevronDown, Settings2, Globe } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import RateUsCard from '@/rating/RateUsCard';
 import LanguageSelector from '@/components/LanguageSelector';
+import NotificationSettings from '@/components/profile/NotificationSettings';
+import { ACCOUNT_CARD } from '@/components/profile/accountCard';
 
 import { useEnhancedSubscription } from '@/hooks/useEnhancedSubscription';
 import { useNavigate } from 'react-router-dom';
@@ -205,25 +207,34 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
   };
 
   return (
-    <div className={isAndroidNative ? 'space-y-3' : 'space-y-4'}>
-        {/* 1. Language Selector - Common setting */}
+    // One visual language for the whole section: the same hairline card everywhere, an even 10px between items.
+    // Order, top to bottom: Rating, Notifications, Language, subscription notices (premium only), Manage account, Log out.
+    <div className="space-y-2.5">
+        {/* 1. Rating - one compact line; opens the store review page (user-initiated, no reward) */}
+        <RateUsCard compact />
+
+        {/* 2. Notifications - what the app tells you about, plus sounds and touch feedback (closed until tapped) */}
+        <NotificationSettings userId={currentUser?.id} />
+
+        {/* 3. Language - a flush row: the label on the left, the selector on the right */}
         {preferredLanguage && onLanguageChange && (
-          <div className="bg-black p-4 rounded-lg border border-pink-500/20 text-white">
+          <div className={`${ACCOUNT_CARD} flex min-h-[44px] items-center justify-between gap-3 px-3 py-1.5`}>
+            <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+              <Globe className="h-4 w-4 shrink-0 text-white/70" aria-hidden="true" />
+              {t('profile.language', 'Language')}
+            </span>
             <LanguageSelector
               value={preferredLanguage}
               onChange={onLanguageChange}
               isEditing={true}
-              showLabel={true}
+              showLabel={false}
             />
           </div>
         )}
 
-        {/* 3. Rate / feedback - user-initiated: opens the store review page (no reward) */}
-        <RateUsCard />
-
         {/* 4. Legal Links - Reference info */}
         {!hideLogoutTermsPrivacy && (onShowTerms || onShowPrivacy) && (
-          <div className="bg-black p-4 rounded-lg border border-pink-500/20">
+          <div className={`${ACCOUNT_CARD} p-3`}>
             <p className="text-xs text-white/60 mb-2 font-medium">Legal</p>
             <div className={isAndroidNative ? 'flex flex-wrap justify-center gap-3 text-xs' : 'flex flex-wrap justify-center gap-4 text-sm'}>
               {onShowTerms && (
@@ -251,18 +262,18 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
 
         {/* 6. Subscription Management - Cancel or Resume */}
         {(isPremium || (subscriptionStatus && subscriptionStatus.plan_name === 'premium' && subscriptionStatus.is_active)) && (
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {/* Show subscription status if cancellation requested but still active until expiration */}
             {subscriptionStatus && subscriptionStatus.status === 'cancelled' && subscriptionStatus.expires_at && (
-              <div className="p-4 bg-amber-400/10 border border-amber-400/30 rounded-lg">
-                <div className="flex items-center gap-2 mb-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-300" aria-hidden="true" />
-                  <span className="font-semibold text-amber-200">{planLabel} won't renew</span>
+              <div className={`${ACCOUNT_CARD} p-3`}>
+                <div className="mb-1.5 flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+                  <span className="text-sm font-semibold text-white">{planLabel} won't renew</span>
                 </div>
-                <p className="text-sm text-white/70 mb-1">
+                <p className="mb-0.5 text-xs text-white/60">
                   You keep {planLabel} until
                 </p>
-                <p className="text-base font-bold text-white">
+                <p className="text-sm font-semibold text-white">
                   {new Date(subscriptionStatus.expires_at).toLocaleDateString('en-US', { 
                     weekday: 'long', 
                     year: 'numeric', 
@@ -270,7 +281,7 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
                     day: 'numeric' 
                   })}
                 </p>
-                <p className="text-xs text-white/60 mt-2">
+                <p className="mt-1.5 text-xs text-white/55">
                   You won't be charged again.
                 </p>
               </div>
@@ -282,8 +293,8 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
               <>
                 {/* Show expiration date for active subscriptions */}
                 {subscriptionStatus.expires_at && (
-                  <div className="p-3 bg-white/[0.04] border border-white/10 rounded-lg">
-                    <p className="text-xs text-white/60 mb-1">
+                  <div className={`${ACCOUNT_CARD} p-3`}>
+                    <p className="mb-0.5 text-xs text-white/60">
                       {planLabel} renews on
                     </p>
                     <p className="text-sm font-semibold text-white">
@@ -396,11 +407,11 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
 
                 {/* iOS - Redirect to App Store */}
                 {subscriptionStatus.payment_method === 'apple' && (
-                  <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                    <p className="text-sm text-blue-700 mb-2">
+                  <div className={`${ACCOUNT_CARD} p-3`}>
+                    <p className="mb-1.5 text-sm text-white/80">
                       To reactivate your subscription, please go to:
                     </p>
-                    <p className="text-xs font-mono text-blue-900">
+                    <p className="text-xs font-mono text-white/70">
                       iPhone Settings → [Your Name] → Subscriptions → DripLove → Turn on Auto-Renew
                     </p>
                     <div className="mt-3 space-y-2">
@@ -431,11 +442,11 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
 
                 {/* Android - Redirect to Play Store */}
                 {subscriptionStatus.payment_method === 'google' && (
-                  <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
-                    <p className="text-sm text-green-700 mb-2">
+                  <div className={`${ACCOUNT_CARD} p-3`}>
+                    <p className="mb-1.5 text-sm text-white/80">
                       To reactivate your subscription, please go to:
                     </p>
-                    <p className="text-xs font-mono text-green-900">
+                    <p className="text-xs font-mono text-white/70">
                       Play Store → Menu → Subscriptions → DripLove → Resubscribe
                     </p>
                     <div className="mt-3 space-y-2">
@@ -469,12 +480,12 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
         )}
         {/* Manage account - collapsed by default. Delete Account lives in here
             (plus its two confirmation steps) instead of sitting out in the open. */}
-        <div className="rounded-lg border border-white/10 bg-black">
+        <div className={ACCOUNT_CARD}>
           <button
             type="button"
             onClick={() => setShowManageAccount(v => !v)}
             aria-expanded={showManageAccount}
-            className="flex w-full items-center justify-between px-4 py-3 text-left text-sm text-white/60 hover:text-white/80"
+            className="flex min-h-[44px] w-full items-center justify-between px-3 py-2 text-left text-sm text-white/60 hover:text-white/80"
           >
             <span className="flex items-center gap-2">
               <Settings2 className="h-4 w-4" />
@@ -483,7 +494,7 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
             <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${showManageAccount ? 'rotate-180' : ''}`} />
           </button>
           {showManageAccount && (
-            <div className="space-y-3 border-t border-white/10 px-4 pb-4 pt-3 dl-fade-in">
+            <div className="space-y-3 border-t border-white/10 px-3 pb-3 pt-3 dl-fade-in">
               {canCancelSubscription && (
                 <div className="space-y-2 border-b border-white/10 pb-3">
                   <p className="text-xs leading-relaxed text-white/50">
@@ -550,7 +561,7 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
           type="button"
           onClick={handleLogout}
           disabled={isLoggingOut}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-white/10 bg-white/[0.04] text-[15px] font-semibold text-red-500 transition-colors hover:bg-red-500/10 disabled:opacity-60"
+          className={`${ACCOUNT_CARD} flex min-h-[44px] w-full items-center justify-center gap-2 text-sm font-semibold text-red-400 transition-colors hover:bg-red-500/10 disabled:opacity-60`}
         >
           {isLoggingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
           {t('common.logout')}
