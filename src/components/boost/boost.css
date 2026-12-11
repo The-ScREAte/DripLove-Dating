@@ -121,6 +121,13 @@
   pointer-events: none;
 }
 
+/* Boosts saved up from the login streak ("×2"), on the seal when today's free Boost is used: same quiet tag, a little warmer. */
+.dl-boost-credits {
+  color: #fff;
+  background: rgba(190, 24, 93, 0.82);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
 /* ------------------------------ the Boost seal (zigzag badge) ------------------------------ */
 .dl-seal { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
 .dl-seal-edge, .dl-seal-core { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -329,6 +336,7 @@ html[data-dl-hidden] .dl-boost-btn[data-state="active"] .dl-seal-edge { animatio
 .boost-sub { font-size: 14px; line-height: 1.45; color: rgba(255, 255, 255, 0.7); max-width: 340px; }
 .boost-results { font-size: 14px; font-weight: 700; color: #f9a8d4; }
 .boost-note { font-size: 13px; color: rgba(255, 255, 255, 0.55); margin-bottom: 6px; }
+.boost-note.boost-streak { color: rgba(249, 168, 212, 0.95); font-weight: 600; }
 .boost-gold-nudge { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin-top: 8px; }
 .boost-gold-nudge .boost-note { margin-bottom: 0; }
 .boost-error { font-size: 13px; color: #fca5a5; }

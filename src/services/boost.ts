@@ -2,7 +2,8 @@
 //
 // A boost puts me at the front of other people's Discover queue for a while (Free: 15 min, once a day; Silver: 15 min and
 // Gold: 30 min, any time, one at a time). The server sends the real length (duration_minutes); the lengths live in
-// src/constants/premiumPlans.ts.
+// src/constants/premiumPlans.ts. A free member can also earn Boosts from their login streak (day 3 / 7 / 30): they are
+// spent after today's free Boost, as a boost of kind 'reward' - the server counts them (reward_credits).
 //
 // FEATURE DETECTION: the RPCs come from a migration the owner applies after review. Until then every call fails with
 // "function not found"; we remember that (in memory only, so a reload after applying the migration picks it up) and
@@ -12,6 +13,7 @@
 // launch animation, sheet, toasts and badges can be reviewed before the backend exists.
 //   dl_boost_preview_case    = 'premium' | 'free_used' | 'missing'   (default: free user with a boost available)
 //   dl_boost_preview_seconds = '20'  -> boosts last 20 seconds instead of 15/30 minutes (to see the end state)
+//   dl_boost_preview_credits = '2'   -> the member has 2 Boosts saved up from their streak
 
 import { useSyncExternalStore } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -73,6 +75,10 @@ const lsSet = (k: string, v: string | null) => {
 };
 export const isBoostPreview = (): boolean => ls('dl_boost_preview') === '1';
 const previewCase = (): string => ls('dl_boost_preview_case') || '';
+const previewCredits = (): number => {
+  const n = Number(ls('dl_boost_preview_credits'));
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+};
 const previewDurationMs = (premium: boolean): number => {
   const s = Number(ls('dl_boost_preview_seconds'));
   if (Number.isFinite(s) && s > 0) return s * 1000;
@@ -113,20 +119,23 @@ function previewResponse(fn: string): unknown {
         ends_at: active ? new Date(st.endsAt as number).toISOString() : null,
         is_premium: premium,
         duration_minutes: durationMinutes,
-        can_activate: !active && (premium || !nextFreeAt),
+        can_activate: !active && (premium || !nextFreeAt || previewCredits() > 0),
         next_free_at: nextFreeAt ? new Date(nextFreeAt).toISOString() : null,
+        reward_credits: previewCredits(),
       };
     case 'activate_boost': {
       if (active) return { ok: false, error: 'already_active', ends_at: new Date(st.endsAt as number).toISOString() };
-      if (!premium && nextFreeAt) return { ok: false, error: 'free_used', next_free_at: new Date(nextFreeAt).toISOString() };
+      const spendCredit = !premium && !!nextFreeAt && previewCredits() > 0;
+      if (!premium && nextFreeAt && !spendCredit) return { ok: false, error: 'free_used', next_free_at: new Date(nextFreeAt).toISOString() };
       const endsAt = now + previewDurationMs(premium);
       const boostId = `preview-${now}`;
-      writePreview({ endsAt, boostId, freeUsedAt: premium ? st.freeUsedAt : now });
+      if (spendCredit) lsSet('dl_boost_preview_credits', String(previewCredits() - 1));
+      writePreview({ endsAt, boostId, freeUsedAt: premium || spendCredit ? st.freeUsedAt : now });
       // A like "arrives" a few seconds in, so the toast can be reviewed.
       setTimeout(() => {
         previewWins.unshift({ kind: 'like', fromUser: '__preview_liker__', createdAt: Date.now(), boostId });
       }, 6000);
-      return { ok: true, boost_id: boostId, kind: premium ? 'premium' : 'free', started_at: new Date(now).toISOString(), ends_at: new Date(endsAt).toISOString(), duration_minutes: durationMinutes };
+      return { ok: true, boost_id: boostId, kind: premium ? 'premium' : spendCredit ? 'reward' : 'free', started_at: new Date(now).toISOString(), ends_at: new Date(endsAt).toISOString(), duration_minutes: durationMinutes, reward_credits: previewCredits() };
     }
     case 'get_boosted_profiles_for_me':
       return [];
@@ -178,7 +187,8 @@ async function call<T>(fn: string, args?: Record<string, unknown>, opts: { probe
 }
 
 /* --------------------------------- my boost --------------------------------- */
-export type BoostKind = 'free' | 'premium';
+/** 'reward' = a Boost earned from the login streak (spent after today's free one). */
+export type BoostKind = 'free' | 'premium' | 'reward';
 export interface BoostStatus {
   active: boolean;
   boostId: string | null;
@@ -190,6 +200,8 @@ export interface BoostStatus {
   canActivate: boolean;
   /** ms epoch; free users only */
   nextFreeAt: number | null;
+  /** Boosts saved up from the login streak and not yet used (free members; 0 when there are none or the server predates them). */
+  rewardCredits: number;
 }
 interface MyBoostRow {
   active?: boolean;
@@ -200,12 +212,17 @@ interface MyBoostRow {
   duration_minutes?: number | null;
   can_activate?: boolean;
   next_free_at?: string | null;
+  reward_credits?: number | null;
 }
 const statusStore = createStore<BoostStatus | null>(null);
 export const getBoostStatus = () => statusStore.get();
 export const useBoostStatus = (): BoostStatus | null => useStore(statusStore, null);
 
-const normalizeKind = (k: unknown): BoostKind | null => (k === 'premium' ? 'premium' : k === 'free' ? 'free' : null);
+const normalizeKind = (k: unknown): BoostKind | null => (k === 'premium' ? 'premium' : k === 'free' ? 'free' : k === 'reward' ? 'reward' : null);
+const asCredits = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+};
 
 function setStatus(next: BoostStatus | null) {
   // A boost whose end time is already past is not active, whatever a slow response says.
@@ -233,6 +250,7 @@ export async function loadBoost(force = false): Promise<BoostStatus | null> {
         durationMinutes: Number(row.duration_minutes) || (isPremium ? PREMIUM_BOOST_MINUTES : FREE_BOOST_MINUTES),
         canActivate: !!row.can_activate,
         nextFreeAt: toMs(row.next_free_at),
+        rewardCredits: asCredits(row.reward_credits),
       });
       statusAt = Date.now();
     }
@@ -323,8 +341,9 @@ function scheduleEnd() {
     statusStore.set({
       ...cur,
       active: false,
-      // A paid member (Silver or Gold) can go again right away; a free user waits for the next day (the server confirms below).
-      canActivate: cur.isPremium,
+      // A paid member (Silver or Gold) can go again right away, and so can a free member with Boosts saved up from their
+      // streak; any other free user waits for the next day (the server confirms below).
+      canActivate: cur.isPremium || cur.rewardCredits > 0,
       nextFreeAt: cur.isPremium ? null : cur.nextFreeAt,
     });
     setTimeout(() => void loadBoost(true), 1500);
@@ -350,6 +369,7 @@ interface ActivateRow {
   ends_at?: string | null;
   duration_minutes?: number | null;
   next_free_at?: string | null;
+  reward_credits?: number | null;
 }
 
 /** `launchFrom`: where the tapped control is - the launch animation is started BEFORE the boost turns active, so the
@@ -372,7 +392,9 @@ export async function activateBoost(opts: { launchFrom?: BoostLaunch['from'] } =
       isPremium: prev?.isPremium ?? kind === 'premium',
       durationMinutes,
       canActivate: false,
+      // Only the daily free Boost starts the 24-hour wait; a premium or streak Boost leaves it as it was.
       nextFreeAt: kind === 'free' ? endsAt - durationMinutes * 60_000 + DAY_MS : prev?.nextFreeAt ?? null,
+      rewardCredits: row.reward_credits != null ? asCredits(row.reward_credits) : Math.max(0, (prev?.rewardCredits ?? 0) - (kind === 'reward' ? 1 : 0)),
     };
     if (opts.launchFrom) startBoostLaunch(opts.launchFrom);
     setStatus(next);
@@ -386,7 +408,7 @@ export async function activateBoost(opts: { launchFrom?: BoostLaunch['from'] } =
   }
   if (row.error === 'free_used') {
     const nextFreeAt = toMs(row.next_free_at);
-    if (prev) setStatus({ ...prev, active: false, canActivate: false, nextFreeAt: nextFreeAt ?? prev.nextFreeAt });
+    if (prev) setStatus({ ...prev, active: false, canActivate: false, nextFreeAt: nextFreeAt ?? prev.nextFreeAt, rewardCredits: 0 });
     return { kind: 'free_used', nextFreeAt };
   }
   return { kind: 'error', code: row.error || 'generic' };

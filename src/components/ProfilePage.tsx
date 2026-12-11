@@ -44,6 +44,7 @@ import AdvertisementSection from './profile/AdvertisementSection';
 
 import AccountActions from './profile/AccountActions';
 import FeelSettings from './profile/FeelSettings';
+import NotificationSettings from './profile/NotificationSettings';
 import SocialLinks from './profile/SocialLinks';
 import ProfileSummaryCard from './ProfileSummaryCard';
 import ReportButton from './ReportButton';
@@ -1846,6 +1847,9 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             icon={Settings2}
             className="mt-3"
           >
+            {/* What reaches the member (at least two stay on), then the per-device sound and touch. */}
+            <NotificationSettings userId={currentUser?.id} className="mb-4" />
+            <h3 className="mb-2 px-1 text-xs font-semibold tracking-wide text-white/55">{t('settings.soundAndTouch', 'Sound & touch')}</h3>
             <FeelSettings className="mb-4" />
             {/* Log out is the last item in here; terms/privacy links stay hidden */}
             <AccountActions 

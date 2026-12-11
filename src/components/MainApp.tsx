@@ -30,6 +30,7 @@ import { loadUserLanguage } from '@/utils/languageSync';
 import { setDistanceUnitCountry } from '@/utils/distanceUnits';
 import { useActivityTracker } from '@/hooks/useActivityTracker';
 import { useDailyStreak } from '@/hooks/useDailyStreak';
+import { loadNotificationPrefs } from '@/services/notificationPrefs';
 import type { ChatMatchesCacheValue, CircleCacheValue, CircleRowsCacheValue, LikedMeCacheValue } from '@/types/cacheTypes';
 import { fetchCirclePool, CIRCLE_CACHE_TTL_MS, writeCirclePoolCache } from '@/utils/circlePoolFetch';
 import { calculateProfileCompletion } from '@/utils/profileCompletion';
@@ -447,6 +448,12 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
   // overlay the first time each calendar day it comes back is_new_day.
   const { streak: dailyStreak } = useDailyStreak(userId);
 
+  // The member's notification choices (Profile > Account): loaded once here so the first in-app banner already knows
+  // what they switched off. Never throws and never blocks; where the server cannot answer yet, everything stays on.
+  useEffect(() => {
+    if (userId) void loadNotificationPrefs();
+  }, [userId]);
+
   // ---- Popups: ONE coordinator decides what shows when (see src/popups/README.md) ----
   // Keep it informed of where the user is and what they're doing; MainApp never opens popups itself.
   usePopupEnvSync(userId, {
@@ -468,9 +475,18 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
 
   // Daily streak: once per calendar day, from day 2 on (day 1 has nothing to celebrate yet).
   const streakToCelebrate = dailyStreak?.isNewDay && dailyStreak.currentStreak >= 2 ? dailyStreak.currentStreak : 0;
+  // A day-3 / 7 / 30 reward (a free Boost) is the whole point of that day's card: give it a longer wait than the usual
+  // 3 minutes so a busy moment (a swipe, typing) does not make it miss its day.
+  const streakReward = dailyStreak?.reward ?? null;
+  const streakRewardEligible = dailyStreak?.rewardEligible ?? false;
   useEffect(() => {
-    if (streakToCelebrate) requestPopup('streak-flash', { currentStreak: streakToCelebrate });
-  }, [streakToCelebrate]);
+    if (!streakToCelebrate) return;
+    requestPopup(
+      'streak-flash',
+      { currentStreak: streakToCelebrate, reward: streakReward, rewardEligible: streakRewardEligible },
+      streakReward ? { ttlMs: 30 * 60_000 } : undefined
+    );
+  }, [streakToCelebrate, streakReward, streakRewardEligible]);
 
   // Tapping the streak-reminder push shows the same banner with the real current progress.
   const streakFromTap = !dailyStreak?.isNewDay && showStreakBannerFromTap ? (profile?.current_streak ?? 0) : 0;
@@ -1598,7 +1614,14 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
         return;
       }
       if (action === 'open_chat') {
-        setChatListSignal((n) => n + 1);
+        // The "say hi to Kayla" nudge about one match names that conversation: open exactly it (as resolveNotificationRoute
+        // does on a cold start). Pushes that name none - campaigns, the grouped nudge - open the Chat list.
+        const nudgedMatchId = chatId || (typeof data?.matchId === 'string' ? (data.matchId as string) : undefined);
+        if (nudgedMatchId && nudgedMatchId !== 'null') {
+          setChatDeepLinkMatchId(nudgedMatchId);
+        } else {
+          setChatListSignal((n) => n + 1);
+        }
         handleTabChange('chat');
         return;
       }
@@ -2166,6 +2189,8 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
           // main photo (first approved one, ordered by image_order) - shown beside theirs on "It's a match"
           currentUserImage: userImages.find((i) => i.is_approved !== false && i.moderation_status !== 'rejected')?.image_url ?? null,
           onNavigateToChat: handleNavigateToChat,
+          // the match screen's one-tap openers land in the exact conversation they wrote in
+          onOpenChat: openChatForIcebreaker,
           onNavigateToVerify: handleNavigateToVerify,
           onNavigateToProfileSection: handleNavigateToProfileSection,
           onNavigateToDiscover: handleNavigateToDiscover,

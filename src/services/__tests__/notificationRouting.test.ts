@@ -53,6 +53,16 @@ describe('where a notification tap goes', () => {
     expect(resolveNotificationRoute('system', { action: 'open_discover', showStreakBanner: 'true' })).toBe('/?tab=dripcheck&showStreak=1');
     expect(resolveNotificationRoute('system', { action: 'open_discover' })).toBe('/');
   });
+  it('opens the exact chat for a "say hi" nudge about one match, and the chat list for pushes that name no conversation', () => {
+    expect(resolveNotificationRoute('system', { action: 'open_chat', chatId: 'm7', matchId: 'm7', senderId: 'p1' })).toBe('/?tab=chat&matchId=m7');
+    expect(resolveNotificationRoute('system', { action: 'open_chat', matchId: 'm8' })).toBe('/?tab=chat&matchId=m8');
+    // the grouped nudge ("You have 3 new matches") and scheduled campaigns have no conversation id
+    expect(resolveNotificationRoute('system', { action: 'open_chat' })).toBe('/?tab=chat');
+    expect(resolveNotificationRoute('system', { action: 'open_chat', campaignId: 'c' })).toBe('/?tab=chat');
+    // an id that arrived as the text "null" is no id at all
+    expect(resolveNotificationRoute('system', { action: 'open_chat', chatId: 'null' })).toBe('/?tab=chat');
+    expect(resolveNotificationRoute('system', { action: 'open_icebreakers' })).toBe('/?tab=chat');
+  });
   it('opens Profile for a photo that was not approved and for the welcome push', () => {
     expect(resolveNotificationRoute('image_rejected', {})).toBe('/?tab=profile');
     expect(resolveNotificationRoute('system', { action: 'open_profile' })).toBe('/?tab=profile');
@@ -108,6 +118,21 @@ describe('a banner about a person shows the person, not the logo', () => {
     expect(await bannerPersonPhoto('message', { senderId: B })).toBe('https://cdn.example.com/kayla.jpg');
     expect(await bannerPersonPhoto('message', { senderId: B })).toBe('https://cdn.example.com/kayla.jpg');
     expect(photoQuery.calls).toBe(1);
+  });
+
+  it('a "say hi" nudge that opens one match\'s chat is about a person too - a chat-list campaign is not, a like never is', () => {
+    expect(wantsPersonPhoto('system', { action: 'open_chat', chatId: 'm1', senderId: A })).toBe(true);
+    expect(wantsPersonPhoto('system', { action: 'open_chat', matchId: 'm1', senderId: A })).toBe(true);
+    expect(wantsPersonPhoto('system', { action: 'open_chat' })).toBe(false);
+    expect(wantsPersonPhoto('system', { action: 'open_chat', campaignId: 'c' })).toBe(false);
+    expect(wantsPersonPhoto('like', { action: 'open_chat', chatId: 'm1', senderId: A })).toBe(false);
+    expect(wantsPersonPhoto('system', { action: 'open_liked_me', chatId: 'm1', senderId: A })).toBe(false);
+  });
+
+  it('looks up the nudge sender\'s photo like a message\'s, so the banner shows the person', async () => {
+    photoQuery.result = { data: { image_url: 'https://cdn.example.com/kayla.jpg' } };
+    expect(await bannerPersonPhoto('system', { action: 'open_chat', chatId: 'm1', senderId: '77777777-7777-4777-8777-777777777777' })).toBe('https://cdn.example.com/kayla.jpg');
+    expect(await bannerPersonPhoto('system', { action: 'open_chat', senderId: '88888888-8888-4888-8888-888888888888' })).toBe('');
   });
 
   it('leaves a photo the notification already has alone, and asks nothing for a like', async () => {

@@ -186,6 +186,8 @@ export const BoostButton: React.FC<{ hidden?: boolean; placement?: 'card' | 'flo
   };
   const leftMs = active && status.endsAt ? status.endsAt - now : 0;
   const waitText = waitMs > 0 ? formatBoostWait(waitMs) : '';
+  // Today's free Boost is used but Boosts earned from the login streak are saved up: a tap spends one.
+  const streakLeft = state === 'ready' && !status.isPremium && !!status.nextFreeAt ? status.rewardCredits : 0;
 
   const label =
     state === 'active'
@@ -194,7 +196,9 @@ export const BoostButton: React.FC<{ hidden?: boolean; placement?: 'card' | 'flo
         : t('boost.button.active', 'Boost is on')
       : state === 'waiting'
         ? t('boost.button.waiting', 'Next free Boost in {{time}}', { time: spoken(waitMs) })
-        : t('boost.button.ready', 'Boost your profile');
+        : streakLeft > 0
+          ? t('boost.button.readyStreak', { count: streakLeft, defaultValue_one: 'Use a streak Boost ({{count}} left)', defaultValue_other: 'Use a streak Boost ({{count}} left)' })
+          : t('boost.button.ready', 'Boost your profile');
   const fullLabel = state === 'waiting' && !status.isPremium ? `${label}. ${t('boost.button.upsell', 'Boost any time with Silver')}` : label;
 
   // A drop / rise already under way when this card mounted continues where it is.
@@ -237,6 +241,7 @@ export const BoostButton: React.FC<{ hidden?: boolean; placement?: 'card' | 'flo
               </span>
             </span>
             {state === 'waiting' && waitText && <span className="dl-boost-wait">{waitText}</span>}
+            {streakLeft > 0 && <span className="dl-boost-wait dl-boost-credits">×{streakLeft}</span>}
           </span>
         </button>,
         document.body

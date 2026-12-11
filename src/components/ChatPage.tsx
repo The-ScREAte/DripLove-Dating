@@ -47,6 +47,7 @@ import { useChatKeyboardFix } from '@/hooks/useChatKeyboardFix';
 import { isRecentlyOnline, CHAT_ONLINE_WINDOW_MS } from '@/utils/onlineStatus';
 import { withTimeout } from '@/utils/withTimeout';
 import { fetchBlockRows } from '@/utils/blockCounterparts';
+import { takeChatPrefill } from '@/utils/chatPrefill';
 import { blockCounterpartIdSet } from '@/utils/blockRows';
 
 import { uniqueTopic, acquireSharedChannel } from '@/utils/realtime';
@@ -972,6 +973,16 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
     }
     unseenTrackRef.current = { matchId, count: messages.length };
   }, [messages, selectedMatch?.id, currentUser?.id]);
+
+  // A one-tap opener on the match screen that could not be sent waits here: this conversation opens with the line already
+  // in the message box (never sent without a tap). Declared after the reset above, so it wins when both run for one open.
+  useEffect(() => {
+    if (!selectedMatch?.id) return;
+    const partnerId = selectedMatch.partner?.id || (selectedMatch.user1_id === currentUser?.id ? selectedMatch.user2_id : selectedMatch.user1_id);
+    const waiting = takeChatPrefill(selectedMatch.id) ?? (partnerId ? takeChatPrefill(partnerId) : null);
+    if (waiting) setComposerPrefill({ text: waiting, nonce: Date.now() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedMatch?.id]);
 
   // A real two-way conversation is the best "happy moment" for the store-review prompt: once BOTH people have
   // sent 3+ messages in this match, tell the rating engine (once per match per session). It shows no UI itself -

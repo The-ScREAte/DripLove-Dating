@@ -8,14 +8,15 @@ import { uniqueTopic } from '@/utils/realtime';
 import { thumbnailUrlFor } from '@/utils/photoThumbnails';
 import { CHAT_ONLINE_WINDOW_MS, isRecentlyOnline } from '@/utils/onlineStatus';
 import { haptic, playSfx } from '@/lib/feel';
+import { bannerGroupFor, ensureNotificationPrefs, isNotificationGroupEnabled } from '@/services/notificationPrefs';
 export interface NotificationPayload {
   title: string;
   body: string;
   data?: Record<string, string | number | boolean>;
   userId?: string;
   type?: 'match' | 'message' | 'like' | 'system' | 'admin' | 'image_rejected';
-  /** Optional - send-push-notification infers it from `type` when absent. */
-  category?: 'transactional' | 'event' | 'engagement';
+  /** Optional - send-push-notification infers it from `type` when absent. (A stored row can carry any server category.) */
+  category?: string;
   kind?: string;
 }
 
@@ -25,6 +26,9 @@ interface RealtimeNotification {
   title: string;
   message: string;
   type: string;
+  /** What the server filed it under (the same two fields the member's notification choices are decided by). */
+  category?: string | null;
+  kind?: string | null;
   is_read: boolean;
   created_at: string;
   related_user_id?: string | null;
@@ -96,7 +100,13 @@ export const resolveNotificationRoute = (
   if (data?.action === 'open_circle_profile' && data?.profileId) {
     return `/?tab=circle&circleUserId=${data.profileId}`;
   }
-  if (data?.action === 'open_chat' || data?.action === 'open_icebreakers') return '/?tab=chat';
+  // A nudge about ONE match ("Say hi to Kayla") carries that conversation's id: open exactly that chat. Pushes that name
+  // no conversation (scheduled campaigns, the grouped "3 new matches" nudge) still open the chat list.
+  if (data?.action === 'open_chat') {
+    const chatId = data?.chatId ?? data?.matchId;
+    return chatId ? `/?tab=chat&matchId=${chatId}` : '/?tab=chat';
+  }
+  if (data?.action === 'open_icebreakers') return '/?tab=chat';
   if (data?.action === 'open_liked' || data?.action === 'open_liked_me') return '/?tab=liked';
   if (data?.action === 'open_profile') return '/?tab=profile';
   if (data?.action === 'open_circle') return '/?tab=circle';
@@ -386,8 +396,11 @@ export const isBoostNotification = (data: Record<string, unknown> | undefined): 
  */
 export const wantsPersonPhoto = (type: string | undefined, data: Record<string, unknown>): boolean => {
   const action = String(data.action ?? '');
-  if (action === 'open_liked' || action === 'open_liked_me') return false;
-  return type === 'message' || type === 'match';
+  if (action === 'open_liked' || action === 'open_liked_me' || type === 'like') return false;
+  if (type === 'message' || type === 'match') return true;
+  // The "say hi to Kayla" nudge about one match is a system notification that opens that exact chat: it is about a person
+  // too. (Campaigns that merely open the chat list name nobody, so there is no photo to look up for them.)
+  return action === 'open_chat' && Boolean(data.chatId ?? data.matchId);
 };
 
 const personPhotoCache = new Map<string, string>();
@@ -962,7 +975,9 @@ class SupabasePushNotificationService {
         title: notification.title,
         body: notification.message,
         data: { notificationId: notification.id, ...(notification.related_user_id ? { relatedUserId: notification.related_user_id } : {}), ...normalizeNotificationData(notification.data) },
-        type: notification.type as 'match' | 'message' | 'like' | 'system' | 'admin'
+        type: notification.type as 'match' | 'message' | 'like' | 'system' | 'admin',
+        ...(notification.category ? { category: notification.category } : {}),
+        ...(notification.kind ? { kind: notification.kind } : {}),
       });
     }
 
@@ -1003,6 +1018,17 @@ class SupabasePushNotificationService {
     if (bannerType === 'message' && chatId && chatId === openConversationId) return;
     const show = async () => {
       if (bannerType === 'message' && chatId && chatId === openConversationId) return; // opened meanwhile
+      // The member's own choices (Profile > Account > Notifications): a kind they switched off never pops a banner.
+      // The choices are normally warm already; if not, wait a moment at most - and show it if they cannot be had.
+      await ensureNotificationPrefs();
+      const group = bannerGroupFor({
+        category: payload.category,
+        kind: payload.kind,
+        type: bannerType,
+        action: typeof bannerData.action === 'string' ? bannerData.action : null,
+        hasCampaign: typeof bannerData.campaignId === 'string' && bannerData.campaignId !== '',
+      });
+      if (group && !isNotificationGroupEnabled(group)) return;
       if (isRepeatBanner(bannerType, bannerData)) return;
       // A notification about a person wears that person's photo, not the logo, even when its row carried none.
       const photo = await bannerPersonPhoto(bannerType, bannerData);

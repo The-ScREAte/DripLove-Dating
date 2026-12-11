@@ -5,6 +5,8 @@ import type { PopupRenderArgs } from './instance';
 import MatchAnimation from '@/components/MatchAnimation';
 import VerifyIdentityPrompt from '@/components/VerifyIdentityPrompt';
 import StreakFlash from '@/components/StreakFlash';
+import { getStreakRewardsEligible, openBoostFromStreak } from '@/services/streakRewards';
+import type { StreakRewardInfo } from '@/utils/streakRewards';
 import { AppUpdateDialog, type AppUpdatePayload } from '@/components/AppUpdatePopup';
 import { isRatingAskAllowed } from '@/rating/ratingGate';
 import { recordRatingMoment } from '@/rating/ratingMoments';
@@ -72,6 +74,15 @@ registerPopup<MatchPayload>(
           askForRating();
           services.onNavigateToChat(userId);
         }}
+        onOpenChat={
+          services.onOpenChat
+            ? (matchId) => {
+                close('converted');
+                askForRating();
+                services.onOpenChat?.(matchId);
+              }
+            : undefined
+        }
       />
     );
   }
@@ -230,13 +241,20 @@ registerPopup<FreeTrialPayload>(
 interface StreakPayload {
   currentStreak: number;
   onClosed?: () => void;
+  /** A free Boost earned today (day 3 / 7 / 30) - the card announces it and offers "Use it now". */
+  reward?: StreakRewardInfo | null;
+  /** Rewards apply to this member (not Silver / Gold): the card says how far the next one is. Unknown = last server answer. */
+  rewardEligible?: boolean;
 }
 const streakRenderer = ({ payload, close }: PopupRenderArgs<StreakPayload>) =>
   payload ? (
     <StreakFlash
       currentStreak={payload.currentStreak}
-      onClose={() => {
-        close('dismissed');
+      reward={payload.reward ?? null}
+      rewardEligible={payload.rewardEligible ?? getStreakRewardsEligible()}
+      onUseReward={() => void openBoostFromStreak()}
+      onClose={(converted) => {
+        close(converted ? 'converted' : 'dismissed');
         payload.onClosed?.();
       }}
     />

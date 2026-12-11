@@ -425,6 +425,7 @@
       "showDetails": "Show details",
       "hideDetails": "Hide details",
       "verifiedProfile": "Verified profile",
+      "faceVerified": "Face verified",
       "funQuestions": "Fun questions",
       "funFact": "Fun fact",
       "perfectDate": "Perfect first date",
@@ -858,7 +859,24 @@
     "sounds": "Sounds",
     "soundsHint": "Little sounds for matches and messages.",
     "touchFeedback": "Touch feedback",
-    "touchFeedbackHint": "A soft buzz when you match, like and send."
+    "touchFeedbackHint": "A soft buzz when you match, like and send.",
+    "soundAndTouch": "Sound & touch",
+    "notifications": {
+      "title": "Notifications",
+      "atLeastTwo": "At least two notifications stay on so you never miss a match or a message.",
+      "atLeastTwoTitle": "Two stay on",
+      "atLeastTwoToast": "Keep at least two notifications on so you never miss a match or a message.",
+      "saveError": "Couldn't save that",
+      "essentials": "Account notices, like your welcome, a photo that needs another look and payments, are always sent.",
+      "messages": { "title": "Messages", "hint": "New messages, and hellos from Break the ice." },
+      "matches": { "title": "Matches", "hint": "New matches, and a nudge to say hi." },
+      "likes": { "title": "Likes & profile views", "hint": "Likes, Liked Me reminders and who viewed you." },
+      "suggestions": { "title": "Suggestions", "hint": "People you might like, a few times a day." },
+      "boost": { "title": "Boost", "hint": "When your Boost starts and ends, and when one is ready." },
+      "streak": { "title": "Streak reminders", "hint": "Don't lose your daily streak, and your rewards." },
+      "games": { "title": "Games", "hint": "The weekly game." },
+      "news": { "title": "News & offers", "hint": "Tips, news and offers from DripLove." }
+    }
   },
   "errors": {
     "noUserData": "Couldn't load your account",
@@ -1312,7 +1330,35 @@
     "youAndLikedEachOther": "You and {{name}} like each other.",
     "startChatting": "Say hello",
     "keepSwiping": "Keep swiping",
-    "keepChatting": "Keep chatting"
+    "keepChatting": "Keep chatting",
+    "openers": {
+      "label": "Or open with one tap",
+      "send": "Send: {{text}}",
+      "sent": "Sent",
+      "notSentTitle": "Couldn't send that",
+      "notSentBody": "Your message is ready in the chat."
+    },
+    "opener": {
+      "pizza": "Quick one: pineapple on pizza, yes or no?",
+      "superpower": "If you had one useless superpower, what would it be?",
+      "dancer": "Honest question: great dancer or great pretender?",
+      "twoTruths": "Two truths and a lie, you go first?",
+      "snack": "What's your go-to midnight snack?",
+      "song": "What song is on repeat for you right now?",
+      "weekend": "What does a perfect weekend look like for you?",
+      "laugh": "What's the last thing that made you laugh out loud?",
+      "escape": "Beach, mountains or a big city: where would you escape to?",
+      "fav": "What's your favourite way to spend a Sunday?",
+      "learn": "What's something you've been wanting to learn?",
+      "hiName": "Hi {{name}}, so glad we matched. How is your week going?",
+      "hiNamePlain": "So glad we matched. How is your week going?",
+      "smile": "What's been making you smile lately?",
+      "nice": "Hey {{name}}! You seem like someone fun to talk to. How are you?",
+      "nicePlain": "You seem like someone fun to talk to. How are you?",
+      "goodDay": "Hi {{name}}, how has your day been so far?",
+      "goodDayPlain": "How has your day been so far?",
+      "coffee": "Coffee, tea, or something sweeter? Tell me everything."
+    }
   },
   "privacyPolicy": {
     "title": "DripLove Privacy Policy",
@@ -1348,7 +1394,15 @@
     "levelUpToday": "Come back tomorrow for Level {{level}}.",
     "priorityHint": "Keep your streak going to get prioritized for quality matches.",
     "continue": "Continue",
-    "levelComplete": "Level {{level}} complete"
+    "levelComplete": "Level {{level}} complete",
+    "rewardTitle_one": "You earned a free Boost",
+    "rewardTitle_other": "You earned {{count}} free Boosts",
+    "rewardBody": "Use it any time. It puts you first in DripCheck for {{minutes}} minutes.",
+    "rewardUse": "Use it now",
+    "rewardNext_one": "{{count}} more day to a free Boost",
+    "rewardNext_other": "{{count}} more days to a free Boost",
+    "rewardNextMany_one": "{{count}} more day to {{boosts}} free Boosts",
+    "rewardNextMany_other": "{{count}} more days to {{boosts}} free Boosts"
   },
   "onboarding": {
     "progress": "Sign-up progress",
@@ -1771,6 +1825,9 @@
       "profile": "Profile",
       "lastSeen": "Last seen",
       "headlineVerified": "{{name}} is a real, verified person",
+      "faceVerified": "Face verified",
+      "identity": "Identity",
+      "headlineFaceVerified": "{{name}} passed a face check",
       "headlineActive": "{{name}} was around recently"
     },
     "starterTitle": "Break the ice",
@@ -1913,6 +1970,8 @@
   "boost": {
     "button": {
       "ready": "Boost your profile",
+      "readyStreak_one": "Use a streak Boost ({{count}} left)",
+      "readyStreak_other": "Use a streak Boost ({{count}} left)",
       "active": "Boost is on",
       "waiting": "Next free Boost in {{time}}",
       "upsell": "Boost any time with Silver",
@@ -1931,6 +1990,10 @@
       "activeTitle": "You're boosted",
       "activeBody": "You appear first in DripCheck until the timer ends.",
       "premiumAgain": "You can Boost again when it ends.",
+      "streakUse_one": "Today's free Boost is used. This one is from your streak ({{count}} saved).",
+      "streakUse_other": "Today's free Boost is used. This one is from your streak ({{count}} saved).",
+      "streakSaved_one": "+ {{count}} Boost saved from your streak",
+      "streakSaved_other": "+ {{count}} Boosts saved from your streak",
       "freeNext": "Your next free Boost is tomorrow. Boost any time with Silver.",
       "ok": "Got it",
       "getPremium": "See plans",

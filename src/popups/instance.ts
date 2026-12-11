@@ -44,6 +44,8 @@ export interface PopupServices {
   /** The viewer's main photo (for celebrations like "It's a match"). */
   currentUserImage?: string | null;
   onNavigateToChat: (userId: string) => void;
+  /** Open one exact conversation (the one a match screen just wrote in). Falls back to onNavigateToChat when absent. */
+  onOpenChat?: (matchId: string) => void;
   onNavigateToVerify: () => void;
   /** Jump to Profile with a section open (used by "Explore overseas" after upgrading). */
   onNavigateToProfileSection: (section: string) => void;

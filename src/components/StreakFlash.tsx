@@ -2,11 +2,22 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Flame, X } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { BoostBolt } from '@/components/boost/BoostBolt';
 import { getStreakLevel } from '@/utils/activityWeighting';
+import { FREE_BOOST_MINUTES } from '@/utils/boost';
+import { daysToNextReward, type StreakRewardInfo } from '@/utils/streakRewards';
 
 interface StreakFlashProps {
   currentStreak: number;
-  onClose: () => void;
+  /** `converted`: the member tapped "Use it now" (the popup coordinator records that as a conversion). */
+  onClose: (converted?: boolean) => void;
+  /** A free Boost earned today (day 3 / 7 / 30), announced on the card. */
+  reward?: StreakRewardInfo | null;
+  /** Rewards apply to this member: the card says how many days to the next one. False for Silver / Gold. */
+  rewardEligible?: boolean;
+  /** "Use it now": take the member to their Boost. */
+  onUseReward?: () => void;
 }
 
 // Motion is the shared pop-up vocabulary (src/motion.css): the scrim fades, the card pops in with the one
@@ -21,7 +32,7 @@ const LEVEL_SIZE = 5;
 // purpose - the fire icon is already the one attention-grabbing element, so
 // everything else (pill, progress dots, copy) stays white/gray/black with
 // only a thin magenta accent, rather than competing with it in pink too.
-const StreakFlash: React.FC<StreakFlashProps> = ({ currentStreak, onClose }) => {
+const StreakFlash: React.FC<StreakFlashProps> = ({ currentStreak, onClose, reward = null, rewardEligible = false, onUseReward }) => {
   const { t } = useTranslation();
   const [isVisible, setIsVisible] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -36,10 +47,13 @@ const StreakFlash: React.FC<StreakFlashProps> = ({ currentStreak, onClose }) => 
     return () => clearTimeout(t);
   }, []);
 
-  const handleClose = () => {
+  // A reward earned today is the headline; on other days an eligible member sees how far the next one is.
+  const nextReward = rewardEligible && !reward ? daysToNextReward(currentStreak) : null;
+
+  const handleClose = (converted = false) => {
     setIsClosing(true);
     setIsVisible(false);
-    setTimeout(onClose, EXIT_DURATION);
+    setTimeout(() => onClose(converted), EXIT_DURATION);
   };
 
   useEffect(() => {
@@ -58,7 +72,7 @@ const StreakFlash: React.FC<StreakFlashProps> = ({ currentStreak, onClose }) => 
       }`}
     >
       <div
-        onClick={handleClose}
+        onClick={() => handleClose()}
         className={`absolute inset-0 bg-black/75 ${isClosing ? 'dl-scrim-out' : 'dl-scrim-in'}`}
         style={{ willChange: 'opacity' }}
       />
@@ -84,7 +98,7 @@ const StreakFlash: React.FC<StreakFlashProps> = ({ currentStreak, onClose }) => 
 
         <button
           type="button"
-          onClick={handleClose}
+          onClick={() => handleClose()}
           aria-label={t('common.close')}
           className="absolute top-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full text-white/70 hover:text-white hover:bg-white/10 transition-[color,background-color,transform] [transition-duration:var(--dl-dur-fast)] active:scale-90 active:bg-white/15 active:text-white"
         >
@@ -127,6 +141,52 @@ const StreakFlash: React.FC<StreakFlashProps> = ({ currentStreak, onClose }) => 
               </React.Fragment>
             ))}
           </div>
+
+          {reward && (
+            <div
+              data-testid="streak-reward"
+              className="mb-4 rounded-2xl border border-pink-400/30 bg-gradient-to-br from-pink-500/15 to-orange-500/10 px-4 py-3.5"
+            >
+              <div className="flex items-center justify-center gap-2 text-white font-semibold">
+                <BoostBolt size={18} tone="white" />
+                <span>
+                  {t('streak.rewardTitle', {
+                    count: reward.boosts,
+                    defaultValue_one: 'You earned a free Boost',
+                    defaultValue_other: 'You earned {{count}} free Boosts',
+                  })}
+                </span>
+              </div>
+              <p className="mt-1 text-xs leading-snug text-gray-300">
+                {t('streak.rewardBody', 'Use it any time. It puts you first in DripCheck for {{minutes}} minutes.', { minutes: FREE_BOOST_MINUTES })}
+              </p>
+              <Button
+                variant="primary"
+                size="sm"
+                className="mt-3 w-full"
+                onClick={() => {
+                  onUseReward?.();
+                  handleClose(true);
+                }}
+              >
+                {t('streak.rewardUse', 'Use it now')}
+              </Button>
+            </div>
+          )}
+
+          {nextReward && (
+            <div
+              data-testid="streak-reward-next"
+              className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-pink-400/25 bg-pink-500/10 px-3 py-1 text-xs font-medium text-pink-200"
+            >
+              <BoostBolt size={13} tone="white" />
+              <span>
+                {nextReward.boosts > 1
+                  ? t('streak.rewardNextMany', { count: nextReward.days, boosts: nextReward.boosts, defaultValue_one: '{{count}} more day to {{boosts}} free Boosts', defaultValue_other: '{{count}} more days to {{boosts}} free Boosts' })
+                  : t('streak.rewardNext', { count: nextReward.days, defaultValue_one: '{{count}} more day to a free Boost', defaultValue_other: '{{count}} more days to a free Boost' })}
+              </span>
+            </div>
+          )}
 
           <p className="text-gray-200 text-sm font-medium mb-1.5">
             {levelComplete

@@ -42,6 +42,8 @@ const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({
   const state: 'active' | 'ready' | 'waiting' = active && left > 0 ? 'active' : status.canActivate ? 'ready' : 'waiting';
   const counts = countWinsForBoost(status.boostId);
   const minutes = status.durationMinutes || (status.isPremium ? PREMIUM_BOOST_MINUTES : FREE_BOOST_MINUTES);
+  // Boosts earned from the login streak (day 3 / 7 / 30). Silver and Gold Boost any time, so they never show this.
+  const streakCredits = status.isPremium ? 0 : status.rewardCredits;
 
   // Silver = a paid member who is not on Gold. Until the plan is read, the server's own boost length tells them apart.
   const silver = member.loaded ? member.silver : status.isPremium && status.durationMinutes < GOLD_BOOST_MINUTES;
@@ -85,6 +87,15 @@ const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({
     }
   };
 
+  const streakLine = (): string | null => {
+    if (streakCredits <= 0) return null;
+    // Today's free Boost goes first; once it is used, the next one comes from the streak.
+    if (status.nextFreeAt) {
+      return t('boost.sheet.streakUse', { count: streakCredits, defaultValue_one: "Today's free Boost is used. This one is from your streak ({{count}} saved).", defaultValue_other: "Today's free Boost is used. This one is from your streak ({{count}} saved)." });
+    }
+    return t('boost.sheet.streakSaved', { count: streakCredits, defaultValue_one: '+ {{count}} Boost saved from your streak', defaultValue_other: '+ {{count}} Boosts saved from your streak' });
+  };
+
   const resultLine = (): string | null => {
     if (!counts.likes && !counts.messages) return null;
     const likes = t('boost.sheet.likes', { count: counts.likes, defaultValue: '{{count}} likes' });
@@ -117,6 +128,7 @@ const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({
                   ? t('boost.sheet.premiumAgain', 'You can Boost again when it ends.')
                   : t('boost.sheet.freeNext', 'Your next free Boost is tomorrow. Boost any time with Silver.')}
               </p>
+              {streakLine() && <p className="boost-note boost-streak">{streakLine()}</p>}
               <Button variant="primary" size="lg" className="w-full" onClick={closeBoostSheet}>
                 {t('boost.sheet.ok', 'Got it')}
               </Button>
@@ -136,6 +148,7 @@ const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({
                 {t('boost.sheet.readyBody', 'Appear first in DripCheck for {{minutes}} minutes.', { minutes })}
               </SheetDescription>
               <p className="boost-note">{t('boost.sheet.tip', 'Tip: most people swipe in the evening.')}</p>
+              {streakLine() && <p className="boost-note boost-streak">{streakLine()}</p>}
               {note && (
                 <p className="boost-error" role="alert">
                   {note}
