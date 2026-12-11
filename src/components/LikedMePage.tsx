@@ -48,7 +48,6 @@ import type { PotentialMatch } from '@/types';
 import { SlideRenderer } from './discover/SlideRenderer';
 import { buildSlides, getUserColorHash, getPreviewHighlights, seedFromString, mulberry32, seededShuffle } from './discover/MatchCardHelpers';
 import { findFavoriteWithLink, parseFavorites } from '@/constants/favorites';
-import { calculateProfileCompletion } from '@/utils/profileCompletion';
 import { isRecentlyOnline, SWIPE_ONLINE_WINDOW_MS } from '@/utils/onlineStatus';
 import ThumbnailImage from '@/components/common/ThumbnailImage';
 import { calculateAge } from '@/utils/dateUtils';
@@ -997,13 +996,8 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
   const activeInfoSlot = infoSlotSequence[currentSlide % infoSlotSequence.length];
   const showAbout = activeInfoSlot === 'about';
 
-  // Same "earned" verified badge shown on the user's own profile page (>=85%
-  // profile completion), not a face-verification flag.
-  const showVerifiedBadge = useMemo(() => {
-    if (!selectedProfile) return false;
-    const profileImages = userImages[selectedProfile.id] || [];
-    return calculateProfileCompletion(selectedProfile, profileImages).showVerifiedBadge;
-  }, [selectedProfile, userImages]);
+  // The "Verified" badge means the member passed the face check (profiles.is_verified), the same everywhere it is shown.
+  const showVerifiedBadge = selectedProfile?.is_verified === true;
 
   // Two cultural signs to surface as their own chips, shuffled with a
   // per-profile seed so which ones lead feels random without reshuffling on

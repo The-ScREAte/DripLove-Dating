@@ -975,7 +975,9 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
     return calculateProfileCompletion(profile, userImages);
   };
 
-  const { completion, missingFields, showVerifiedBadge } = getProfileCompletion();
+  const { completion, missingFields } = getProfileCompletion();
+  // The check next to the name is the face-check badge others see (profiles.is_verified), not the completion percentage.
+  const showVerifiedBadge = (profile as { is_verified?: boolean } | null)?.is_verified === true;
   // Photos header (see the Photos section below): count from ImageManagement, verified = a face scan on file.
   const photosVerified = !!(profile as { face_descriptor?: unknown } | null)?.face_descriptor;
 
@@ -1281,7 +1283,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             </div>
           </div>
 
-          {/* Profile Completion Progress Bar with Verified Badge */}
+          {/* Profile completion progress bar (the face-check badge is the check next to the name above) */}
           <div className="mt-2">
             <div className="flex items-center gap-2">
               <div className="flex-1 h-1 bg-white/[0.08] rounded-full overflow-hidden">

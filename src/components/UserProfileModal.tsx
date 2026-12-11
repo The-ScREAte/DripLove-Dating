@@ -20,7 +20,6 @@ import { useToast } from '@/hooks/use-toast';
 import { getCountriesList } from '@/constants/locationData';
 import { getDetailImageUrl } from '@/utils/imageOptimizer';
 import CachedImage from '@/components/common/CachedImage';
-import { calculateProfileCompletion } from '@/utils/profileCompletion';
 import { findPlayableMusic, musicChipLabel, parseFavorites } from '@/constants/favorites';
 import { MusicChip } from '@/components/music/MusicChip';
 import { withThumbnailPaths } from '@/utils/photoThumbnails';
@@ -285,9 +284,8 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
     }
   };
 
-  // Same "earned" verified badge shown everywhere else (>=85% profile
-  // completion) - not a face-verification flag.
-  const showVerifiedBadge = profile ? calculateProfileCompletion(profile, userImages).showVerifiedBadge : false;
+  // The "Verified" badge means the member passed the face check (profiles.is_verified), the same everywhere it is shown.
+  const showVerifiedBadge = profile?.is_verified === true;
 
   const favorites = parseFavorites(profile?.favorites);
   // Their music, if they shared a link the in-app player can play: a chip right under the name (see MusicChip).
@@ -438,8 +436,8 @@ const UserProfileModal = ({ isOpen, onClose, userId, isAdmin = false, onDeleteUs
                       loading="lazy"
                       decoding="async"
                       src="/images/verified.svg"
-                      alt="Verified profile"
-                      title="Verified profile"
+                      alt={t('discover.matchCard.faceVerified', 'Face verified')}
+                      title={t('discover.matchCard.faceVerified', 'Face verified')}
                       className="w-6 h-6"
                     />
                   )}

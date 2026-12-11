@@ -27,7 +27,6 @@ import { useCardSwipe, CARD_EXIT_MS, CARD_EXIT_EASE, CARD_REST_TRANSFORM, exitTr
 import PhotoCropModal, { uploadCroppedPhoto } from './PhotoCropModal';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { calculateProfileCompletion } from '@/utils/profileCompletion';
 import TopFeather from '../discover/TopFeather';
 
 interface ProfilePreviewModalProps {
@@ -210,12 +209,8 @@ const ProfilePreviewModal: React.FC<ProfilePreviewModalProps> = ({ profile, imag
 
   const activeInfoSlot = infoSlotSequence[currentSlide % infoSlotSequence.length];
   const showAbout = activeInfoSlot === 'about';
-  // Same "earned" verified badge shown on the user's own profile page (>=85%
-  // profile completion), not a face-verification flag.
-  const showVerifiedBadge = useMemo(
-    () => calculateProfileCompletion(profile, images).showVerifiedBadge,
-    [profile, images]
-  );
+  // The "Verified" badge means the member passed the face check (profiles.is_verified), the same everywhere it is shown.
+  const showVerifiedBadge = profile.is_verified === true;
   const musicHighlight = useMemo(() => findFavoriteWithLink(profile.favorites), [profile]);
   const userBackgroundColor = useMemo(
     () => getUserColorHash(profile.id, BACKGROUND_COLORS),

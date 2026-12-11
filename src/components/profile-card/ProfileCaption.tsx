@@ -175,8 +175,8 @@ export const ProfileCaption: React.FC<ProfileCaptionProps> = ({
                 loading="lazy"
                 decoding="async"
                 src="/images/verified.svg"
-                alt={t('discover.matchCard.verifiedProfile', 'Verified profile')}
-                title={t('discover.matchCard.verifiedProfile', 'Verified profile')}
+                alt={t('discover.matchCard.faceVerified', 'Face verified')}
+                title={t('discover.matchCard.faceVerified', 'Face verified')}
                 className="h-[clamp(18px,5vw,24px)] w-[clamp(18px,5vw,24px)] shrink-0"
               />
             )}

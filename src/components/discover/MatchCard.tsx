@@ -10,7 +10,6 @@ import { buildSlides, getUserColorHash, getPreviewHighlights, seedFromString, mu
 import { SlideRenderer } from './SlideRenderer';
 import { getDetailImageUrl } from '@/utils/imageOptimizer';
 import { findFavoriteWithLink } from '@/constants/favorites';
-import { calculateProfileCompletion } from '@/utils/profileCompletion';
 import { ProfileDetailsPanel } from '../profile-card/ProfileDetailsPanel';
 import { useCaptionedPhotos, toTitleCase } from '../profile-card/profileCardUtils';
 import { ProfileCaption } from '../profile-card/ProfileCaption';
@@ -119,13 +118,9 @@ const MatchCard: React.FC<MatchCardProps> = ({
   }), [match]);
 
   // ⭐ PHASE 1.3: Move heavy logic OUTSIDE + use memoized buildSlides
-  // Same "earned" verified badge shown on the user's own profile page (>=85%
-  // profile completion) - not the face-verification `isVerified` prop, which
-  // tracks something different. Computed before the slides so the trust card agrees with the caption.
-  const showVerifiedBadge = useMemo(
-    () => calculateProfileCompletion(stableMatch, memoUserImages).showVerifiedBadge,
-    [stableMatch, memoUserImages]
-  );
+  // The "Verified" badge means the member passed the face check (profiles.is_verified), the same everywhere it is shown.
+  // Computed before the slides so the trust card agrees with the caption.
+  const showVerifiedBadge = isVerified || match.is_verified === true;
   // Who is looking: drives "You both like", sign compatibility and the no-photo card order.
   const viewerVibe = useViewerVibe();
   const distanceKm = useMemo(() => {

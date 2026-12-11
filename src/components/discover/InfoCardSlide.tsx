@@ -257,7 +257,7 @@ export const InfoCardSlide: React.FC<InfoCardSlideProps> = React.memo(({ card })
           {meta && <p className={styles.sub}>{meta}</p>}
           <div className={styles.chips}>
             {data.verified && (
-              <span className={cx(styles.chip, styles.chipStrong)}><ShieldCheck className="w-4 h-4" aria-hidden="true" />{tr('cards.trust.verified', 'Verified profile')}</span>
+              <span className={cx(styles.chip, styles.chipStrong)}><ShieldCheck className="w-4 h-4" aria-hidden="true" />{tr('cards.trust.faceVerified', 'Face verified')}</span>
             )}
             {intent && <span className={styles.chip}>{intent}</span>}
           </div>
@@ -367,12 +367,12 @@ export const InfoCardSlide: React.FC<InfoCardSlideProps> = React.memo(({ card })
       title = tr('cards.trustTitle', 'Good to know');
       const act = data.activity === 'now' ? tr('cards.trust.activeNow', 'Active now') : data.activity === 'today' ? tr('cards.trust.activeToday', 'Active today') : data.activity === 'week' ? tr('cards.trust.activeWeek', 'Active this week') : '';
       const rows: Array<{ icon: Icon; label: string; value: string }> = [];
-      if (data.verified) rows.push({ icon: ShieldCheck, label: tr('cards.trust.profile', 'Profile'), value: tr('cards.trust.verified', 'Verified profile') });
+      if (data.verified) rows.push({ icon: ShieldCheck, label: tr('cards.trust.identity', 'Identity'), value: tr('cards.trust.faceVerified', 'Face verified') });
       if (act) rows.push({ icon: Activity, label: tr('cards.trust.lastSeen', 'Last seen'), value: act });
       body = (
         <>
           <Eyebrow icon={Sparkles}>{title}</Eyebrow>
-          <h3 className={styles.display}>{data.verified ? tr('cards.trust.headlineVerified', '{{name}} is a real, verified person', { name }) : tr('cards.trust.headlineActive', '{{name}} was around recently', { name })}</h3>
+          <h3 className={styles.display}>{data.verified ? tr('cards.trust.headlineFaceVerified', '{{name}} passed a face check', { name }) : tr('cards.trust.headlineActive', '{{name}} was around recently', { name })}</h3>
           <Rows rows={rows} />
         </>
       );

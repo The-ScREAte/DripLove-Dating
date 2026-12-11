@@ -103,6 +103,33 @@ describe('buildInfoCards', () => {
   });
 });
 
+describe('the Verified flag means a face check, not a complete profile', () => {
+  // 100% filled in, but never passed the face check
+  const complete = base({
+    bio: 'Complete', city: 'Accra', country: 'Ghana', country_code: 'GH', occupation: 'Nurse', education_level: 'some_college',
+    interests: ['Travel', 'Music', 'Cooking'], fun_fact: 'x', last_login_at: '2026-11-26T11:55:00Z', is_verified: false,
+  });
+  // almost empty, but passed the face check
+  const faceChecked = base({ last_login_at: '2026-11-20T11:55:00Z', is_verified: true });
+
+  it('a complete profile with no face check shows no verified trust card or hero chip', () => {
+    const trust = buildInfoCards(complete, ctx()).find((c) => c.kind === 'trust');
+    expect(trust?.data.verified ?? false).toBe(false);
+    expect(buildHeroCard(complete, ctx()).data.verified).toBe(false);
+  });
+
+  it('a face-checked member gets the verified trust card and hero chip even with a thin profile', () => {
+    const trust = buildInfoCards(faceChecked, ctx()).find((c) => c.kind === 'trust');
+    expect(trust?.data.verified).toBe(true);
+    expect(buildHeroCard(faceChecked, ctx()).data.verified).toBe(true);
+  });
+
+  it('an explicit ctx.verified (the caption badge) wins over the row, so card and caption always agree', () => {
+    expect(buildHeroCard(complete, ctx({ verified: true })).data.verified).toBe(true);
+    expect(buildHeroCard(faceChecked, ctx({ verified: false })).data.verified).toBe(false);
+  });
+});
+
 describe('conversation starters', () => {
   it('offers 1-3 distinct ideas, always ending with a generic opener available', () => {
     const st = buildInfoCards(rich, ctx({ viewerId: 'v1', viewerInterests: ['Travel'] })).find((c) => c.kind === 'starter')!.data.starters!;

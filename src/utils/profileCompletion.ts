@@ -17,7 +17,6 @@ interface CompletionCriteria {
 export interface ProfileCompletionResult {
   completion: number;
   missingFields: string[];
-  showVerifiedBadge: boolean;
   completionCriteria: CompletionCriteria;
 }
 
@@ -29,7 +28,6 @@ export const calculateProfileCompletion = (
     return {
       completion: 0,
       missingFields: [],
-      showVerifiedBadge: false,
       completionCriteria: {} as CompletionCriteria
     };
   }
@@ -160,11 +158,9 @@ export const calculateProfileCompletion = (
 
   const completion = Math.round((completedWeight / totalWeight) * 100);
 
-  // Show verified badge at or above 85% completion
-  // NOTE: requirement changed: any user who reaches >=85% gets the verified badge
-  const showVerifiedBadge = completion >= 85;
-
-  return { completion, missingFields, showVerifiedBadge, completionCriteria };
+  // (The "Verified" badge is NOT derived from completion: it means the member passed the face check, and comes from
+  // the public profiles.is_verified flag - see supabase/migrations/20261211100000_verified_badge_means_face_check.sql.)
+  return { completion, missingFields, completionCriteria };
 };
 
 

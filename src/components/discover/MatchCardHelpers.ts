@@ -43,7 +43,7 @@ export interface SlideViewer {
   interests?: unknown;
   favorites?: unknown;
   signs?: string[];
-  /** The earned verified badge shown on the caption. */
+  /** The face-check badge shown on the caption (profiles.is_verified). */
   verified?: boolean;
   distanceKm?: number | null;
 }

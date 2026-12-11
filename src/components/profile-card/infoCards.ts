@@ -128,7 +128,7 @@ export interface CardContext {
   viewerId?: string | null;
   viewerInterests?: unknown;
   viewerFavorites?: unknown;
-  /** The earned verified badge shown on the caption (falls back to profile.is_verified). */
+  /** The face-check badge shown on the caption (falls back to profile.is_verified). */
   verified?: boolean;
   distanceKm?: number | null;
   hasPhotos: boolean;
