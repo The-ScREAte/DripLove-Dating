@@ -48,7 +48,7 @@ import ProfileSummaryCard from './ProfileSummaryCard';
 import ReportButton from './ReportButton';
 
 import { calculateProfileCompletion } from '@/utils/profileCompletion';
-import { openPremiumUpgrade } from '@/popups';
+import { openPremiumUpgrade, useIsPopupActive } from '@/popups';
 import { useMemberTier } from '@/hooks/useGoldMember';
 import CollapsibleSection from './ui/CollapsibleSection';
 import { SECTION_ACCENTS } from './profile/sectionAccents';
@@ -135,7 +135,9 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
   // Screenshots are blocked app-wide by default - Profile is one of the two
   // exemptions (the other is the mini-games), so protection is off for as
   // long as this tab is the one actually showing.
-  useAllowScreenshots(isActiveTab);
+  // The Premium page opens over this tab and is the payment screen: protection goes back on while it is open.
+  const premiumPageOpen = useIsPopupActive('premium-upgrade');
+  useAllowScreenshots(isActiveTab && !premiumPageOpen);
   const [isEditing, setIsEditing] = useState(false);
   // Photos section header: "2/7" (reported by ImageManagement) and its Verify button.
   const [photoCount, setPhotoCount] = useState<{ count: number; max: number }>({ count: 0, max: 7 });
