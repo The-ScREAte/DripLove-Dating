@@ -5,6 +5,8 @@ export {
   getPopupRenderer,
   requestPopup,
   openPremiumUpgrade,
+  openPremiumUnlocked,
+  setPopupHostMounted,
   closePopup,
   cancelPopup,
   setPopupEnv,

@@ -2,56 +2,20 @@
 import { COMPANY } from '@/components/legal/legalInfo';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Crown, Heart, RotateCcw, Users, AlertCircle, ArrowLeft, Globe, Circle, SlidersHorizontal, Zap, Sparkles, ChevronRight } from 'lucide-react';
+import { AlertCircle, ArrowLeft } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import HoppingLogo from '@/components/HoppingLogo';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
-import { refreshMemberTier } from '@/hooks/useGoldMember';
-import {
-  GOLD_BOOST_MIN, GOLD_COUNTRIES, GOLD_HELLOS, SILVER_BOOST_MIN, SILVER_COUNTRIES, SILVER_HELLOS, SILVER_LIKERS, SILVER_SWIPES, SILVER_UNDOS,
-} from '@/constants/premiumPlans';
+import { readExpectedPlan, syncAppToNewPlan, waitForPremiumActivation } from '@/utils/premiumActivation';
+import { PremiumUnlockedView } from '@/components/premium/PremiumUnlockedView';
+import type { BoughtTier } from '@/components/premium/unlockedFeatures';
 
-// What the member just bought, from the same numbers as the Premium page (src/constants/premiumPlans.ts).
-type Bought = 'silver' | 'gold';
-const featuresFor = (tier: Bought) =>
-  tier === 'gold'
-    ? [
-        { name: 'Unlimited swipes', icon: Heart },
-        { name: 'Unlimited undos', icon: RotateCcw },
-        { name: 'See everyone who liked you', icon: Users },
-        { name: `${GOLD_BOOST_MIN}-min Boost, any time`, icon: Zap },
-        { name: `${GOLD_HELLOS} hellos a week`, icon: Sparkles },
-        { name: `${GOLD_COUNTRIES} extra countries`, icon: Globe },
-        { name: 'Priority placement', icon: Crown },
-        { name: 'Circle Up and filters', icon: SlidersHorizontal },
-      ]
-    : [
-        { name: `${SILVER_SWIPES} swipes a day`, icon: Heart },
-        { name: `${SILVER_UNDOS} undos a day`, icon: RotateCcw },
-        { name: `Your latest ${SILVER_LIKERS} likes`, icon: Users },
-        { name: `${SILVER_BOOST_MIN}-min Boost, any time`, icon: Zap },
-        { name: `${SILVER_HELLOS} hellos a week`, icon: Sparkles },
-        { name: `${SILVER_COUNTRIES} extra countries`, icon: Globe },
-        { name: 'Circle Up', icon: Circle },
-        { name: 'Filtered search', icon: SlidersHorizontal },
-      ];
+type Bought = BoughtTier;
 
 // Single source of truth for entitlement (grace period, cancelled-until-expiry, payment_pending).
 const isPremiumActive = isEntitledToPremium;
-
-// The tier src/iap.ts / src/iap-google.ts just validated (kept for 3 minutes, and removed as soon as the wait ends), or null.
-function readExpectedPlan(): Bought | null {
-  try {
-    const raw = localStorage.getItem('driplove_iap_expected_plan');
-    const parsed = raw ? (JSON.parse(raw) as { plan?: string; at?: number }) : null;
-    if (parsed && typeof parsed.at === 'number' && Date.now() - parsed.at < 3 * 60 * 1000 && (parsed.plan === 'gold' || parsed.plan === 'silver')) return parsed.plan;
-  } catch {
-    // ignore
-  }
-  return null;
-}
 
 // Clear any IAP redirect flags to prevent loops
 function clearIapRedirectFlags() {
@@ -111,42 +75,6 @@ const PaymentSuccess: React.FC = () => {
     const msg = (err as { message?: unknown }).message
     return typeof msg === 'string' ? msg : undefined
   }
-
-  // Waits until the member's newest subscription row is entitled AND (when we know which tier was bought) shows that tier.
-  // A Silver member buying Gold is already "premium", so entitlement alone is true at once, before the Gold row exists. If the
-  // expected tier never shows within the timeout but an entitled row does, that tier is reported rather than failing the page.
-  // Tolerates the `tier` column not existing yet (older database): then any entitled row counts, shown as Silver.
-  const waitForPremiumActivation = useCallback(async (userId: string, expectedTier: Bought | null = null, timeoutMs = 15000): Promise<{ activated: boolean; tier: Bought }> => {
-    const start = Date.now();
-    let entitledTier: Bought | null = null;
-    let withTier = true;
-    // The server has normally written the plan before this page opens, so the first read is immediate and the next ones come
-    // quickly (0.3 s, 0.5 s, ... settling at 1 s) instead of every 1.5 s: a member should never sit on a spinner.
-    const delays = [300, 500, 700];
-    let attempt = 0;
-    while (Date.now() - start < timeoutMs) {
-      const { data, error } = await supabase
-        .from('user_subscriptions')
-        .select(withTier ? 'plan_name, status, expires_at, tier' : 'plan_name, status, expires_at')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (error && withTier) {
-        withTier = false; // no tier column here: read again without it right away
-        continue;
-      }
-      if (!error && isPremiumActive(data as { plan_name?: string; status?: string; expires_at?: string | null } | null)) {
-        const tier: Bought = (data as { tier?: string } | null)?.tier === 'gold' ? 'gold' : 'silver';
-        entitledTier = tier;
-        if (!expectedTier || tier === expectedTier) return { activated: true, tier };
-      }
-
-      await new Promise((r) => setTimeout(r, delays[attempt++] ?? 1000));
-    }
-    return entitledTier ? { activated: true, tier: entitledTier } : { activated: false, tier: 'silver' };
-  }, []);
 
   // Cleanup timer on unmount
   useEffect(() => {
@@ -255,7 +183,9 @@ const PaymentSuccess: React.FC = () => {
         try { localStorage.removeItem('driplove_iap_expected_plan'); } catch { /* ignore */ }
         setUpgrading(false);
         if (activated) {
-          void refreshMemberTier(); // the rest of the app switches to the new plan now, not on its next poll
+          setUpgrading(true); // keep "confirming" up until the whole app is on the new plan
+          await syncAppToNewPlan(user.id);
+          setUpgrading(false);
           setBought(tier);
           setUpgradeSuccess(true);
         } else {
@@ -364,7 +294,7 @@ const PaymentSuccess: React.FC = () => {
           return;
         }
 
-        void refreshMemberTier();
+        await syncAppToNewPlan(user.id);
         setBought(tier);
         setUpgradeSuccess(true);
 
@@ -381,7 +311,7 @@ const PaymentSuccess: React.FC = () => {
         setUpgrading(false);
       }
     })();
-  }, [location.search, toast, navigate, isAuthenticated, waitForPremiumActivation]);
+  }, [location.search, toast, navigate, isAuthenticated]);
 
   // Show loading while checking authentication
   if (isLoading) {
@@ -485,62 +415,13 @@ const PaymentSuccess: React.FC = () => {
   };
   const ready = !upgrading && upgradeSuccess;
   return (
-    <div
-      className="min-h-fill flex flex-col items-center justify-center px-4 py-8 text-white"
-      style={{
-        background: 'radial-gradient(120% 70% at 50% 0%, rgba(236,72,153,0.28) 0%, rgba(168,85,247,0.14) 38%, #07030a 72%)' }}
-    >
-      <div className="w-full max-w-md animate-fade-in">
-        <div className="flex flex-col items-center text-center">
-          <span
-            className="grid h-16 w-16 place-items-center rounded-full shadow-[0_10px_40px_-8px_rgba(236,72,153,0.7)]"
-            style={{ background: bought === 'gold' ? 'linear-gradient(135deg, #fcd34d 0%, #f59e0b 100%)' : 'linear-gradient(135deg, #f1f5f9 0%, #94a3b8 100%)' }}
-            aria-hidden="true"
-          >
-            <Crown className={`h-8 w-8 ${bought === 'gold' ? 'text-amber-900' : 'text-slate-700'}`} />
-          </span>
-          <h1 className="mt-4 text-[26px] font-extrabold leading-tight tracking-tight">{bought === 'gold' ? "You're on Gold" : "You're on Silver"}</h1>
-          <p className="mt-1.5 text-[15px] text-white/65">Payment confirmed. All of this is now yours.</p>
-        </div>
-
-        <ul className="mt-6 grid grid-cols-2 gap-2.5">
-          {featuresFor(bought).map((feature) => (
-            <li key={feature.name} className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.05] px-3 py-2.5">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-pink-500/15 text-pink-300" aria-hidden="true">
-                <feature.icon className="h-4 w-4" />
-              </span>
-              <span className="text-[13px] font-semibold leading-tight text-white/90">{feature.name}</span>
-            </li>
-          ))}
-        </ul>
-
-        {error && <div className="mt-4 text-center text-xs font-semibold text-red-300">{error}</div>}
-
-        {/* Main next step: pick the countries to meet people in (opens Profile > preferences > Unlock countries). */}
-        <button
-          type="button"
-          disabled={!ready}
-          onClick={() => leave('/?tab=profile&premium=activated&open=countries')}
-          className="dl-press dl-focus mt-6 flex w-full items-center gap-3 rounded-2xl bg-brand-gradient px-4 py-3.5 text-left shadow-dl-brand transition-opacity disabled:opacity-50"
-        >
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/20" aria-hidden="true">
-            <Globe className="h-5 w-5 text-white" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[16px] font-bold leading-tight">Explore overseas</span>
-            <span className="mt-0.5 block text-[13px] leading-tight text-white/80">{`Pick up to ${bought === 'gold' ? GOLD_COUNTRIES : SILVER_COUNTRIES} countries to meet people in`}</span>
-          </span>
-          <ChevronRight className="h-5 w-5 shrink-0 text-white/85" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          disabled={!ready}
-          onClick={() => leave('/?premium=activated')}
-          className="dl-focus mt-2 w-full rounded-2xl py-3 text-[14px] font-semibold text-white/70 transition-colors hover:text-white disabled:opacity-50"
-        >
-          Maybe later, start swiping
-        </button>
-      </div>
+    <div className="min-h-fill bg-black">
+      <PremiumUnlockedView
+        tier={bought}
+        state={ready ? 'ready' : 'confirming'}
+        onContinue={() => leave('/')}
+        onExplore={() => leave('/?tab=profile&premium=activated&open=countries')}
+      />
     </div>
   );
 };

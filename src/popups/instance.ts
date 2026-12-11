@@ -45,6 +45,8 @@ export interface PopupServices {
   currentUserImage?: string | null;
   onNavigateToChat: (userId: string) => void;
   onNavigateToVerify: () => void;
+  /** Jump to Profile with a section open (used by "Explore overseas" after upgrading). */
+  onNavigateToProfileSection: (section: string) => void;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -73,6 +75,22 @@ export const requestPopup = <P = unknown>(id: string, payload?: P, options?: Pop
 /** The one way to open the upgrade page: a tap on Upgrade / a locked feature / out of swipes. */
 export const openPremiumUpgrade = (opts: { plan?: 'silver' | 'gold' } = {}): boolean =>
   popupStore.request('premium-upgrade', { preselectedPlan: opts.plan });
+
+// Set by <PopupHost/> while it is mounted: only then can a popup be drawn.
+let hostMounted = false;
+export const setPopupHostMounted = (mounted: boolean): void => {
+  hostMounted = mounted;
+};
+
+/**
+ * Right after a store purchase: closes the Premium page and opens the one "what's unlocked" page over the running app (no
+ * reload). False when the popup system is not up (then the caller falls back to the full success page).
+ */
+export const openPremiumUnlocked = (tier: 'silver' | 'gold'): boolean => {
+  if (!hostMounted) return false;
+  popupStore.close('premium-upgrade', 'converted');
+  return popupStore.request('premium-unlocked', { tier });
+};
 
 /** Close it (or drop it from the queue). Use 'converted' when the user took the action. */
 export const closePopup = (id: string, outcome: Extract<PopupOutcome, 'dismissed' | 'converted'> = 'dismissed'): void =>

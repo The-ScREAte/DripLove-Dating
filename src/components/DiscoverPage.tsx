@@ -97,7 +97,6 @@ import { CurrentUser, PotentialMatch } from '@/types';
 import { publishSwipeDecision } from '@/utils/swipeSync';
 import { getGenderFilter } from '@/utils/genderPreference';
 import { markAppContentReady } from '@/utils/appContentReady';
-import { fireConfetti } from '@/utils/confetti';
 import { discoverSwipeRpc, undoPassRpc } from '@/utils/discoverSwipe';
 import { recordProfileView } from '@/utils/profileViews';
 import { nextRecoveryDelayMs, refillCooldownMs, shouldResyncSwipeCount, urgentRefillGapMs, RECOVERY_BASE_DELAY_MS } from './discover/swipePipeline';
@@ -1118,7 +1117,6 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     if (urlParams.get('premium') === 'activated') {
       handledPremiumActivatedRef.current = true;
       refetchSubscription();
-      fireConfetti(); // a celebration instead of a banner: nothing sits over the tabs
       // Clean up URL
       const newUrl = window.location.pathname;
       window.history.replaceState({}, '', newUrl);

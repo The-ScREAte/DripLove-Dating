@@ -1,3 +1,4 @@
+import { clearPurchaseCompletedFlags } from '@/utils/purchaseFlow';
 import { lazy } from 'react';
 import { registerPopup } from './instance';
 import type { PopupRenderArgs } from './instance';
@@ -20,6 +21,7 @@ import type { PopupRecord } from './types';
 
 // Heavy content loads only when its popup is actually due.
 const PremiumUpgrade = lazy(() => import('@/components/PremiumUpgrade'));
+const PremiumUnlockedPopup = lazy(() => import('@/components/premium/PremiumUnlockedPopup'));
 const UpgradeReminderPopup = lazy(() => import('@/components/UpgradeReminderPopup'));
 
 /**
@@ -94,6 +96,28 @@ registerPopup<PremiumPayload>(
         onClose={() => close('dismissed')}
         preselectedPlan={payload?.preselectedPlan}
         teaser={payload?.teaser}
+      />
+    </div>
+  )
+);
+
+// ---- "What's unlocked": the one page after a store purchase (drawn over the running app, no reload) ---------------
+registerPopup<{ tier?: 'silver' | 'gold' }>(
+  { id: 'premium-unlocked', tier: 'critical', userInitiated: true, ignoreDataReady: true, ttlMs: 60_000, maxPerSession: 1000 },
+  ({ payload, close, services }: PopupRenderArgs<{ tier?: 'silver' | 'gold' }>) => (
+    <div
+      className="fixed inset-0 z-[70] overflow-y-auto bg-black dl-view-in"
+      style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}
+    >
+      <PremiumUnlockedPopup
+        expectedTier={payload?.tier === 'gold' ? 'gold' : 'silver'}
+        userId={(services.currentUser?.id as string | undefined) ?? null}
+        onDone={() => { clearPurchaseCompletedFlags(); close('converted'); }}
+        onExplore={() => {
+          clearPurchaseCompletedFlags();
+          services.onNavigateToProfileSection('location');
+          close('converted');
+        }}
       />
     </div>
   )

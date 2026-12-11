@@ -2163,6 +2163,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
           currentUserImage: userImages.find((i) => i.is_approved !== false && i.moderation_status !== 'rejected')?.image_url ?? null,
           onNavigateToChat: handleNavigateToChat,
           onNavigateToVerify: handleNavigateToVerify,
+          onNavigateToProfileSection: handleNavigateToProfileSection,
         }}
       /></TabErrorBoundary>
 

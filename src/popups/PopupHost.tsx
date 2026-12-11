@@ -1,6 +1,6 @@
 import { Suspense, useEffect } from 'react';
 import { useBackClose } from '@/utils/backStack';
-import { getPopupRenderer, popupStore, type PopupServices } from './instance';
+import { getPopupRenderer, popupStore, setPopupHostMounted, type PopupServices } from './instance';
 import { usePopupSnapshot } from './hooks';
 import { setPopupBusyGlobal } from './globalBusy';
 import './registry';
@@ -28,6 +28,11 @@ const PopupHost = ({ services }: PopupHostProps) => {
   useBackClose(!!active, () => {
     if (active) popupStore.close(active.id, 'dismissed');
   });
+
+  useEffect(() => {
+    setPopupHostMounted(true);
+    return () => setPopupHostMounted(false);
+  }, []);
 
   // Dev-only handle so QA scripts drive the SAME store instance the app uses (stripped from production builds).
   useEffect(() => {

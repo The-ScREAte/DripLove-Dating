@@ -739,64 +739,14 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   // this, a user could sit on the purchase screen and tap an option again
   // during that window. Once premium is confirmed, show that instead of ever
   // rendering the payment options again.
-  if (!subscriptionLoading && paidNow && !showPaymentModal && !silverUpgrade) {
-    const planKey: 'gold' | 'silver' | 'legacy' = memberTier.gold ? 'gold' : memberTier.legacy ? 'legacy' : 'silver';
-    const goldLook = planKey === 'gold';
-    const endsOn = memberTier.expiresAt ?? subscriptionStatus?.expires_at ?? null;
-    const date = endsOn ? new Date(endsOn).toLocaleDateString() : null;
-    const cancelled = (memberTier.status ?? subscriptionStatus?.status) === 'cancelled';
-    // what this member's plan includes, from the same rows as the comparison table (a grandfathered member: unlimited
-    // swipes, undos and likers like Gold, everything else like Silver)
-    const own = (row: (typeof comparison)[number]) =>
-      planKey === 'gold' ? row.gold : planKey === 'legacy' && ['swipes', 'undo', 'liked'].includes(row.key) ? row.gold : row.silver;
-    const rows = comparison.filter((row) => !(planKey !== 'gold' && row.key === 'priority'));
-    return (
-      <div
-        className="h-full w-full overflow-y-auto px-4"
-        style={{
-          background: 'linear-gradient(to bottom, rgba(0,0,0,0.95), rgba(20,10,20,0.92))',
-          // the popup host already keeps clear of the notch and the home indicator (src/popups/registry.tsx): only the bar needs room here
-          paddingTop: '16px',
-          // (the floating bottom bar is hidden while this page is up: html[data-popup-blocking] .dl-under-popup, src/popups/popups.css,
-          // so nothing needs reserving for it; the popup host already clears the home indicator)
-          paddingBottom: '12px',
-          minHeight: '100%',
-        }}
-      >
-        <div className="mx-auto w-full max-w-sm py-8 text-center">
-          <Crown className={`mx-auto mb-3 h-12 w-12 ${goldLook ? 'text-yellow-400' : 'text-slate-300'}`} aria-hidden="true" />
-          <h2 className="text-xl font-bold text-white">
-            {planKey === 'gold'
-              ? t('premium.already.gold', "You're on Gold")
-              : planKey === 'legacy'
-                ? t('premium.already.premium', "You're on Premium")
-                : t('premium.already.silver', "You're on Silver")}
-          </h2>
-          {date && (
-            <p className="mt-1 text-sm text-white/60">
-              {cancelled
-                ? t('premium.already.ends', { date, defaultValue: 'Ends on {{date}}' })
-                : t('premium.already.renews', { date, defaultValue: 'Renews on {{date}}' })}
-            </p>
-          )}
-          <ul className="mt-5 divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/10 bg-white/[0.03] text-left">
-            {rows.map((row) => (
-              <li key={row.key} className="flex items-center justify-between gap-3 px-3 py-2">
-                <span className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-white">
-                  <row.icon className={`h-4 w-4 shrink-0 ${goldLook ? 'text-yellow-400' : 'text-slate-300'}`} aria-hidden="true" />
-                  <span className="truncate">{row.name}</span>
-                </span>
-                <span className={`shrink-0 text-[12px] font-semibold ${goldLook ? 'text-yellow-200' : 'text-slate-100'}`}>{own(row)}</span>
-              </li>
-            ))}
-          </ul>
-          <Button variant="premium" size="md" className="mt-6" onClick={() => (onClose ? onClose() : window.history.back())}>
-            {t('premium.back', 'Back')}
-          </Button>
-        </div>
-      </div>
-    );
-  }
+  // A member who is already on the top plan has nothing to buy here (no "You're on ..." page): the page simply closes. It waits
+  // while a purchase or a restore is still finishing, so it never closes under the "what's unlocked" page that follows one.
+  const nothingToBuy = !subscriptionLoading && paidNow && !showPaymentModal && !silverUpgrade;
+  const purchaseBusy = iapLoading || googleIapLoading || restoreLoading || loading;
+  React.useEffect(() => {
+    if (nothingToBuy && !purchaseBusy) onClose?.();
+  }, [nothingToBuy, purchaseBusy, onClose]);
+  if (nothingToBuy) return null;
 
   return (
   <div

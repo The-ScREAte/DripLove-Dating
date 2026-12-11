@@ -216,8 +216,20 @@ export function readPlanOffers(): PeriodOffers {
  * Everything on offer, live from the store (apps) or the admin price list (web). The store loads its products a moment
  * after launch, so this checks a few times and then settles.
  */
+/** How many plan offers there are in all (Silver and Gold, weekly and monthly). */
+const TOTAL_OFFERS = PREMIUM_PLANS.length * PERIODS.length;
+const offerCount = (o: PeriodOffers): number => PERIODS.reduce((n, p) => n + Object.keys(o.byPeriod[p].offers).length, 0);
+/** The store loads its products one after another: once the first is in, the rest get this long to arrive before the page settles. */
+const STORE_SETTLE_GRACE_MS = 3000;
+// Set once the store's list has settled in this session, so reopening the page shows it at once (no placeholder every time).
+let storeListSettled = false;
+
 export function usePlanOffers(): PeriodOffers {
-  const [state, setState] = useState<PeriodOffers>(() => readPlanOffers());
+  // Never start from a half-loaded store list (that showed one plan alone, or one price, until the page was reopened).
+  const [state, setState] = useState<PeriodOffers>(() => {
+    const first = readPlanOffers();
+    return offerCount(first) >= TOTAL_OFFERS || (storeListSettled && offerCount(first) > 0) || previewOffers() ? first : EMPTY;
+  });
 
   // Web: the prices are the ones set in Admin > Payment settings.
   useEffect(() => {
@@ -236,23 +248,30 @@ export function usePlanOffers(): PeriodOffers {
   useEffect(() => {
     if (!platformNow()) return;
     let tries = 0;
+    let firstSeenAt = 0;
     let settling = false;
     let cancelled = false;
     const tick = () => {
       const next = readPlanOffers();
       tries += 1;
-      if (next.ready) {
-        // the store's own products (they also replace a fallback list shown while the store was unreachable)
+      const count = offerCount(next);
+      if (count > 0 && firstSeenAt === 0) firstSeenAt = Date.now();
+      const complete = count >= TOTAL_OFFERS;
+      if (count > 0 && (complete || storeListSettled || Date.now() - firstSeenAt >= STORE_SETTLE_GRACE_MS)) {
+        // The whole list is in (or the rest had its time): show it. Products that arrive later still update the page.
+        storeListSettled = true;
         setState((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+        if (complete) window.clearInterval(timer);
         return;
       }
+      if (count > 0) return; // still gathering: keep the quiet placeholder, never one plan on its own
       // Never keep the member waiting on a store that is not coming. The store reported it could not start: settle at once.
       // It started but has no products: settle after 2 s. Still starting: keep the placeholder (never a half-built card that
       // then changes) for up to 10 s. On a working phone the products are loaded at app start already.
       const w = window as unknown as { iapInitializationFailed?: boolean; googleIapInitializationFailed?: boolean; iapInitialized?: boolean; googleIapInitialized?: boolean };
       const storeFailed = w.iapInitializationFailed === true || w.googleIapInitializationFailed === true;
       const storeStarted = w.iapInitialized === true || w.googleIapInitialized === true;
-      if (!settling && (storeFailed || (storeStarted && tries >= 2) || tries >= 10)) {
+      if (!settling && (storeFailed || (storeStarted && tries >= 4) || tries >= 20)) {
         settling = true;
         // The app store has no plans for us. On the apps a price only ever comes from the store itself (App Store Connect /
         // Google Play), never from our database or the code: show no prices and let the page say the store is unavailable.
@@ -261,8 +280,8 @@ export function usePlanOffers(): PeriodOffers {
     };
     const timer = window.setInterval(() => {
       tick();
-      if (tries >= 30) window.clearInterval(timer);
-    }, 1000);
+      if (tries >= 60) window.clearInterval(timer);
+    }, 500);
     tick();
     return () => {
       cancelled = true;

@@ -5,6 +5,7 @@ import { toast } from '@/hooks/use-toast';
 import { recordRatingNegative } from '@/rating/ratingMoments';
 import { isTransientInvokeError, withTransientRetry } from '@/utils/iapRetry';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
+import { showPurchaseUnlocked } from '@/utils/purchaseFlow';
 import { DEFAULT_PERIOD, DEFAULT_PLAN_ID, allProductIds, periodForProductId, planForProductId, planProductIds, type PremiumPeriod, type PremiumPlanId } from '@/constants/premiumPlans';
 
 const noopLog = (..._args: unknown[]) => {};
@@ -420,7 +421,7 @@ async function processApprovedTransaction(t: any) {
     if (boughtPlan) {
       try { localStorage.setItem(IAP_EXPECTED_PLAN_KEY, JSON.stringify({ plan: boughtPlan, at: Date.now() })); } catch { /* ignore */ }
     }
-    window.location.href = '/payment-success?status=successful&payment_type=iap';
+    showPurchaseUnlocked(boughtPlan ?? null);
   } catch (error: any) {
     console.error('[IAP] Error processing approved transaction:', error);
     // An exception here is an app/network problem, never evidence that the

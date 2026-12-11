@@ -4,6 +4,7 @@ import { selectPurchasableProduct } from '@/utils/iapOfferInfo';
 import { toast } from '@/hooks/use-toast';
 import { isTransientInvokeError, withTransientRetry } from '@/utils/iapRetry';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
+import { showPurchaseUnlocked } from '@/utils/purchaseFlow';
 import { DEFAULT_PERIOD, DEFAULT_PLAN_ID, allProductIds, planForProductId, planProductIds, type PremiumPeriod, type PremiumPlanId } from '@/constants/premiumPlans';
 
 type GoogleValidation = { valid?: boolean; active?: boolean; definitive?: boolean; error?: string } | null | undefined;
@@ -318,7 +319,7 @@ async function validateApprovedGooglePurchase(t: any, productId: string, interac
       if (boughtPlan) {
         try { localStorage.setItem('driplove_iap_expected_plan', JSON.stringify({ plan: boughtPlan, at: Date.now() })); } catch { /* ignore */ }
       }
-      window.location.href = '/payment-success?status=successful&payment_type=iap';
+      showPurchaseUnlocked(boughtPlan ?? null);
     }
   } catch (err) {
     // Not an answer from Google: keep the purchase unacknowledged so it is redelivered and validated again.
