@@ -39,6 +39,7 @@ import { enablePrivacyScreen } from '@/utils/privacyScreenBridge';
 import { useBackClose } from '@/utils/backStack';
 import { haptic } from '@/lib/feel';
 import { setNotificationNavHandler } from '@/services/pushNotifications';
+import { onSubscriptionUpdate } from '@/utils/subscriptionUpdates';
 
 type ProfileRow = Database['public']['Tables']['profiles']['Row'];
 type UserImageRow = Database['public']['Tables']['user_images']['Row'];
@@ -317,6 +318,9 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
     () => (readCachedPremiumStatus(userId) === true ? true : undefined)
   );
   const [unreadCount, setUnreadCount] = useState(0);
+  useEffect(() => onSubscriptionUpdate(({ userId: purchaser, subscription }) => {
+    if (purchaser === userId) setIsPremium(isEntitledToPremium(subscription));
+  }), [userId]);
   const [profileCompletion, setProfileCompletion] = useState(0);
   // Only the columns actually selected below are stored here.
   const [userImages, setUserImages] = useState<Pick<UserImageRow, 'image_url' | 'is_approved' | 'moderation_status'>[]>([]);

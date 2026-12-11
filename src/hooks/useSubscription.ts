@@ -7,6 +7,7 @@ import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
 
 import { uniqueTopic } from '@/utils/realtime';
 import { fetchSubscriptionStatus } from '@/utils/launchPrefetch';
+import { onSubscriptionUpdate } from '@/utils/subscriptionUpdates';
 interface SubscriptionInfo {
   plan_name: string;
   status: string;
@@ -185,6 +186,11 @@ export const useSubscription = (userId: string | undefined) => {
 
   useEffect(() => {
     fetchSubscription();
+    const offPurchase = onSubscriptionUpdate(({ userId: purchaser, subscription: row }) => {
+      if (purchaser !== userId) return;
+      setSubscription({ ...row, features: { daily_swipes: -1, reverse_dislikes: -1, liked_me_visible: -1 } });
+      setLoading(false);
+    });
     
     // Set up real-time subscription monitoring
     if (userId) {
@@ -206,9 +212,11 @@ export const useSubscription = (userId: string | undefined) => {
         .subscribe();
 
       return () => {
+        offPurchase();
         supabase.removeChannel(channel);
       };
     }
+    return offPurchase;
   }, [userId]);
 
   return {

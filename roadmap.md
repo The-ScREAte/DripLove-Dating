@@ -1,5 +1,11 @@
 # Roadmap
 
+## Native payment unlocking
+- [x] Show immediate progress while Apple/Google verify the purchase
+- [x] Synchronize confirmed premium access across the running app before celebrating
+- [x] Test activation, retry, tier changes, and existing native purchase flows (85 automated tests passed)
+- [ ] Verify a real paid purchase on iOS and Android — requires store devices and a test purchase
+
 - [x] Keep admin deletion updates in place without page-wide loaders
 - [x] Remove redundant content Remove controls
 - [x] Allow confirmed account deletion from the admin user preview

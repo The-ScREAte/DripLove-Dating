@@ -20,10 +20,13 @@ interface Props {
 export function PremiumUnlockedPopup({ expectedTier, userId, onDone, onExplore }: Props) {
   const [state, setState] = useState<UnlockedState>('confirming');
   const [tier, setTier] = useState<BoughtTier>(expectedTier);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    setState('confirming');
     (async () => {
+      try {
       let uid = userId ?? null;
       if (!uid) uid = (await supabase.auth.getSession()).data.session?.user?.id ?? null;
       if (!uid) {
@@ -31,27 +34,32 @@ export function PremiumUnlockedPopup({ expectedTier, userId, onDone, onExplore }
         return;
       }
       const result = await waitForPremiumActivation(uid, expectedTier);
-      clearExpectedPlan();
       if (cancelled) return;
       if (!result.activated) {
         setState('slow');
         return;
       }
-      await syncAppToNewPlan(uid); // everything behind this page is on the new plan before it shows
+      await syncAppToNewPlan(uid, expectedTier); // everything behind this page is on the new plan before it shows
       if (cancelled) return;
+      clearExpectedPlan();
       setTier(result.tier);
       setState('ready');
+      } catch (error) {
+        console.error('[Premium] Could not finish updating access:', error);
+        if (!cancelled) setState('slow');
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [expectedTier, userId]);
+  }, [expectedTier, userId, attempt]);
 
   return (
     <PremiumUnlockedView
       tier={tier}
       state={state}
       onContinue={onDone}
+      onRetry={() => setAttempt((value) => value + 1)}
       onExplore={onExplore ? () => { requestCountriesPicker(); onExplore(); } : undefined}
     />
   );

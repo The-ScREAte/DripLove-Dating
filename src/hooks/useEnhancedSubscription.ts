@@ -9,6 +9,7 @@ import { readCachedPremiumStatus, writeCachedPremiumStatus, clearCachedPremiumSt
 import { isPastGracePeriod } from '@/utils/subscriptionEntitlement'
 import { fetchLatestSubscriptionRow, fetchSubscriptionStatus } from '@/utils/launchPrefetch'
 import { onMemberTierChange } from '@/hooks/useGoldMember'
+import { onSubscriptionUpdate } from '@/utils/subscriptionUpdates'
 interface SubscriptionStatus {
   plan_name: string
   status: string
@@ -37,6 +38,7 @@ export function useEnhancedSubscription() {
   const hasVerifiedWithStore = useRef(false)
   // paid or not, as this copy of the state knows it right now (read by the live tier listener below)
   const premiumNowRef = useRef<boolean | null>(null)
+  const currentUserIdRef = useRef<string | null>(null)
   const { toast } = useToast()
 
   // Verify subscription with native store (Apple/Google)
@@ -108,6 +110,7 @@ export function useEnhancedSubscription() {
       // the same token); getUser() was one extra network round trip per screen using this hook.
       const { data: { session } } = await supabase.auth.getSession()
       const user = session?.user ?? null
+      currentUserIdRef.current = user?.id ?? null
       if (!user) {
         setSubscriptionStatus({
           plan_name: 'free',
@@ -260,6 +263,12 @@ export function useEnhancedSubscription() {
 
   useEffect(() => {
     checkSubscription()
+    const offPurchase = onSubscriptionUpdate(({ userId, subscription }) => {
+      if (userId !== currentUserIdRef.current) return;
+      premiumNowRef.current = true;
+      setSubscriptionStatus({ ...subscription, is_active: true, payment_method: subscription.payment_method ?? undefined });
+      setLoading(false);
+    });
     
     // Recheck subscription status every 5 minutes
     const interval = setInterval(() => { void checkSubscription() }, 5 * 60 * 1000)
@@ -293,6 +302,7 @@ export function useEnhancedSubscription() {
     return () => {
       clearInterval(interval)
       offTier()
+      offPurchase()
       authSubscription.unsubscribe()
     }
   }, [toast])

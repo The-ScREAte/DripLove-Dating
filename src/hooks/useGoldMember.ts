@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
+import type { LatestSubscriptionRow } from '@/utils/launchPrefetch';
 
 export interface MemberTier {
   /** The subscription row has been read (until then nothing is limited client-side; the server is the authority). */
@@ -26,6 +27,7 @@ const UNKNOWN: MemberTier = { loaded: false, premium: false, gold: false, silver
 // is seen everywhere at once instead of each screen keeping the tier it read when it opened.
 let current: MemberTier = UNKNOWN;
 let currentUserId: string | null = null;
+let revision = 0;
 let channelUserId: string | null = null;
 let channel: ReturnType<typeof supabase.channel> | null = null;
 const listeners = new Set<() => void>();
@@ -35,6 +37,18 @@ const set = (next: MemberTier) => {
   current = next;
   emit();
 };
+
+/** Apply the already-verified purchase row without another network trip. */
+export function applyConfirmedMemberTier(userId: string, row: LatestSubscriptionRow): void {
+  if (currentUserId && currentUserId !== userId) return;
+  currentUserId = userId;
+  revision++;
+  const premium = isEntitledToPremium(row);
+  const gold = premium && row.tier === 'gold';
+  const legacy = premium && !gold && row.legacy_unlimited === true;
+  set({ loaded: true, premium, gold, silver: premium && !gold && !legacy,
+    unlimited: gold || legacy, legacy, expiresAt: row.expires_at, status: row.status });
+}
 
 /** Called whenever the shared member tier changes (a purchase, a renewal, a downgrade seen live). Returns the unsubscribe. */
 export function onMemberTierChange(cb: (tier: MemberTier) => void): () => void {
@@ -46,6 +60,7 @@ export function onMemberTierChange(cb: (tier: MemberTier) => void): () => void {
 }
 
 async function read(userId: string): Promise<void> {
+  const readRevision = revision;
   try {
     const { data, error } = await supabase
       .from('user_subscriptions')
@@ -54,7 +69,7 @@ async function read(userId: string): Promise<void> {
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-    if (userId !== currentUserId) return; // the account changed while we were reading
+    if (userId !== currentUserId || readRevision !== revision) return; // a confirmed purchase superseded this read
     if (error) return; // keep what we had (unlimited while unknown: the server decides)
     const row = data as unknown as { plan_name?: string; status?: string; expires_at?: string; tier?: string; legacy_unlimited?: boolean } | null;
     const premium = !!row && isEntitledToPremium(row);

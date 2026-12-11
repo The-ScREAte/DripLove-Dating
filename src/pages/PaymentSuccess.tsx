@@ -6,7 +6,6 @@ import { AlertCircle, ArrowLeft } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
-import HoppingLogo from '@/components/HoppingLogo';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
 import { readExpectedPlan, syncAppToNewPlan, waitForPremiumActivation } from '@/utils/premiumActivation';
 import { PremiumUnlockedView } from '@/components/premium/PremiumUnlockedView';
@@ -62,6 +61,7 @@ const PaymentSuccess: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [redirectTimer, setRedirectTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
   const [redirectCountdown, setRedirectCountdown] = useState<number | null>(null);
+  const [checkAttempt, setCheckAttempt] = useState(0);
 
   // Clear IAP flags on mount to prevent redirect loops
   useEffect(() => {
@@ -168,30 +168,35 @@ const PaymentSuccess: React.FC = () => {
       setError(null);
       setUpgrading(true);
       (async () => {
+        try {
         const { data: { session } } = await supabase.auth.getSession();
         const user = session?.user;
         if (!user) {
-          // isAuthenticated already gates this effect, so this shouldn't happen --
-          // but don't block a real success behind a redundant check either.
           setUpgrading(false);
-          setUpgradeSuccess(true);
+          setError('Sign in to the account that made this purchase to finish updating Premium.');
           return;
         }
 
         const expectedTier = readExpectedPlan();
         const { activated, tier } = await waitForPremiumActivation(user.id, expectedTier);
-        try { localStorage.removeItem('driplove_iap_expected_plan'); } catch { /* ignore */ }
         setUpgrading(false);
         if (activated) {
           setUpgrading(true); // keep "confirming" up until the whole app is on the new plan
-          await syncAppToNewPlan(user.id);
+          await syncAppToNewPlan(user.id, expectedTier);
+          try { localStorage.removeItem('driplove_iap_expected_plan'); } catch { /* ignore */ }
           setUpgrading(false);
           setBought(tier);
           setUpgradeSuccess(true);
         } else {
           setError(
-            "Payment confirmed. Premium is taking a little longer to switch on. It should appear within a few minutes, so reopen the app shortly. If it doesn't, contact support."
+            'Payment confirmed. Access is still updating. Check again here without making another payment.'
           );
+        }
+        } catch (error) {
+          console.error('[Premium] Access refresh failed:', error);
+          setError('Payment confirmed. Access could not finish updating. Check your connection and check again here.');
+        } finally {
+          setUpgrading(false);
         }
       })();
       return;
@@ -311,16 +316,13 @@ const PaymentSuccess: React.FC = () => {
         setUpgrading(false);
       }
     })();
-  }, [location.search, toast, navigate, isAuthenticated]);
+  }, [location.search, toast, navigate, isAuthenticated, checkAttempt]);
 
   // Show loading while checking authentication
   if (isLoading) {
     return (
-  <div className="min-h-fill flex flex-col items-center justify-center bg-gradient-to-br from-pink-400 via-purple-500 to-indigo-600 p-4">
-        <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-pink-500 mx-auto mb-4"></div>
-          <p className="text-gray-600">One moment...</p>
-        </div>
+      <div className="min-h-fill bg-background">
+        <PremiumUnlockedView tier={bought} state="confirming" onContinue={() => navigate('/')} />
       </div>
     );
   }
@@ -368,6 +370,7 @@ const PaymentSuccess: React.FC = () => {
             )}
           </div>
           <div className="space-y-3">
+            {slowActivation && <Button variant="primary" className="w-full" onClick={() => { setError(null); setUpgrading(true); setCheckAttempt((value) => value + 1); }}>Check access again</Button>}
             <Button variant="primary" size="lg" className="w-full"
               onClick={() => navigate('/')}
             >
@@ -398,12 +401,8 @@ const PaymentSuccess: React.FC = () => {
   // exactly like it had silently failed.
   if (upgrading && !upgradeSuccess) {
     return (
-      <div className="min-h-fill flex flex-col items-center justify-center bg-gradient-to-br from-pink-400 via-purple-500 to-indigo-600 p-4">
-        <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full text-center">
-          <HoppingLogo size={72} className="mb-4" />
-          <h1 className="text-xl font-bold text-gray-900 mb-1.5">Confirming your payment...</h1>
-          <p className="text-sm text-gray-600">This usually takes just a few seconds.</p>
-        </div>
+      <div className="min-h-fill bg-background">
+        <PremiumUnlockedView tier={bought} state="confirming" onContinue={() => navigate('/')} />
       </div>
     );
   }
@@ -415,7 +414,7 @@ const PaymentSuccess: React.FC = () => {
   };
   const ready = !upgrading && upgradeSuccess;
   return (
-    <div className="min-h-fill bg-black">
+    <div className="min-h-fill bg-background">
       <PremiumUnlockedView
         tier={bought}
         state={ready ? 'ready' : 'confirming'}

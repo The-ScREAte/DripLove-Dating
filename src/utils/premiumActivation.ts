@@ -1,8 +1,10 @@
 import { supabase } from '@/integrations/supabase/client';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
-import { refreshMemberTier } from '@/hooks/useGoldMember';
+import { applyConfirmedMemberTier } from '@/hooks/useGoldMember';
 import { fetchLatestSubscriptionRow, fetchSubscriptionStatus } from '@/utils/launchPrefetch';
 import type { BoughtTier } from '@/components/premium/unlockedFeatures';
+import { publishSubscriptionUpdate } from '@/utils/subscriptionUpdates';
+import { writeCachedPremiumStatus } from '@/utils/premiumStatusCache';
 
 export const IAP_EXPECTED_PLAN_STORAGE_KEY = 'driplove_iap_expected_plan';
 
@@ -25,7 +27,7 @@ export function clearExpectedPlan(): void {
 /**
  * Waits until the member's newest subscription row is entitled AND (when we know which tier was bought) shows that tier.
  * A Silver member buying Gold is already "premium", so entitlement alone is true at once, before the Gold row exists. If the
- * expected tier never shows within the timeout but an entitled row does, that tier is reported rather than failing.
+ * expected tier never shows within the timeout, do not celebrate the old plan as the purchased plan.
  * Tolerates the `tier` column not existing yet (older database): then any entitled row counts, shown as Silver.
  * The server has normally written the plan before this runs, so the first read is immediate and the next ones come quickly.
  */
@@ -35,7 +37,6 @@ export async function waitForPremiumActivation(
   timeoutMs = 15000,
 ): Promise<{ activated: boolean; tier: BoughtTier }> {
   const start = Date.now();
-  let entitledTier: BoughtTier | null = null;
   let withTier = true;
   const delays = [300, 500, 700];
   let attempt = 0;
@@ -54,12 +55,11 @@ export async function waitForPremiumActivation(
     }
     if (!error && isEntitledToPremium(data as { plan_name?: string; status?: string; expires_at?: string | null } | null)) {
       const tier: BoughtTier = (data as { tier?: string } | null)?.tier === 'gold' ? 'gold' : 'silver';
-      entitledTier = tier;
       if (!expectedTier || tier === expectedTier) return { activated: true, tier };
     }
     await new Promise((r) => setTimeout(r, delays[attempt++] ?? 1000));
   }
-  return entitledTier ? { activated: true, tier: entitledTier } : { activated: false, tier: 'silver' };
+  return { activated: false, tier: expectedTier ?? 'silver' };
 }
 
 /**
@@ -67,10 +67,21 @@ export async function waitForPremiumActivation(
  * (limits, Boost, Liked, the Premium page) and the shared subscription answers the rest of the app reads. One round of
  * parallel reads, so the page opens with everything already unlocked and nothing loads after it.
  */
-export async function syncAppToNewPlan(userId: string): Promise<void> {
-  await Promise.allSettled([
-    refreshMemberTier(),
+export async function syncAppToNewPlan(userId: string, expectedTier: BoughtTier | null = null): Promise<void> {
+  const [statusResult, rowResult] = await Promise.all([
     fetchSubscriptionStatus(userId, { fresh: true }),
     fetchLatestSubscriptionRow(userId, { fresh: true }),
   ]);
+  const status = Array.isArray(statusResult.data) ? statusResult.data[0] : statusResult.data;
+  const row = rowResult.data;
+  const inactiveStatus = typeof status === 'object' && status !== null && 'is_active' in status && status.is_active !== true;
+  if (statusResult.error || rowResult.error || !row || !isEntitledToPremium(row) ||
+      inactiveStatus || !isEntitledToPremium(status as { plan_name?: string; status?: string; expires_at?: string | null } | null) || (expectedTier && (row.tier === 'gold' ? 'gold' : 'silver') !== expectedTier)) {
+    throw new Error('Premium access has not finished updating. Please check again.');
+  }
+  const { data: { session } } = await supabase.auth.getSession();
+  if (session?.user.id !== userId) throw new Error('Sign in to the account that made this purchase.');
+  writeCachedPremiumStatus(userId, true);
+  publishSubscriptionUpdate({ userId, subscription: row });
+  applyConfirmedMemberTier(userId, row);
 }

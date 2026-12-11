@@ -295,21 +295,7 @@ async function validateApprovedGooglePurchase(t: any, productId: string, interac
     try { localStorage.removeItem('driplove_iap_user_id'); } catch {}
     if (!interactive) return;
 
-    // Double-check entitlement was applied to THIS user before redirecting.
-    const { data: subRow } = await supabase
-      .from('user_subscriptions')
-      .select('plan_name, status, expires_at')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (!isEntitledToPremium(subRow)) {
-      // Google confirmed the purchase and the validator accepted it, so it is real: its row just is not readable yet. Go to the success
-      // page anyway; it waits for the row (up to 15 s) and says so if it is slow. (Stopping here used to leave the Subscribe button on
-      // its spinner and the member looking free until they reopened the app.)
-      console.warn('[Google IAP] Validation ok but subscription not readable yet; the success page will wait for it');
-    }
+    // Show confirmation immediately; the shared success flow verifies the row and refreshes all screens.
 
     // Success: redirect to success page (only once)
     if (!window.googleIapRedirecting) {

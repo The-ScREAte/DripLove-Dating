@@ -9,7 +9,7 @@ import { buyPlan, restorePurchases } from '../iap';
 import { buyGooglePlan, canUseGoogleIAP, restoreGooglePurchases, isAndroid, getGoogleProducts } from '../iap-google';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Crown, Heart, RotateCcw, Users, Check, X, Globe, CheckCircle, Sparkles, ChevronLeft, Zap, Lock, MessageCircleHeart } from 'lucide-react';
+import { Crown, Heart, RotateCcw, Users, Check, X, Globe, CheckCircle, Sparkles, ChevronLeft, Zap, Lock, MessageCircleHeart, LoaderCircle } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useEnhancedSubscription } from '@/hooks/useEnhancedSubscription';
@@ -746,7 +746,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   React.useEffect(() => {
     if (nothingToBuy && !purchaseBusy) onClose?.();
   }, [nothingToBuy, purchaseBusy, onClose]);
-  if (nothingToBuy) return null;
+  if (nothingToBuy && !purchaseBusy) return null;
 
   return (
   <div
@@ -864,8 +864,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
               onClick={handleUpgrade}
               disabled={iapLoading || googleIapLoading || !allOffers.ready}
             >
-              <Crown className="mr-2 h-4 w-4" aria-hidden="true" />
-              {headerTrialEligible
+              {purchaseBusy ? <LoaderCircle className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" /> : <Crown className="mr-2 h-4 w-4" aria-hidden="true" />}
+              {purchaseBusy ? 'Processing your purchase…' : headerTrialEligible
                 ? 'Start free trial'
                 : silverUpgrade
                   ? t('premium.plans.upgradeToGold', 'Upgrade to Gold')
@@ -873,6 +873,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
                     ? t('premium.plans.continue', { defaultValue: 'Continue with {{plan}}', plan: tierName })
                     : t('premium.upgradeButton')}
             </Button>
+            {purchaseBusy && <p role="status" aria-live="polite" className="mt-2 text-sm text-muted-foreground">Waiting for the store to confirm. Please stay on this page.</p>}
             <p className="mt-1.5 text-[11px] text-white/50">
               {headerTrialEligible
                 ? t(period === 'week' ? 'premium.plans.thenPriceWeek' : 'premium.plans.thenPrice', { defaultValue: period === 'week' ? 'then {{price}} a week · Cancel anytime' : 'then {{price}} a month · Cancel anytime', price: activeOffer?.trial.priceAfterTrial ?? activeOffer?.price ?? pageTrialOfferInfo.priceAfterTrial ?? displayPriceBare })

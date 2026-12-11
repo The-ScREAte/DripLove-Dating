@@ -55,6 +55,9 @@ function sharedRead<T extends { data: unknown; error: unknown }>(key: string, ru
   if (!fresh && hit && (hit.settledAt === 0 || Date.now() - hit.settledAt < SHARED_MAX_AGE_MS)) return hit.promise as Promise<T>;
   const entry = { settledAt: 0, promise: null as unknown as Promise<T> };
   entry.promise = run().then((result) => {
+    // A purchase refresh supersedes any older free-plan request still travelling.
+    const latest = sharedReads.get(key);
+    if (latest && latest !== entry) return latest.promise as Promise<T>;
     if (result.error) {
       if (sharedReads.get(key) === entry) sharedReads.delete(key);
     } else {
@@ -76,14 +79,14 @@ export const fetchSubscriptionStatus = (userId: string, opts: { fresh?: boolean 
       (error) => ({ data: null, error }),
     ), opts.fresh);
 
-export type LatestSubscriptionRow = { plan_name: string; status: string; expires_at: string | null; payment_method: string | null };
+export type LatestSubscriptionRow = { plan_name: string; status: string; expires_at: string | null; payment_method: string | null; tier?: string | null; legacy_unlimited?: boolean | null };
 /** The member's newest user_subscriptions row (null when there is none). */
 export const fetchLatestSubscriptionRow = (userId: string, opts: { fresh?: boolean } = {}): Promise<{ data: LatestSubscriptionRow | null; error: unknown }> =>
   sharedRead(`plan-row:${userId}`, () =>
     Promise.resolve(
       supabase
         .from('user_subscriptions')
-        .select('plan_name, status, expires_at, payment_method')
+        .select('*')
         .eq('user_id', userId)
         .order('created_at', { ascending: false })
         .limit(1)

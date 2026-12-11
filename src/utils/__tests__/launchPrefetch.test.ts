@@ -13,6 +13,15 @@ beforeEach(() => {
 });
 
 describe('shared plan reads', () => {
+  it('an old free-plan request cannot overwrite the purchase refresh', async () => {
+    let resolveOld: ((result: { data: unknown; error: null }) => void) | undefined;
+    rpcMock.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }));
+    const old = fetchSubscriptionStatus('u1');
+    rpcMock.mockResolvedValue({ data: [{ plan_name: 'premium' }], error: null });
+    await fetchSubscriptionStatus('u1', { fresh: true });
+    resolveOld?.({ data: [{ plan_name: 'free' }], error: null });
+    expect((await old).data).toEqual([{ plan_name: 'premium' }]);
+  });
   it('callers asking at the same time share one request', async () => {
     rpcMock.mockResolvedValue({ data: [{ plan_name: 'free' }], error: null });
     const [a, b, c] = await Promise.all([fetchSubscriptionStatus('u1'), fetchSubscriptionStatus('u1'), fetchSubscriptionStatus('u1')]);

@@ -383,33 +383,7 @@ async function processApprovedTransaction(t: any) {
       return;
     }
 
-    // If we have a live session for this exact user, double-check the
-    // entitlement was actually applied before redirecting (defends against
-    // a race where the session switched accounts mid-purchase). This read
-    // is RLS-gated to auth.uid() = user_id, so it only works when there IS
-    // a live session -- when we fell back to the stored user_id above
-    // (session expired mid-purchase), auth.uid() is null and this query
-    // would always return nothing, so we skip it and trust the validator's
-    // response directly: it already verified the receipt with Apple/Google
-    // and wrote the row itself using the service-role key.
-    if (user?.id && user.id === userId) {
-      const { data: subRow } = await supabase
-        .from('user_subscriptions')
-        .select('plan_name, status, expires_at')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      const isPremiumNow = isEntitledToPremium(subRow);
-
-      if (!isPremiumNow) {
-        // The validator said the receipt is valid and active, so the purchase is real: its row just is not readable yet. Go to
-        // the success page anyway; it waits for the row (up to 15 s) and says so if it is slow. (Stopping here used to leave the
-        // button stuck on its spinner with only a toast, and the member looking free until they reopened the app.)
-        console.warn('[IAP] Validation ok but subscription not readable yet; the success page will wait for it');
-      }
-    }
+    // The shared success flow performs the entitlement read and account guard while showing progress.
 
     try { localStorage.removeItem('driplove_iap_user_id'); } catch (e) {}
     clearIapPending();
