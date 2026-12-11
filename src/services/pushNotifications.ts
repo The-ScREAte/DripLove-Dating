@@ -349,7 +349,10 @@ const bannerLeading = (type: string | undefined, data: Record<string, unknown>):
   const img = document.createElement('img');
   img.alt = '';
   img.decoding = 'async';
-  Object.assign(img.style, { width: '100%', height: '100%', objectFit: 'cover', display: 'block' });
+  Object.assign(img.style, {
+    width: '100%', height: '100%', objectFit: 'cover', display: 'block', opacity: '0', transition: 'opacity 180ms ease-out',
+  });
+  img.onload = () => { img.style.opacity = '1'; }; // never a blank circle: the dark disc, then the photo fades in
   let i = 0;
   const badge = addLogoBadge();
   img.onerror = () => {
@@ -370,6 +373,80 @@ const personIdOf = (data: Record<string, unknown>): string | null => {
   }
   return null;
 };
+
+/** A Boost push ("Your Boost is on", "Boost ended"): it is for when the app is closed - in the app, the Boost's launch
+ *  animation and the timer at the top already say it, and a banner would sit on top of that timer. */
+export const isBoostNotification = (data: Record<string, unknown> | undefined): boolean =>
+  data?.action === 'open_boost' || /^boost/.test(String(data?.kind ?? ''));
+
+/**
+ * Only a message or a match is "from a person" in a way that shows their face. A like never does: who liked you is a
+ * Premium feature, so no like-flavoured notification may reveal the liker's photo (the banner skips likes altogether,
+ * and this is the second lock on the same door).
+ */
+export const wantsPersonPhoto = (type: string | undefined, data: Record<string, unknown>): boolean => {
+  const action = String(data.action ?? '');
+  if (action === 'open_liked' || action === 'open_liked_me') return false;
+  return type === 'message' || type === 'match';
+};
+
+const personPhotoCache = new Map<string, string>();
+const PERSON_PHOTO_WAIT_MS = 700;
+
+/**
+ * The photo the banner should wear when the notification is about a person but its row did not carry one (the chat
+ * trigger's own "New message" row, a match row, an older server): their approved main photo, same query as a chat
+ * avatar. '' when it does not apply, when they have none, or when it takes longer than a moment - the banner then
+ * shows the DripLove heart instead of making someone wait for it. Remembered per person for the session.
+ */
+export const bannerPersonPhoto = async (
+  type: string | undefined,
+  data: Record<string, unknown>,
+  waitMs: number = PERSON_PHOTO_WAIT_MS,
+): Promise<string> => {
+  if (typeof data.imageUrl === 'string' && data.imageUrl) return '';
+  if (!wantsPersonPhoto(type, data)) return '';
+  const id = personIdOf(data);
+  if (!id) return '';
+  const known = personPhotoCache.get(id);
+  if (known !== undefined) return known;
+  const lookup = (async () => {
+    try {
+      const { data: row } = await supabase
+        .from('user_images')
+        .select('image_url')
+        .eq('user_id', id)
+        .eq('is_approved', true)
+        .neq('image_order', -1)
+        .order('image_order', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      const url = (row as { image_url?: string | null } | null)?.image_url;
+      const photo = typeof url === 'string' && /^https:\/\//.test(url) ? url : '';
+      personPhotoCache.set(id, photo);
+      return photo;
+    } catch {
+      return '';
+    }
+  })();
+  const timeout = new Promise<string>((resolve) => window.setTimeout(() => resolve(''), waitMs));
+  return Promise.race([lookup, timeout]);
+};
+
+/** Has the banner's small photo in the browser's cache before the banner appears, so it shows with its face on. Never
+ *  waits longer than `waitMs`: a slow photo fades in after the banner instead of holding it back. */
+const preloadBannerPhoto = (photo: string, waitMs = 500): Promise<void> =>
+  new Promise((resolve) => {
+    try {
+      const img = new Image();
+      img.onload = () => resolve();
+      img.onerror = () => resolve();
+      window.setTimeout(resolve, waitMs);
+      img.src = thumbnailUrlFor(photo) || photo;
+    } catch {
+      resolve();
+    }
+  });
 
 /** Shows the in-app banner. Exported for tests; the app calls it through showInAppNotification. */
 export const showNotificationBanner = (
@@ -880,8 +957,7 @@ class SupabasePushNotificationService {
     // Boost pushes are for when the app is closed: in the app the launch animation and the top timer already say it,
     // and an in-app banner would sit on top of that timer.
     const nData = normalizeNotificationData(notification.data) as Record<string, unknown>;
-    const isBoostPush = nData?.action === 'open_boost' || /^boost/.test(String(nData?.kind ?? ''));
-    if (notification.type !== 'like' && !isBoostPush) {
+    if (notification.type !== 'like' && !isBoostNotification(nData)) {
       this.showInAppNotification({
         title: notification.title,
         body: notification.message,
@@ -908,6 +984,8 @@ class SupabasePushNotificationService {
     // Same rule as the realtime path: a like already arrived as the real push
     // notification, so don't also pop the custom in-app banner for it.
     if (notification.data?.type === 'like') return;
+    // Same for a Boost push: the app is open, so the Boost's own launch animation and top timer already say it.
+    if (isBoostNotification(normalizeNotificationData(notification.data))) return;
     this.showInAppNotification({
       title: notification.title,
       body: notification.body,
@@ -923,11 +1001,16 @@ class SupabasePushNotificationService {
     const chatId = typeof bannerData.chatId === 'string' ? bannerData.chatId : null;
     // Already reading this conversation: no banner over it.
     if (bannerType === 'message' && chatId && chatId === openConversationId) return;
-    const show = () => {
+    const show = async () => {
       if (bannerType === 'message' && chatId && chatId === openConversationId) return; // opened meanwhile
       if (isRepeatBanner(bannerType, bannerData)) return;
+      // A notification about a person wears that person's photo, not the logo, even when its row carried none.
+      const photo = await bannerPersonPhoto(bannerType, bannerData);
+      const face = photo || (typeof bannerData.imageUrl === 'string' && /^https:\/\//.test(bannerData.imageUrl) ? bannerData.imageUrl : '');
+      if (face) await preloadBannerPhoto(face);
+      if (bannerType === 'message' && chatId && chatId === openConversationId) return; // opened while it loaded
       showNotificationBanner(
-        { title: payload.title, body: payload.body, type: bannerType, data: bannerData },
+        { title: payload.title, body: payload.body, type: bannerType, data: photo ? { ...bannerData, imageUrl: photo } : bannerData },
         () => {
           // Counts as opening it, same as tapping the OS notification.
           if (typeof bannerData.notificationId === 'string') {
@@ -942,10 +1025,10 @@ class SupabasePushNotificationService {
     // The chat trigger's plain "New message" row lands a moment before the push's own row, which has the
     // sender's name, photo and the message itself. Give that one a moment to arrive and show it instead.
     if (bannerType === 'message' && chatId && isPlainMessageRow(payload.title, bannerData)) {
-      window.setTimeout(show, PLAIN_MESSAGE_WAIT_MS);
+      window.setTimeout(() => void show(), PLAIN_MESSAGE_WAIT_MS);
       return;
     }
-    show();
+    void show();
   }
 
   async sendNotification(payload: NotificationPayload): Promise<boolean> {

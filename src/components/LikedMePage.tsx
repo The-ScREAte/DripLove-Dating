@@ -70,7 +70,6 @@ const LIKED_ME_STORAGE_KEY_PREFIX = 'likedMe_v1_';
 // Must equal the server's own cap (get_likers_page / get_likers_teaser return at most 100 rows): a
 // bigger number here made "a full page" impossible, so "Show more" never appeared past 100 likers.
 const LIKERS_PAGE_SIZE = 100;
-const MIN_REFRESH_VISIBLE_MS = 2000;
 // Caption text is capped at 50 characters, matching the limit enforced when
 // saving it in ImageManagement.tsx, so this should rarely ever truncate -
 // it's just a safety net for older captions saved before that cap existed.
@@ -669,7 +668,6 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
 
   // Optimized: batch queries and filter in SQL
   const fetchLikers = useCallback(async (showLoading = false) => {
-    const refreshStartedAt = showLoading ? Date.now() : 0;
     if (!currentUser?.id) {
       setLikers([]);
       setUserImages({});
@@ -730,11 +728,7 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
       }
     } finally {
       if (showLoading) {
-        const remainingHold = MIN_REFRESH_VISIBLE_MS - (Date.now() - refreshStartedAt);
-        if (remainingHold > 0) {
-          await new Promise<void>((resolve) => window.setTimeout(resolve, remainingHold));
-        }
-        setIsRefreshing(false);
+        setIsRefreshing(false); // (how long the hopping logo stays up is the pull-to-refresh hook's job)
       } else {
         setLoading(false);
       }
@@ -1423,11 +1417,12 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
     loadFullImages(liker.id);
   };
 
-  // Pull to refresh (only from the top of the list, and not while a profile is open).
+  // Pull to refresh: a deliberate pull from the very top of the list (never while scrolling, and not while a profile is
+  // open). The hook keeps the hopping logo up for at least 3 s while this reloads the page fresh.
   const pullToRefresh = usePullToRefresh({
     onRefresh: () => fetchLikers(true),
     isRefreshing,
-    getScrollTop: () => scrollContainerRef.current?.scrollTop ?? 0,
+    getScroller: () => scrollContainerRef.current,
     enabled: !selectedProfile,
   });
   // ⭐ FIX #7: Memoize entire selected profile card (1,200+ lines) to prevent re-render storms on Android
@@ -1682,10 +1677,7 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
         WebkitUserSelect: 'none',
         WebkitTouchCallout: 'none'
       }}
-      {...pullToRefresh.handlers}
     >
-      {pullToRefresh.indicator}
-
   <div
     className="flex-shrink-0 border-b border-white/[0.06] bg-black px-5 pt-3 pb-3"
     // No extra top offset here - MainApp's persistent app header is a real
@@ -1713,7 +1705,14 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto overscroll-y-contain p-4 pb-24 bg-black" ref={scrollContainerRef}>
+      <div
+        className="flex-1 overflow-y-auto overscroll-y-contain p-4 pb-24 bg-black"
+        ref={scrollContainerRef}
+        {...pullToRefresh.handlers}
+      >
+        {pullToRefresh.indicator}
+        {/* One wrapper around everything the list shows, so a pull moves it all (and only it) with a transform. */}
+        <div ref={pullToRefresh.contentRef}>
         {!isPremium && teaser.length > 0 ? (
           <>
             {/* Free: people really liked you - who they are is the Premium part. Generic silhouettes
@@ -1886,6 +1885,7 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
             </Button>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

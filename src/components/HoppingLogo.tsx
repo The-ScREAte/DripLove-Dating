@@ -4,7 +4,7 @@ interface HoppingLogoProps {
   size?: number;
   opacity?: number;
   className?: string;
-  /** Set false to show the logo still (e.g. while a pull-to-refresh is being dragged). */
+  /** Set false to show the logo still. */
   animate?: boolean;
 }
 

@@ -33,6 +33,24 @@
   transform: translateZ(0);
 }
 
+/* Pull-to-refresh badge: while a page reloads the logo hops - crouches, springs up, lands with a small squash.
+   Transform-only (compositor), so it never costs a layout while the page is busy loading. */
+@keyframes ptr-hop {
+  0%   { transform: translate3d(0, 0, 0) scale(1, 1); animation-timing-function: cubic-bezier(0.3, 0, 0.4, 1); }
+  14%  { transform: translate3d(0, 1px, 0) scale(1.08, 0.88); animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1); }
+  42%  { transform: translate3d(0, -7px, 0) scale(0.96, 1.07); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4); }
+  70%  { transform: translate3d(0, 0, 0) scale(1.06, 0.92); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
+  84%  { transform: translate3d(0, 0, 0) scale(0.99, 1.02); }
+  100% { transform: translate3d(0, 0, 0) scale(1, 1); }
+}
+.ptr-hop {
+  animation: ptr-hop 1s infinite;
+  transform-origin: 50% 90%;
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
 /* Header logo: pivots near its base when it waves (the wave itself is scheduled in hooks/useLogoWave.ts - a one-off
    animation at 7s, sometimes 30s, then every 20 minutes; nothing runs in between). */
 .dl-logo-wave {
@@ -275,6 +293,7 @@
   .dl-expand-orb,
   .dl-expand-orb::after,
   .hopping-logo,
+  .ptr-hop,
   .eq-bar {
     animation: none !important;
     transition-duration: 0.01ms !important;

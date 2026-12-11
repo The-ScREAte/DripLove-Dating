@@ -81,7 +81,6 @@ const DORMANT_DAYS = 30;
 // Earlier conversations = DORMANT_DAYS; deletion happens after DORMANT_DAYS + DORMANT_DELETE_AFTER_DAYS_IN_EARLIER.
 const DORMANT_DELETE_AFTER_DAYS_IN_EARLIER = 15;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
-const MIN_REFRESH_VISIBLE_MS = 2000;
 const CHAT_BACK_ANIMATION_MS = 280;
 
 // "Today"/"Yesterday" for the last 2 days, weekday name within the last
@@ -1403,7 +1402,6 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
   };
 
   const fetchMatches = async (showLoading = false) => {
-    const refreshStartedAt = showLoading ? Date.now() : 0;
     if (showLoading) setIsRefreshing(true);
     if (!currentUser || !currentUser.id) {
       if (showLoading) setIsRefreshing(false);
@@ -1492,13 +1490,7 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
     }
     finally {
       setMatchesLoaded(true);
-      if (showLoading) {
-        const remainingHold = MIN_REFRESH_VISIBLE_MS - (Date.now() - refreshStartedAt);
-        if (remainingHold > 0) {
-          await new Promise<void>((resolve) => window.setTimeout(resolve, remainingHold));
-        }
-        setIsRefreshing(false);
-      }
+      if (showLoading) setIsRefreshing(false); // (how long the hopping logo stays up is the pull-to-refresh hook's job)
     }
   };
 
@@ -2266,12 +2258,12 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
       });
     }
   };
-  // Pull to refresh handlers for the matches list.
-  // Pull to refresh the conversation list (only from the top of the list).
+  // Pull to refresh the conversation list: a deliberate pull from the very top of the list (never while scrolling).
+  // The hook keeps the hopping logo up for at least 3 s while this reloads the chats fresh.
   const pullToRefresh = usePullToRefresh({
     onRefresh: () => fetchMatches(true),
     isRefreshing,
-    getScrollTop: () => conversationListRef.current?.scrollTop ?? 0,
+    getScroller: () => conversationListRef.current,
   });
 
   const handleUserProfileClick = (userId?: string) => {

@@ -39,6 +39,7 @@ import LanguagesSection from './profile/LanguagesSection';
 import PetsSection from './profile/PetsSection';
 import SocialMediaSection from './profile/SocialMediaSection';
 import ImageManagement from './profile/ImageManagement';
+import { usePullToRefresh, scrollerOf } from '@/hooks/usePullToRefresh';
 import AdvertisementSection from './profile/AdvertisementSection';
 
 import AccountActions from './profile/AccountActions';
@@ -979,9 +980,8 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
   // Photos header (see the Photos section below): count from ImageManagement, verified = a face scan on file.
   const photosVerified = !!(profile as { face_descriptor?: unknown } | null)?.face_descriptor;
 
-  // Fetch user images for photo completion calculation
-  useEffect(() => {
-    const fetchUserImages = async () => {
+  // Fetch user images for photo completion calculation (on load, whenever the profile changes, and on pull-to-refresh)
+  const fetchUserImages = useCallback(async () => {
       if (!currentUser?.id) {
         setUserImages([]);
         return;
@@ -1022,10 +1022,22 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
         console.error('Error fetching user images for progress:', error);
         setUserImages([]);
       }
-    };
+  }, [currentUser?.id]);
 
-    fetchUserImages();
-  }, [currentUser?.id, profile]);
+  useEffect(() => {
+    void fetchUserImages();
+  }, [fetchUserImages, profile]);
+
+  // Pull to refresh: a deliberate pull from the very top (never while scrolling) loads the whole page fresh - profile,
+  // plan, photos and messages from the team - while the hopping logo stays up for at least 3 s. The page's own box is
+  // what scrolls (its overflow-x: hidden makes it a vertical scroller too), so a pull only starts when it is at the top.
+  const pullToRefresh = usePullToRefresh({
+    onRefresh: async () => {
+      await Promise.allSettled([Promise.resolve(onProfileUpdate()), fetchUserImages(), refreshBroadcastUnreadCount()]);
+    },
+    getScroller: scrollerOf,
+    enabled: !showProfilePreview,
+  });
 
   // --- END: Comprehensive Profile Progress Bar ---
 
@@ -1123,7 +1135,11 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
   }
 
   return (
-      <div className={`h-full w-full bg-black overflow-x-hidden${returningFromPreview ? ' dl-preview-back' : ''}`}
+    <>
+      {/* The pull-to-refresh badge sits in the gap above the page, which moves down with the finger. */}
+      {pullToRefresh.indicator}
+      <div ref={pullToRefresh.contentRef} {...pullToRefresh.handlers}
+         className={`h-full w-full bg-black overflow-x-hidden${returningFromPreview ? ' dl-preview-back' : ''}`}
          style={{ 
            touchAction: 'pan-y', // allow horizontal gestures (e.g. slider drags) to be handled by child controls
            userSelect: 'none',
@@ -1844,6 +1860,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
         </div>
       </div>
     </div>
+    </>
   );
 };
 

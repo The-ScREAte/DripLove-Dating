@@ -4,6 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { extraSwipeAxis, extraSwipeDismisses, type ExtraSwipe } from "@/components/ui/toastSwipe"
 
 const ToastProvider = ToastPrimitives.Provider
 
@@ -46,11 +47,66 @@ const Toast = React.forwardRef<
   React.ElementRef<typeof ToastPrimitives.Root>,
   React.ComponentPropsWithoutRef<typeof ToastPrimitives.Root> &
     VariantProps<typeof toastVariants>
->(({ className, variant, ...props }, ref) => {
+>(({ className, variant, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onOpenChange, ...props }, ref) => {
+  // Radix swipes a toast away to the right only. Left and up are added here (see toastSwipe.ts), so every way a thumb
+  // flicks a notification away works, like the in-app banner. A rightward swipe is left entirely to Radix.
+  const drag = React.useRef<{ x: number; y: number; t: number; dir: ExtraSwipe | 'none' | 'pending' } | null>(null)
+
+  const finish = (el: HTMLElement, dx: number, dy: number, speed: number) => {
+    const dir = drag.current?.dir
+    drag.current = null
+    if (dir !== "left" && dir !== "up") return
+    if (extraSwipeDismisses(dir, dx, dy, speed)) {
+      el.style.transition = "transform 200ms ease-in, opacity 180ms ease-in"
+      el.style.transform = dir === "left" ? "translate3d(-120%, 0, 0)" : "translate3d(0, -140%, 0)"
+      el.style.opacity = "0"
+      window.setTimeout(() => onOpenChange?.(false), 170)
+    } else {
+      el.style.transition = "transform 240ms cubic-bezier(0.2, 0.9, 0.25, 1), opacity 160ms ease-out"
+      el.style.transform = ""
+      el.style.opacity = ""
+    }
+  }
+
   return (
     <ToastPrimitives.Root
       ref={ref}
       className={cn(toastVariants({ variant }), "toast-safe", className)}
+      onOpenChange={onOpenChange}
+      onPointerDown={(e) => {
+        onPointerDown?.(e)
+        drag.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, dir: "pending" }
+      }}
+      onPointerMove={(e) => {
+        onPointerMove?.(e)
+        const g = drag.current
+        if (!g || g.dir === "none") return
+        const dx = e.clientX - g.x
+        const dy = e.clientY - g.y
+        if (g.dir === "pending") {
+          g.dir = extraSwipeAxis(dx, dy)
+          if (g.dir === "pending") return
+          if (g.dir === "none") return
+        }
+        // left / up: the toast follows the finger (transform and opacity only, no transition while it does)
+        const el = e.currentTarget
+        el.style.transition = "none"
+        el.style.transform = g.dir === "left" ? `translate3d(${Math.min(0, dx)}px, 0, 0)` : `translate3d(0, ${Math.min(0, dy)}px, 0)`
+        el.style.opacity = String(Math.max(0.25, 1 - (g.dir === "left" ? -dx / 260 : -dy / 120)))
+      }}
+      onPointerUp={(e) => {
+        onPointerUp?.(e)
+        const g = drag.current
+        if (!g) return
+        const dx = e.clientX - g.x
+        const dy = e.clientY - g.y
+        const elapsed = Math.max(1, e.timeStamp - g.t)
+        finish(e.currentTarget, dx, dy, (g.dir === "left" ? -dx : -dy) / elapsed)
+      }}
+      onPointerCancel={(e) => {
+        onPointerCancel?.(e)
+        finish(e.currentTarget, 0, 0, 0)
+      }}
       {...props}
     />
   )
