@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const openPremiumUnlocked = vi.fn();
-vi.mock('@/popups', () => ({ openPremiumUnlocked: (tier: string) => openPremiumUnlocked(tier) }));
+const closePopup = vi.fn();
+vi.mock('@/popups', () => ({ openPremiumUnlocked: (tier: string) => openPremiumUnlocked(tier), closePopup: (id: string, outcome: string) => closePopup(id, outcome) }));
 
-import { clearPurchaseCompletedFlags, showPurchaseUnlocked } from '@/utils/purchaseFlow';
+import { clearPurchaseCompletedFlags, endPurchaseProgress, showPurchaseProgress, showPurchaseUnlocked } from '@/utils/purchaseFlow';
 
 const memoryStorage = () => {
   const m = new Map<string, string>();
@@ -20,6 +21,7 @@ describe('purchase flow', () => {
 
   beforeEach(() => {
     openPremiumUnlocked.mockReset();
+    closePopup.mockReset();
     hrefSet.mockReset();
     win = {
       location: {
@@ -58,6 +60,21 @@ describe('purchase flow', () => {
     openPremiumUnlocked.mockImplementation(() => { throw new Error('boom'); });
     showPurchaseUnlocked('gold');
     expect(hrefSet).toHaveBeenCalledWith('/payment-success?status=successful&payment_type=iap');
+  });
+
+  it('shows progress the moment the store says paid, and never reloads the page for it', () => {
+    openPremiumUnlocked.mockReturnValue(true);
+    showPurchaseProgress('gold');
+    expect(openPremiumUnlocked).toHaveBeenCalledWith('gold');
+    expect(hrefSet).not.toHaveBeenCalled();
+    openPremiumUnlocked.mockReturnValue(false);
+    showPurchaseProgress(null); // app cannot draw it: silently nothing (the success flow still runs)
+    expect(hrefSet).not.toHaveBeenCalled();
+  });
+
+  it('takes the progress page down when the purchase cannot be confirmed', () => {
+    endPurchaseProgress();
+    expect(closePopup).toHaveBeenCalledWith('premium-unlocked', 'dismissed');
   });
 
   it('forgets the finished purchase so the next one is never mistaken for a repeat', () => {

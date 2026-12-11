@@ -86,7 +86,7 @@ export const fetchLatestSubscriptionRow = (userId: string, opts: { fresh?: boole
     Promise.resolve(
       supabase
         .from('user_subscriptions')
-        .select('*')
+        .select('plan_name, status, expires_at, payment_method, tier, legacy_unlimited')
         .eq('user_id', userId)
         .order('created_at', { ascending: false })
         .limit(1)

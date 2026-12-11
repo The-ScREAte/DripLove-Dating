@@ -1,4 +1,4 @@
-import { openPremiumUnlocked } from '@/popups';
+import { closePopup, openPremiumUnlocked } from '@/popups';
 
 const SUCCESS_URL = '/payment-success?status=successful&payment_type=iap';
 
@@ -31,4 +31,25 @@ export function showPurchaseUnlocked(plan: 'silver' | 'gold' | null): void {
     // fall through to the page
   }
   window.location.href = SUCCESS_URL;
+}
+
+/**
+ * The moment the store says "paid" (before our server has even been asked): open the progress page over the app, so there is
+ * never a silent wait. The same page then turns into "what's unlocked" once the plan is on. Does nothing when the app cannot draw it.
+ */
+export function showPurchaseProgress(plan: 'silver' | 'gold' | null): void {
+  try {
+    openPremiumUnlocked(plan ?? 'silver');
+  } catch {
+    // progress is a courtesy: the success flow after validation still runs
+  }
+}
+
+/** The purchase could not be confirmed (the error toast follows): take the progress page down. */
+export function endPurchaseProgress(): void {
+  try {
+    closePopup('premium-unlocked', 'dismissed');
+  } catch {
+    // ignore
+  }
 }

@@ -4,7 +4,7 @@ import { selectPurchasableProduct } from '@/utils/iapOfferInfo';
 import { toast } from '@/hooks/use-toast';
 import { isTransientInvokeError, withTransientRetry } from '@/utils/iapRetry';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
-import { showPurchaseUnlocked } from '@/utils/purchaseFlow';
+import { endPurchaseProgress, showPurchaseProgress, showPurchaseUnlocked } from '@/utils/purchaseFlow';
 import { DEFAULT_PERIOD, DEFAULT_PLAN_ID, allProductIds, planForProductId, planProductIds, type PremiumPeriod, type PremiumPlanId } from '@/constants/premiumPlans';
 
 type GoogleValidation = { valid?: boolean; active?: boolean; definitive?: boolean; error?: string } | null | undefined;
@@ -250,7 +250,10 @@ async function validateApprovedGooglePurchase(t: any, productId: string, interac
   }
   if (googleTokensInFlight.has(purchaseToken)) return;
   googleTokensInFlight.add(purchaseToken);
-  if (interactive) window.googleIapValidationInProgress = true;
+  if (interactive) {
+    window.googleIapValidationInProgress = true;
+    showPurchaseProgress(planForProductId(productId) ?? null); // progress at once, before our server is asked
+  }
   let shouldFinish = false;
 
   try {
@@ -258,9 +261,12 @@ async function validateApprovedGooglePurchase(t: any, productId: string, interac
 
     // Only allow activation for the CURRENT authenticated user.
     // (This prevents a device-level Google subscription from upgrading arbitrary app accounts.)
-    const { data: { user } } = await supabase.auth.getUser();
+    // The stored session is enough (the server checks the same token); getUser() was an extra network round trip before validation.
+    const { data: sessionData } = (await supabase.auth.getSession?.()) ?? { data: { session: null } };
+    const user = sessionData?.session?.user ?? (await supabase.auth.getUser()).data.user;
     const userId = user?.id || null;
     if (!userId) {
+      if (interactive) endPurchaseProgress();
       // Left unacknowledged: validated once someone signs in (next launch) or taps Restore.
       console.warn('[Google IAP] Approved purchase while not authenticated; validating later');
       return;
@@ -287,7 +293,7 @@ async function validateApprovedGooglePurchase(t: any, productId: string, interac
 
     if (validationError || !validation?.valid || !validation?.active) {
       console.error('[Google IAP] Server validation failed (approved):', validationError || validation);
-      if (interactive) reportGoogleValidationFailure(validationError, validation);
+      if (interactive) { endPurchaseProgress(); reportGoogleValidationFailure(validationError, validation); }
       return;
     }
 
@@ -311,6 +317,7 @@ async function validateApprovedGooglePurchase(t: any, productId: string, interac
     // Not an answer from Google: keep the purchase unacknowledged so it is redelivered and validated again.
     console.error('[Google IAP] Error during approved validation:', err);
     shouldFinish = false;
+    if (interactive) endPurchaseProgress();
   } finally {
     googleTokensInFlight.delete(purchaseToken);
     if (interactive) {
@@ -671,11 +678,13 @@ export const buyGooglePlan = async (plan: PremiumPlanId = DEFAULT_PLAN_ID, perio
     if (offer && typeof offer.order === 'function') {
       noopLog('[Google IAP] Ordering via offer:', product.id, replaceOwned ? '(replacing the owned plan)' : '');
       throwIfOrderFailed(await offer.order(replaceOwned));
+        showPurchaseProgress(plan); // paid: progress now, not after our server answers
     } else if (product.getOffer && typeof product.getOffer === 'function') {
       const productOffer = product.getOffer();
       if (productOffer && typeof productOffer.order === 'function') {
         noopLog('[Google IAP] Ordering via product.getOffer():', product.id);
         throwIfOrderFailed(await productOffer.order(replaceOwned));
+        showPurchaseProgress(plan); // paid: progress now, not after our server answers
       } else {
         throw new Error('Product offer not available');
       }
@@ -683,6 +692,7 @@ export const buyGooglePlan = async (plan: PremiumPlanId = DEFAULT_PLAN_ID, perio
       // Fallback to store.order
       noopLog('[Google IAP] Ordering via store.order:', product.id);
       throwIfOrderFailed(await store.order(product));
+        showPurchaseProgress(plan); // paid: progress now, not after our server answers
     } else {
       console.error('[Google IAP] No valid purchase method found');
       throw new Error('Unable to initiate purchase');

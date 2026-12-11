@@ -34,11 +34,11 @@ export function clearExpectedPlan(): void {
 export async function waitForPremiumActivation(
   userId: string,
   expectedTier: BoughtTier | null = null,
-  timeoutMs = 15000,
+  timeoutMs = 20000,
 ): Promise<{ activated: boolean; tier: BoughtTier }> {
   const start = Date.now();
   let withTier = true;
-  const delays = [300, 500, 700];
+  const delays = [120, 200, 300, 400]; // then every 0.4 s: the plan is caught within a moment of the server writing it
   let attempt = 0;
   while (Date.now() - start < timeoutMs) {
     const { data, error } = await supabase
@@ -57,7 +57,7 @@ export async function waitForPremiumActivation(
       const tier: BoughtTier = (data as { tier?: string } | null)?.tier === 'gold' ? 'gold' : 'silver';
       if (!expectedTier || tier === expectedTier) return { activated: true, tier };
     }
-    await new Promise((r) => setTimeout(r, delays[attempt++] ?? 1000));
+    await new Promise((r) => setTimeout(r, delays[attempt++] ?? 400));
   }
   return { activated: false, tier: expectedTier ?? 'silver' };
 }

@@ -95,7 +95,9 @@ export function useEnhancedSubscription() {
         }
       }
       
-      return hasActiveStoreSubscription || !dbSubscription || dbSubscription.plan_name !== 'premium';
+      // Not past its end date: the member keeps Premium until expires_at (a purchase made a moment ago is often not
+      // "owned" in the store's local list yet, and that must never flip a paid member back to Free).
+      return true;
     } catch (error) {
       console.error('[Subscription] Store verification error:', error);
       return true; // Don't block on verification errors

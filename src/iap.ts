@@ -5,7 +5,7 @@ import { toast } from '@/hooks/use-toast';
 import { recordRatingNegative } from '@/rating/ratingMoments';
 import { isTransientInvokeError, withTransientRetry } from '@/utils/iapRetry';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
-import { showPurchaseUnlocked } from '@/utils/purchaseFlow';
+import { endPurchaseProgress, showPurchaseProgress, showPurchaseUnlocked } from '@/utils/purchaseFlow';
 import { DEFAULT_PERIOD, DEFAULT_PLAN_ID, allProductIds, periodForProductId, planForProductId, planProductIds, type PremiumPeriod, type PremiumPlanId } from '@/constants/premiumPlans';
 
 const noopLog = (..._args: unknown[]) => {};
@@ -279,12 +279,17 @@ async function processApprovedTransaction(t: any) {
     return;
   }
 
+  // A purchase the member just made (not one the store redelivers at launch): progress shows at once.
+  const memberJustPaid = window.iapPurchaseInitiated === true;
   window.iapPurchaseInitiated = false;
+  if (memberJustPaid) showPurchaseProgress(planForProductId(t.products?.[0]?.id) ?? null);
 
   try {
     const { supabase } = await import('@/integrations/supabase/client');
 
-    const { data: { user } } = await supabase.auth.getUser();
+    // The stored session is enough (the server checks the same token); getUser() was an extra network round trip before validation.
+    const { data: sessionData } = (await supabase.auth.getSession?.()) ?? { data: { session: null } };
+    const user = sessionData?.session?.user ?? (await supabase.auth.getUser()).data.user;
 
     let userId = user?.id;
     if (!userId) {
@@ -301,6 +306,7 @@ async function processApprovedTransaction(t: any) {
 
     if (!userId) {
       console.error('[IAP] No user identification available');
+      endPurchaseProgress();
       toast({ title: 'Please sign in to finish your purchase.' });
       return;
     }
@@ -318,6 +324,7 @@ async function processApprovedTransaction(t: any) {
       // Never grant premium without server-side verification -- the client is
       // untrusted and must not be able to write its own entitlement.
       console.warn('[IAP] No receipt data available; cannot verify purchase');
+      endPurchaseProgress();
       toast({
         title: "Couldn't confirm your purchase",
         description: 'Tap "Restore" on the Premium screen, or contact support.',
@@ -338,6 +345,7 @@ async function processApprovedTransaction(t: any) {
 
     if (!valid || !active) {
       console.warn('[IAP] Server validation failed or subscription inactive:', validationError);
+      endPurchaseProgress();
       const message = extractValidationErrorMessage(validationError);
       if (transient) {
         // The user WAS charged; our server just could not be reached. Do NOT
@@ -404,6 +412,7 @@ async function processApprovedTransaction(t: any) {
     // genuine subscribers on flaky networks (and handle_payment_failure should
     // only ever be called server-side). Premium is granted/revoked by the
     // validators and store webhooks only.
+    endPurchaseProgress();
     recordRatingNegative('payment_failed'); // never ask for a review right after a payment problem
     toast({ title: "Couldn't finish your payment", description: 'Please try again, or contact support.' });
     if (t.finish && typeof t.finish === 'function') {
@@ -749,6 +758,8 @@ export const buyPlan = async (plan: PremiumPlanId = DEFAULT_PLAN_ID, period: Pre
       if (orderResult && typeof orderResult === 'object' && (orderResult as { isError?: unknown }).isError) {
         throw toOrderError(orderResult as { code?: unknown; message?: unknown });
       }
+      // Paid: show progress right now, not after our server has answered.
+      showPurchaseProgress(plan);
     } else {
       console.error('[IAP] No valid offer found for product:', product.id);
       window.iapPurchaseInitiated = false;

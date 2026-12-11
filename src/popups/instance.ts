@@ -88,6 +88,7 @@ export const setPopupHostMounted = (mounted: boolean): void => {
  */
 export const openPremiumUnlocked = (tier: 'silver' | 'gold'): boolean => {
   if (!hostMounted) return false;
+  if (popupStore.isActive('premium-unlocked')) return true; // already showing its progress: just keep it
   popupStore.close('premium-upgrade', 'converted');
   return popupStore.request('premium-unlocked', { tier });
 };
