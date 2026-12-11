@@ -129,7 +129,7 @@ export function usePullToRefresh({ onRefresh, isRefreshing = false, getScroller,
   const active = isRefreshing || holding;
 
   // --- "has the list come to rest?" - one passive listener that only stores a timestamp ---
-  const lastScrollAt = useRef(0);
+  const lastScrollAt = useRef(Number.NEGATIVE_INFINITY); // never scrolled
   const watched = useRef<HTMLElement | null>(null);
   const noteScroll = useRef(() => {
     lastScrollAt.current = performance.now();

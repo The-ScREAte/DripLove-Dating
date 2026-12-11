@@ -158,7 +158,8 @@ describe('a refresh has to be meant (never while scrolling)', () => {
     expect(hasSettled(1000, 1000)).toBe(false);
     expect(hasSettled(1000 + PULL_SETTLE_MS - 1, 1000)).toBe(false);
     expect(hasSettled(1000 + PULL_SETTLE_MS, 1000)).toBe(true);
-    expect(hasSettled(5000, 0)).toBe(true); // never scrolled
+    expect(hasSettled(5000, 0)).toBe(true);
+    expect(hasSettled(0, Number.NEGATIVE_INFINITY)).toBe(true); // never scrolled, even on a page that has only just loaded
   });
 });
 
