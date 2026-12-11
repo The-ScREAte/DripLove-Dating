@@ -44,6 +44,11 @@ export interface RatingState {
 export const DAY = 24 * 60 * 60 * 1000;
 export const HOUR = 60 * 60 * 1000;
 
+/** The star check-in (checkin.ts) and the system review request never come within this long of each other. */
+export const CROSS_GUARD_MS = 14 * DAY;
+/** After the store's review page was opened through us, the system prompt stays quiet this long, then may ask again. */
+export const STORE_RATED_QUIET_MS = 120 * DAY;
+
 export const RULES = {
   /** Account must be at least this old. */
   minAccountAgeMs: 3 * DAY,
@@ -80,9 +85,14 @@ export const MOMENT_WEIGHT: Record<MomentType, number> = {
   profile_complete: 1,
 };
 
-/** Has this user already rated (or opened the store's review page through our card)? Shared by the engine and the Rate card. */
-export const hasUserRated = (state: Pick<RatingState, 'hasRated' | 'storeOpenedAt'>): boolean =>
-  state.hasRated || state.storeOpenedAt !== null;
+/**
+ * Has this user rated recently enough that the system review prompt should leave them alone? Shared by the engine and the
+ * Rate card. If they opened the store's review page through us, that holds for STORE_RATED_QUIET_MS and then lapses (we
+ * cannot know whether they posted, and the system prompt is capped at 3 a year and 45 days apart anyway). The bare flag -
+ * the old funnel's "Yes", or the account saying so from another phone - has no date, so it stays permanent.
+ */
+export const hasUserRated = (state: Pick<RatingState, 'hasRated' | 'storeOpenedAt'>, now: number = Date.now()): boolean =>
+  state.storeOpenedAt !== null ? now - state.storeOpenedAt < STORE_RATED_QUIET_MS : state.hasRated;
 
 export const emptyState = (now: number): RatingState => ({
   v: 3,
@@ -110,6 +120,8 @@ export interface RatingContext {
   accountCreatedAt?: number | null;
   /** Typing, finger down, dialog open, tab hidden, offline, in a flow. */
   busy: boolean;
+  /** When the star check-in was last shown (ms), if ever: the system prompt stays quiet for CROSS_GUARD_MS after it. */
+  lastCheckinShownAt?: number | null;
 }
 
 export interface Decision {
@@ -135,7 +147,7 @@ export const evaluateRating = (
   trigger?: MomentType
 ): Decision => {
   if (!ctx.native) return no('web');
-  if (hasUserRated(state)) return no('already_rated');
+  if (hasUserRated(state, now)) return no('already_rated');
 
   const createdAt = ctx.accountCreatedAt ?? state.firstSeenAt;
   if (now - createdAt < RULES.minAccountAgeMs) return no('account_too_new');
@@ -150,6 +162,7 @@ export const evaluateRating = (
   if (recent.length >= RULES.maxRequestsPerYear) return no('yearly_cap');
   const last = state.requests.length ? Math.max(...state.requests) : null;
   if (last !== null && now - last < RULES.minGapMs) return no('too_soon');
+  if (ctx.lastCheckinShownAt != null && now - ctx.lastCheckinShownAt < CROSS_GUARD_MS) return no('checkin_recent');
 
   if (trigger && MOMENT_WEIGHT[trigger] < RULES.triggerWeight) return no('weak_moment');
   if (happyScore(state, now) < RULES.minHappyScore) return no('not_happy_enough');

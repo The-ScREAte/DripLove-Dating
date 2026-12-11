@@ -12,9 +12,7 @@ import { isRatingAskAllowed } from '@/rating/ratingGate';
 import { recordRatingMoment } from '@/rating/ratingMoments';
 import NativeReviewAsk from '@/rating/NativeReviewAsk';
 import EnjoyingCheckin from '@/rating/EnjoyingCheckin';
-import { isNativeApp } from '@/rating/nativeReview';
-import { hasUserRated } from '@/rating/ratingEngine';
-import { loadRatingState } from '@/rating/ratingStore';
+import { isCheckinEligibleNow } from '@/rating/checkinGate';
 import { PaymentIssueDialog, type PaymentIssuePayload } from '@/components/premium/PaymentIssueDialog';
 import { isVerifyPromptEligible } from '@/utils/verifyPromptStorage';
 import FestiveGreeting from '@/components/FestiveGreeting';
@@ -150,14 +148,16 @@ registerPopup<string>(
   ({ payload, close }) => <NativeReviewAsk trigger={payload} onDone={() => close('converted')} />
 );
 
-// ---- "Are you enjoying DripLove?" check-in: once, a few swipes into DripCheck (see src/rating/checkin.ts) ----
+// ---- Star check-in ("How would you rate DripLove?"): a few swipes into DripCheck, on the cadence in src/rating/checkin.ts ----
+// (native only, at most 3 a year, 30+ days apart, 30 / 90 / 180 quiet days by what the person did). The cadence is the
+// only gate and is re-checked at the instant it would appear; one showing per app launch.
 registerPopup<string>(
   {
     id: 'enjoying-checkin',
     tier: 'passive',
     screens: ['dripcheck'],
-    maxTotal: 1,
-    eligible: () => isNativeApp() && !hasUserRated(loadRatingState()),
+    maxPerSession: 1,
+    eligible: () => isCheckinEligibleNow(),
     ttlMs: 3 * 60_000,
   },
   ({ close }) => <EnjoyingCheckin onDone={(outcome) => close(outcome)} />

@@ -127,7 +127,8 @@ describe('Account, top to bottom', () => {
 
   it('Log out is a plain full-width button at the very bottom', () => {
     const html = render();
-    const logout = /<button[^>]*>(?:<svg[^>]*>.*?<\/svg>)?Logout<\/button>/.exec(html);
+    // (the icon may not span past its own </svg>, or the match could start at an earlier button - e.g. a rating star)
+    const logout = /<button[^>]*>(?:<svg[^>]*>(?:(?!<\/svg>).)*<\/svg>)?Logout<\/button>/.exec(html);
     expect(logout).not.toBeNull();
     expect(logout![0]).toContain('w-full');
     expect(html.indexOf(logout![0])).toBeGreaterThan(at(html, 'Manage account'));

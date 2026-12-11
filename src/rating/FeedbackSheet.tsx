@@ -12,6 +12,7 @@ import { Chip } from '@/components/ui/chip';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { trackRating } from './ratingAnalytics';
+import { canOpenStoreReview } from './storeLinks';
 
 const CATEGORIES = ['matches', 'chat', 'photos', 'payments', 'bug', 'other'] as const;
 type Category = (typeof CATEGORIES)[number];
@@ -25,9 +26,14 @@ interface FeedbackSheetProps {
   subtitle?: string;
   /** Called after the message was saved (before the sheet closes). */
   onSent?: () => void;
+  /**
+   * Shows a quiet "Prefer to review it publicly? Open the store" link under Send, so someone who gave a low rating is never
+   * kept away from the store. Only where the store can be opened (the iOS / Android apps).
+   */
+  onPublicReview?: () => void | Promise<void>;
 }
 
-const FeedbackSheet = ({ open, onOpenChange, source = 'profile_feedback', title, subtitle, onSent }: FeedbackSheetProps) => {
+const FeedbackSheet = ({ open, onOpenChange, source = 'profile_feedback', title, subtitle, onSent, onPublicReview }: FeedbackSheetProps) => {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [category, setCategory] = useState<Category>('other');
@@ -94,6 +100,11 @@ const FeedbackSheet = ({ open, onOpenChange, source = 'profile_feedback', title,
         >
           {t('rating.feedbackSend')}
         </Button>
+        {onPublicReview && canOpenStoreReview() && (
+          <Button variant="quiet" size="md" className="mt-1 w-full text-white/70" onClick={() => void onPublicReview()}>
+            {t('rating.publicReviewLink', 'Prefer to review it publicly? Open the store')}
+          </Button>
+        )}
       </SheetContent>
     </Sheet>
   );

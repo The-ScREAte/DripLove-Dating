@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
-    "build:dev": "tsc && vite build --mode development",
-    "build:capacitor": "tsc && vite build --mode capacitor",
+    "build": "tsc -p tsconfig.app.json && vite build",
+    "build:dev": "tsc -p tsconfig.app.json && vite build --mode development",
+    "build:capacitor": "tsc -p tsconfig.app.json && vite build --mode capacitor",
     "build:android": "npm run build:capacitor",
     "postinstall": "patch-package || ( [ \"$RENDER\" = \"true\" ] && echo 'patch-package failed on Render; continuing web deploy' || exit 1 )",
     "start": "serve dist -l 10000",

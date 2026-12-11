@@ -6,7 +6,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // (A key with no default - the full card's t('rating.title') - answers the key itself.)
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, a?: string | Record<string, unknown>) => (typeof a === 'string' ? a : String((a as { defaultValue?: string } | undefined)?.defaultValue ?? key)),
+    t: (key: string, a?: string | Record<string, unknown>, b?: Record<string, unknown>) => {
+      const vars: Record<string, unknown> = typeof a === 'string' ? b ?? {} : a ?? {};
+      const text = typeof a === 'string' ? a : String((a as { defaultValue?: string } | undefined)?.defaultValue ?? key);
+      return text.replace(/\{\{(\w+)\}\}/g, (_m, k) => String(vars[k] ?? ''));
+    },
     i18n: { language: 'en' },
   }),
 }));
@@ -18,27 +22,39 @@ vi.mock('../storeLinks', () => ({ canOpenStoreReview: () => state.canRate }));
 vi.mock('../rateActions', () => ({ rateOnStore: vi.fn(async () => true) }));
 vi.mock('../ratingAnalytics', () => ({ trackRating: vi.fn() }));
 vi.mock('../FeedbackSheet', () => ({ default: () => null }));
+vi.mock('@/lib/feel', () => ({ haptic: vi.fn() }));
 
 import RateUsCard from '../RateUsCard';
 
 const compact = () => renderToStaticMarkup(<RateUsCard compact />);
 const full = () => renderToStaticMarkup(<RateUsCard />);
 
-describe('the compact rating card (Profile > Account)', () => {
+describe('the compact rating card (Profile > Account): five tappable stars', () => {
   beforeEach(() => {
     state.rated = false;
     state.ready = true;
     state.canRate = true;
   });
 
-  it('is one compact line: five small static stars, the short title, ONE short line, and two small buttons (Rate, Feedback)', () => {
+  it('shows the short title, ONE short line, a quiet Feedback link and a row of five 44px star radios', () => {
     const html = compact();
-    expect((html.match(/lucide-star/g) ?? []).length).toBe(5);
     expect(html).toContain('Enjoying DripLove?');
     expect(html).toContain('Help people find love.');
-    expect(html).toMatch(/>Rate</);
+    expect(html).toContain('role="radiogroup"');
+    expect((html.match(/role="radio"/g) ?? []).length).toBe(5);
+    expect((html.match(/h-11 w-11/g) ?? []).length).toBe(5); // 44px tap targets
     expect(html).toMatch(/>Feedback</);
-    expect((html.match(/<button/g) ?? []).length).toBe(2);
+    // 5 stars + the Feedback link; the old Rate button is gone (the stars are the rating)
+    expect((html.match(/<button/g) ?? []).length).toBe(6);
+    expect(html).not.toMatch(/>Rate</);
+  });
+
+  it('every star is labelled for screen readers ("1 star" ... "5 stars"); none is chosen yet and one is the tab stop', () => {
+    const html = compact();
+    for (const label of ['1 star', '2 stars', '3 stars', '4 stars', '5 stars']) expect(html).toContain(`aria-label="${label}"`);
+    expect((html.match(/aria-checked="false"/g) ?? []).length).toBe(5);
+    expect((html.match(/tabindex="0"/g) ?? []).length).toBe(1);
+    expect((html.match(/tabindex="-1"/g) ?? []).length).toBe(4);
   });
 
   it('has no longer paragraph anywhere (no <p>, none of the old sentences)', () => {
@@ -49,28 +65,26 @@ describe('the compact rating card (Profile > Account)', () => {
     expect(html).not.toContain('Tell us what to improve');
   });
 
-  it('is static and quiet: the Account card style, no glow, no pop/twinkle animation, no pink border, no big stars', () => {
+  it('is quiet: the Account card style, no glow, no pop/twinkle animation, no pink border, no big static stars', () => {
     const html = compact();
     expect(html).toContain('rounded-lg border border-white/10 bg-white/[0.03]');
     expect(html).not.toContain('dl-rate-glow');
     expect(html).not.toContain('dl-rate-star');
     expect(html).not.toContain('border-pink');
     expect(html).not.toContain('h-6 w-6'); // the full card's big stars
-    expect(html).toContain('h-3.5 w-3.5'); // small ones
   });
 
-  it('wraps rather than squeezes on a narrow screen (the buttons drop under the title, right-aligned)', () => {
+  it('the stars sit under the text, so five 44px targets (220px) fit a 320px phone', () => {
     const html = compact();
-    expect(html).toContain('flex-wrap');
-    expect(html).toContain('ml-auto');
+    expect(html.indexOf('Enjoying DripLove?')).toBeLessThan(html.indexOf('role="radiogroup"'));
+    expect(html).toContain('justify-between'); // title row: text left, Feedback link right
   });
 
-  it('shows Rate only where the store can be opened; Feedback is always there', () => {
+  it('the stars are there on the web too (they route to the private form where there is no store page)', () => {
     state.canRate = false;
     const html = compact();
-    expect(html).not.toMatch(/>Rate</);
+    expect((html.match(/role="radio"/g) ?? []).length).toBe(5);
     expect(html).toMatch(/>Feedback</);
-    expect((html.match(/<button/g) ?? []).length).toBe(1);
   });
 
   it('once rated: one thin thank-you row with a quiet Send feedback - no stars, no question', () => {
@@ -78,7 +92,7 @@ describe('the compact rating card (Profile > Account)', () => {
     const html = compact();
     expect(html).toContain('Thanks for rating DripLove');
     expect(html).toMatch(/>Send feedback</);
-    expect(html).not.toContain('lucide-star');
+    expect(html).not.toContain('role="radio"');
     expect(html).not.toContain('Enjoying DripLove?');
     expect(html).not.toMatch(/<p[\s>]/);
     expect((html.match(/<button/g) ?? []).length).toBe(1);
@@ -89,14 +103,13 @@ describe('the compact rating card (Profile > Account)', () => {
     expect(compact()).toBe('');
   });
 
-  it('every button keeps a 44px tap area (32px tall plus an invisible hit area)', () => {
-    const buttons = compact().match(/<button[^>]*>/g) ?? [];
-    expect(buttons.length).toBe(2);
-    for (const b of buttons) {
-      expect(b).toContain('h-8');
-      expect(b).toContain('min-h-0');
-      expect(b).toContain('after:-inset-1.5');
-    }
+  it('the Feedback link keeps a 44px tap area (32px tall plus an invisible hit area)', () => {
+    const all: string[] = compact().match(/<button[^>]*>/g) ?? [];
+    const feedback = all.filter((b) => !b.includes('role="radio"'));
+    expect(feedback.length).toBe(1);
+    expect(feedback[0]).toContain('h-8');
+    expect(feedback[0]).toContain('min-h-0');
+    expect(feedback[0]).toContain('after:-inset-1.5');
   });
 });
 

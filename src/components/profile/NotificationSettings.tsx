@@ -88,7 +88,8 @@ const NotificationRows = ({ userId }: { userId?: string }) => {
     haptic('select'); // a small tick (only if Touch feedback is on)
     const result = await setNotificationPref(key, next);
     if (result.ok) return;
-    if (result.error === 'AT_LEAST_TWO') {
+    // ('in' narrows reliably even without strictNullChecks, which this project does not use)
+    if ('error' in result && result.error === 'AT_LEAST_TWO') {
       haptic('warning');
       toast({
         title: t('settings.notifications.atLeastTwoTitle', 'Two stay on'),

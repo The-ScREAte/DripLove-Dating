@@ -9,12 +9,18 @@ import { evaluateRating, type Decision, type MomentType } from './ratingEngine';
 import { loadRatingState } from './ratingStore';
 import { getRatingAccountCreatedAt } from './ratingMoments';
 import { isNativeApp } from './nativeReview';
+import { lastShownAt, loadCheckin } from './checkin';
 
 export const getRatingDecision = (trigger?: MomentType): Decision =>
   evaluateRating(
     loadRatingState(),
     Date.now(),
-    { native: isNativeApp(), accountCreatedAt: getRatingAccountCreatedAt(), busy: false },
+    {
+      native: isNativeApp(),
+      accountCreatedAt: getRatingAccountCreatedAt(),
+      busy: false,
+      lastCheckinShownAt: lastShownAt(loadCheckin()),
+    },
     trigger
   );
 

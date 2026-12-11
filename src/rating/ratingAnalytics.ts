@@ -18,7 +18,9 @@ export type RatingEventName =
   | 'feedback_sent'
   | 'checkin_shown'
   | 'checkin_yes'
-  | 'checkin_no';
+  | 'checkin_no'
+  | 'stars_selected' // props { stars: 1-5, where: 'checkin' | 'account' } - no personal data
+  | 'public_review_opened'; // the "review it publicly" link in the feedback form
 
 type Sink = (name: RatingEventName, props?: Record<string, unknown>) => void;
 

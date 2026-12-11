@@ -101,11 +101,26 @@ describe('evaluateRating - eligibility', () => {
     expect(evaluateRating(refreshed, later, ctx, 'match_celebrated').ask).toBe(true);
   });
 
-  it('never asks again after the user rated or opened the store page', () => {
+  it('stays quiet after the user rated (bare flag: permanent) or opened the store page (for 120 days, then it may ask again)', () => {
     expect(evaluateRating(happyUser({ hasRated: true }), NOW, ctx, 'match_celebrated').reason).toBe('already_rated');
     expect(evaluateRating(happyUser({ storeOpenedAt: NOW - DAY }), NOW, ctx, 'match_celebrated').reason).toBe(
       'already_rated'
     );
+    expect(
+      evaluateRating(happyUser({ storeOpenedAt: NOW - 119 * DAY, hasRated: true }), NOW, ctx, 'match_celebrated').reason
+    ).toBe('already_rated');
+    // 120+ days after the store page: the (still capped, still spaced) system prompt may ask again
+    expect(
+      evaluateRating(happyUser({ storeOpenedAt: NOW - 121 * DAY, hasRated: true }), NOW, ctx, 'match_celebrated').reason
+    ).not.toBe('already_rated');
+  });
+
+  it('stays quiet for 14 days after the star check-in was shown', () => {
+    expect(evaluateRating(happyUser(), NOW, { ...ctx, lastCheckinShownAt: NOW - 13 * DAY }, 'match_celebrated').reason).toBe(
+      'checkin_recent'
+    );
+    expect(evaluateRating(happyUser(), NOW, { ...ctx, lastCheckinShownAt: NOW - 15 * DAY }, 'match_celebrated').ask).toBe(true);
+    expect(evaluateRating(happyUser(), NOW, { ...ctx, lastCheckinShownAt: null }, 'match_celebrated').ask).toBe(true);
   });
 
   it('does not ask while the user is busy', () => {
@@ -195,8 +210,14 @@ describe('hasUserRated', () => {
   it('is false for a new user', () => {
     expect(hasUserRated(freshState(Date.now()))).toBe(false);
   });
-  it('is true once the account flag was mirrored, or the store page was opened through the card', () => {
+  it('the bare flag (the old funnel Yes, or the account from another phone) has no date, so it stays true', () => {
     expect(hasUserRated({ hasRated: true, storeOpenedAt: null })).toBe(true);
-    expect(hasUserRated({ hasRated: false, storeOpenedAt: 1700000000000 })).toBe(true);
+    expect(hasUserRated({ hasRated: true, storeOpenedAt: null }, Date.now() + 3 * 365 * DAY)).toBe(true);
+  });
+  it('is true for 120 days after the store page was opened through us, then lapses', () => {
+    const at = 1700000000000;
+    expect(hasUserRated({ hasRated: false, storeOpenedAt: at }, at + 119 * DAY)).toBe(true);
+    expect(hasUserRated({ hasRated: false, storeOpenedAt: at }, at + 121 * DAY)).toBe(false);
+    expect(hasUserRated({ hasRated: true, storeOpenedAt: at }, at + 121 * DAY)).toBe(false);
   });
 });
