@@ -373,6 +373,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   const displayPrice = pricingConfig.displayPrice; // e.g., "$4.99", "₵39.99", "₦4,499"
   // the same price without a trailing "/month", for lines that add their own period ("$9.99 a month")
   const displayPriceBare = displayPrice.replace(/\s*\/\s*(month|mo)\b.*$/i, '');
+  // On the apps the store is the only source of a price: no plans and no store price means the store is not answering.
+  const storeHasNoPrice = (isIosNative || isAndroidNative) && allOffers.ready && !planOffers.canChoose && !planOffers.only && !displayPrice;
   const monthlyPrice = pricingConfig.monthlyPrice;
   const currency = pricingConfig.currency;
   const currencySymbol = pricingConfig.currencySymbol;
@@ -460,9 +462,9 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
       return;
     }
     
-    // The store could not be reached, so the plans on screen are the list prices from our database (display only). Buying
-    // always goes through the App Store / Google Play: say what to do instead of opening a sheet that cannot charge.
-    if ((isIosNative || isAndroidNative) && allOffers.fallback) {
+    // The store gave us no plans, so there is no price to show or to charge (a price on the apps only ever comes from the
+    // App Store / Google Play): say what to do instead of opening a sheet that cannot charge.
+    if (storeHasNoPrice) {
       toast({
         title: isIosNative ? "Couldn't reach the App Store" : "Google Play isn't available right now",
         description: isIosNative
@@ -575,7 +577,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
     } else {
       // Card checkout charges the chosen plan converted to cedis at today's rate. If that conversion is not ready, never fall
       // back to another plan's amount: ask the member to try again (nothing is charged).
-      if (activeOffer && paystackGhsAmount === null) {
+      if ((activeOffer && paystackGhsAmount === null) || !Number.isFinite(paystackChargedGhsAmount)) {
         toast({ title: "Couldn't load today's price", description: 'Please try again in a moment.', variant: 'destructive' });
         return;
       }
@@ -583,7 +585,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
       setShowPaymentOptions(false);
       setShowPaymentModal(true);
     }
-  }, [canBuy, canBuyGoogle, toast, activePlan, period, activeOffer, paystackGhsAmount]);
+  }, [canBuy, canBuyGoogle, toast, activePlan, period, activeOffer, paystackGhsAmount, paystackChargedGhsAmount]);
 
   const handlePaymentSuccess = () => {
     // Removed: Premium activated toast
@@ -893,9 +895,13 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
                     )}
                   </>
                 ) : (
-                  <p className="text-xl font-bold text-white">{pricingConfig.loading ? '...' : displayPrice}</p>
+                  <p className="text-xl font-bold text-white">{pricingConfig.loading ? '...' : displayPrice || '\u2014'}</p>
                 )}
-                <p className="mt-0.5 text-[11px] font-medium text-sky-300">{t('premium.monthlySubscription')}</p>
+                <p className="mt-0.5 text-[11px] font-medium text-sky-300">
+                  {storeHasNoPrice
+                    ? (isIosNative ? t('premium.plans.storeUnavailableIos', "Prices come from the App Store and can't be reached right now.") : t('premium.plans.storeUnavailableAndroid', "Prices come from Google Play and can't be reached right now."))
+                    : t('premium.monthlySubscription')}
+                </p>
               </div>
             )}
           </section>

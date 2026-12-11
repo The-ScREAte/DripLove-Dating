@@ -47,11 +47,6 @@ export interface PeriodOffers {
   saving: Partial<Record<PremiumPlanId, number | null>>;
   /** The price list has been read (store products or the web price list). Until then the page shows a placeholder, never a half-built plan card. */
   ready: boolean;
-  /**
-   * The app store could not be reached, so these are the plans at the database list prices, shown so the page is never a
-   * reduced single card. Display only: buying always goes through the store, and the page says so when it is unavailable.
-   */
-  fallback?: boolean;
 }
 
 type StoreProduct = {
@@ -142,8 +137,8 @@ async function memberCountry(uid: string): Promise<string | null> {
  * for a profile in Africa: the same prices the server charges and checks). One read of all prices, in parallel with the member's
  * country. Null (one plan, as before) unless a Gold monthly price is set.
  */
-async function fetchWebPlanOffers(applyRegionalDiscount = true): Promise<PeriodOffers | null> {
-  const uid = applyRegionalDiscount ? (await supabase.auth.getSession()).data.session?.user?.id ?? '' : '';
+async function fetchWebPlanOffers(): Promise<PeriodOffers | null> {
+  const uid = (await supabase.auth.getSession()).data.session?.user?.id ?? '';
   const cached = webOffersByUser.get(uid);
   if (cached) return cached;
   const loading = (async () => {
@@ -152,7 +147,7 @@ async function fetchWebPlanOffers(applyRegionalDiscount = true): Promise<PeriodO
         const { data, error } = await (supabase as unknown as Reader).from('payment_config').select(columns).order('created_at', { ascending: false }).limit(1).maybeSingle();
         return error ? null : data;
       };
-      // (no member = no regional discount: the store fallback shows the plain list prices, the stores set their own per country)
+      // (no signed-in member = no regional discount)
       const [all, country] = await Promise.all([read(PRICE_COLUMNS), memberCountry(uid)]);
       // an older database without some column: read what exists one by one (a missing price is simply not offered)
       const row: Record<string, number | string | null> = all ?? {
@@ -259,11 +254,9 @@ export function usePlanOffers(): PeriodOffers {
       const storeStarted = w.iapInitialized === true || w.googleIapInitialized === true;
       if (!settling && (storeFailed || (storeStarted && tries >= 2) || tries >= 10)) {
         settling = true;
-        // the same Silver / Gold x weekly / monthly choice as everywhere else, at the database prices (display only)
-        void fetchWebPlanOffers(false).then((list) => {
-          if (cancelled) return;
-          setState((prev) => (prev.ready && !prev.fallback ? prev : list ? { ...list, fallback: true } : NONE));
-        });
+        // The app store has no plans for us. On the apps a price only ever comes from the store itself (App Store Connect /
+        // Google Play), never from our database or the code: show no prices and let the page say the store is unavailable.
+        setState((prev) => (prev.ready ? prev : NONE));
       }
     };
     const timer = window.setInterval(() => {

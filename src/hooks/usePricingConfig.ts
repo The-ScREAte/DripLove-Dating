@@ -42,7 +42,8 @@ const currencySymbols: Record<string, string> = {
   AUD: 'A$',
 };
 
-const DEFAULT_INTERNATIONAL_PRICE_FALLBACK = '5';
+// No built-in price: until the database (web) or the store (apps) answers, the price is empty and the page shows a placeholder.
+const DEFAULT_INTERNATIONAL_PRICE_FALLBACK = '';
 const DEFAULT_INTERNATIONAL_CURRENCY_FALLBACK = 'USD';
 
 // Default USD pricing for web (will be loaded from DB)
@@ -51,8 +52,8 @@ let webPricing: PricingConfig = {
   monthlyPrice: DEFAULT_INTERNATIONAL_PRICE_FALLBACK,
   currency: DEFAULT_INTERNATIONAL_CURRENCY_FALLBACK,
   currencySymbol: '$',
-  displayPrice: `${currencySymbols[DEFAULT_INTERNATIONAL_CURRENCY_FALLBACK] || DEFAULT_INTERNATIONAL_CURRENCY_FALLBACK}${DEFAULT_INTERNATIONAL_PRICE_FALLBACK}/month`,
-  ghsPrice: '80',
+  displayPrice: '',
+  ghsPrice: '',
   defaultInternationalPrice: DEFAULT_INTERNATIONAL_PRICE_FALLBACK,
   defaultInternationalCurrency: DEFAULT_INTERNATIONAL_CURRENCY_FALLBACK,
   loading: false,
@@ -72,6 +73,7 @@ async function loadWebPricingFromDB(): Promise<void> {
     if (!error && data) {
       // Use default international pricing for all users
       const price = data.default_international_price?.toString() || DEFAULT_INTERNATIONAL_PRICE_FALLBACK;
+      if (!price) return; // no price set in the database: stay empty
       const currency = data.default_international_currency || DEFAULT_INTERNATIONAL_CURRENCY_FALLBACK;
       
       const symbol = currencySymbols[currency] || currency;
@@ -311,21 +313,9 @@ async function calculateGHSPrice(price: string, currency: string): Promise<strin
     const ghsAmount = await convertToGHS(numericPrice, currency);
     return ghsAmount.toString();
   } catch (error) {
+    // No exchange rate, no amount: never guess one from a fixed table.
     console.error('[Pricing] Error calculating GHS price:', error);
-    
-    // Fallback to approximate rates if API fails
-    const fallbackRates: Record<string, number> = {
-      USD: 16,
-      EUR: 17,
-      GBP: 20,
-      NGN: 0.01,
-      ZAR: 0.85,
-      KES: 0.12,
-    };
-    
-    const rate = fallbackRates[currency] || 16;
-    const ghsAmount = numericPrice * rate;
-    return Math.round(ghsAmount).toString();
+    return '';
   }
 }
 
@@ -367,8 +357,8 @@ async function loadPricingConfig(userId?: string): Promise<PricingConfig> {
         return config;
       }
       
-      // Fallback for Android if IAP fails - use database pricing in USD
-      return { ...webPricing };
+      // The Play Store gave no price: show none (a price on the apps only ever comes from the store)
+      return { ...webPricing, price: '', monthlyPrice: '', displayPrice: '', ghsPrice: '' };
     }
     
     // iOS: Use App Store pricing
@@ -395,8 +385,8 @@ async function loadPricingConfig(userId?: string): Promise<PricingConfig> {
         return config;
       }
       
-      // Fallback for iOS if IAP fails - use database pricing
-      return { ...webPricing };
+      // The App Store gave no price: show none (a price on the apps only ever comes from the store)
+      return { ...webPricing, price: '', monthlyPrice: '', displayPrice: '', ghsPrice: '' };
     }
     
     // Default fallback - use database pricing
