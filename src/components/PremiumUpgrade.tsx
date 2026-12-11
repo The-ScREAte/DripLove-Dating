@@ -358,11 +358,14 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   const silverPlanDate = silverPlanEnds ? new Date(silverPlanEnds).toLocaleDateString() : null;
   const silverPlanCancelled = (memberTier.status ?? subscriptionStatus?.status) === 'cancelled';
   const activePlan: PremiumPlanId = silverUpgrade ? 'gold' : planOffers.canChoose ? chosenPlan : (planOffers.only ?? 'silver');
-  const activeOffer = planOffers.canChoose ? planOffers.offers[activePlan] : undefined;
+  // Both tiers, or the one tier the store is offering right now (the other is not purchasable at this moment, e.g. the account
+  // already owns it): either way the plan is a proper plan card with its own name, price and colour, never a bare price.
+  const hasPlanCards = planOffers.canChoose || !!planOffers.only;
+  const activeOffer = hasPlanCards ? planOffers.offers[activePlan] : undefined;
   const headerTrialEligible = activeOffer ? activeOffer.trial.hasFreeTrial : pageTrialEligible;
   // The whole page takes the colour of the plan that is selected: gold = yellow, silver = silver. (One plain card, no
   // choice, keeps the classic gold look.)
-  const silverTheme = planOffers.canChoose && activePlan === 'silver';
+  const silverTheme = hasPlanCards && activePlan === 'silver';
   const theme = silverTheme
     ? { accent: 'text-slate-200', icon: 'text-slate-300', value: 'text-slate-100', tint: 'bg-slate-300/[0.06]', cta: 'bg-gradient-to-r from-slate-100 via-slate-300 to-slate-400 text-slate-900 hover:from-slate-200 hover:to-slate-400 shadow-[0_6px_20px_rgba(148,163,184,0.25)]' }
     : { accent: 'text-yellow-400', icon: 'text-yellow-400', value: 'text-yellow-200', tint: 'bg-yellow-400/[0.06]', cta: '' };
@@ -828,7 +831,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
               </div>
             ) : silverUpgrade ? (
               <PlanPicker offers={planOffers} selected="gold" onSelect={setChosenPlan} only="gold" period={period} disabled={iapLoading || googleIapLoading} />
-            ) : planOffers.canChoose ? (
+            ) : hasPlanCards ? (
               <PlanPicker offers={planOffers} selected={activePlan} onSelect={setChosenPlan} period={period} disabled={iapLoading || googleIapLoading} />
             ) : (
               <div className="rounded-xl border border-yellow-400/60 bg-yellow-400/[0.06] px-4 py-3.5 text-center">
@@ -869,7 +872,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
                 ? 'Start free trial'
                 : silverUpgrade
                   ? t('premium.plans.upgradeToGold', 'Upgrade to Gold')
-                  : planOffers.canChoose
+                  : hasPlanCards
                     ? t('premium.plans.continue', { defaultValue: 'Continue with {{plan}}', plan: tierName })
                     : t('premium.upgradeButton')}
             </Button>
