@@ -1,41 +1,81 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+// ---- a stand-in server that enforces the same "at least two" rule, and records every call ---------------------------
 const server = vi.hoisted(() => ({
-  prefs: { messages: true, matches: true, likes: true, suggestions: true, boost: true, streak: true, games: true, news: true, min_enabled: 2 } as Record<string, unknown>,
+  prefs: { messages: true, matches: true, likes: true, suggestions: true, boost: true, streak: true, games: true, news: true } as Record<string, boolean>,
+  min: 2,
   missing: false,
-  calls: [] as Array<{ fn: string; args?: Record<string, unknown> }>,
+  calls: [] as string[],
+  /** how many of the eight were on after each successful set (the sync must never take this below the minimum) */
+  countsAfterSet: [] as number[],
   failNext: null as null | { message: string; code?: string },
+  failFrom: -1, // fail every set call from this index on (network down mid-sync)
   delayMs: 0,
+  profileSuggestions: undefined as boolean | undefined,
+  columnWrites: [] as unknown[],
+  userId: 'u1' as string | null,
 }));
+const enabled = (p: Record<string, boolean>) => Object.values(p).filter((v) => v !== false).length;
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
     rpc: vi.fn(async (fn: string, args?: Record<string, unknown>) => {
-      server.calls.push({ fn, args });
       if (server.delayMs) await new Promise((r) => setTimeout(r, server.delayMs));
-      if (server.missing) return { data: null, error: { message: 'Could not find the function public.' + fn, code: 'PGRST202' } };
-      if (fn === 'get_my_notification_prefs') return { data: { ...server.prefs }, error: null };
+      if (fn === 'get_my_notification_prefs') {
+        server.calls.push('get');
+        if (server.missing) return { data: null, error: { message: 'Could not find the function public.' + fn, code: 'PGRST202' } };
+        return { data: { ...server.prefs, min_enabled: server.min }, error: null };
+      }
       if (fn === 'set_my_notification_pref') {
+        server.calls.push(`${args?.p_key}=${args?.p_on}`);
+        if (server.missing) return { data: null, error: { message: 'Could not find the function public.' + fn, code: 'PGRST202' } };
+        if (server.failFrom >= 0 && server.calls.filter((c) => c !== 'get').length > server.failFrom) return { data: null, error: { message: 'network down' } };
         if (server.failNext) {
           const e = server.failNext;
           server.failNext = null;
           return { data: null, error: e };
         }
-        server.prefs = { ...server.prefs, [String(args?.p_key)]: args?.p_on };
-        return { data: { ...server.prefs }, error: null };
+        const key = String(args?.p_key);
+        if (args?.p_on === false && server.prefs[key] !== false && enabled(server.prefs) <= server.min) {
+          return { data: null, error: { message: 'AT_LEAST_TWO_NOTIFICATIONS', code: '23514' } };
+        }
+        server.prefs = { ...server.prefs, [key]: Boolean(args?.p_on) };
+        server.countsAfterSet.push(enabled(server.prefs));
+        return { data: { ...server.prefs, min_enabled: server.min }, error: null };
       }
       return { data: null, error: null };
     }),
-    auth: { onAuthStateChange: vi.fn() },
+    from: vi.fn(() => {
+      const q: Record<string, unknown> = {};
+      for (const m of ['select', 'eq']) q[m] = () => q;
+      q.maybeSingle = async () => ({ data: server.profileSuggestions === undefined ? null : { smart_suggestions_enabled: server.profileSuggestions } });
+      q.update = (v: unknown) => {
+        server.columnWrites.push(v);
+        return q;
+      };
+      q.then = (resolve: (r: { error: null }) => void) => resolve({ error: null });
+      return q;
+    }),
+    auth: {
+      onAuthStateChange: vi.fn(),
+      getSession: vi.fn(async () => ({ data: { session: server.userId ? { user: { id: server.userId } } : null } })),
+    },
   },
 }));
+
+// ---- the phone's storage (no DOM in this test environment) ---------------------------------------------------------------
+const mem = new Map<string, string>();
+const storageStub = { getItem: (k: string) => (mem.has(k) ? (mem.get(k) as string) : null), setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+vi.stubGlobal('localStorage', storageStub);
 
 import {
   NOTIFICATION_KEYS,
   bannerGroupFor,
+  bindNotificationPrefsUser,
   enabledCount,
   ensureNotificationPrefs,
   getNotificationPrefsSnapshot,
+  initialNotificationPrefs,
   isNotificationGroupEnabled,
   loadNotificationPrefs,
   lockedKeys,
@@ -44,6 +84,7 @@ import {
   resetNotificationPrefs,
   setNotificationPref,
   subscribeNotificationPrefs,
+  turnAllNotificationPrefsOn,
   type NotificationPrefs,
 } from '../notificationPrefs';
 
@@ -53,6 +94,11 @@ const only = (...on: string[]): NotificationPrefs => {
   for (const k of NOTIFICATION_KEYS) p[k] = on.includes(k);
   return p;
 };
+const KEY = (uid: string) => `dl_notification_prefs_v1:${uid}`;
+const stored = (uid = 'u1') => JSON.parse(mem.get(KEY(uid)) ?? 'null') as { v: number; prefs: Record<string, boolean>; dirty: string[] } | null;
+/** Puts a member's choices on the phone, as if they had been made earlier. */
+const seedPhone = (prefs: Partial<NotificationPrefs>, dirty: string[] = [], uid = 'u1') => mem.set(KEY(uid), JSON.stringify({ v: 1, prefs, dirty }));
+const serverCalls = () => server.calls.filter((c) => c !== 'get');
 
 describe('which switch a notification belongs to (mirrors push_eligibility)', () => {
   // [category, kind, expected] - every kind that has really been sent, plus the edges
@@ -171,109 +217,374 @@ describe('parsing what the server sends', () => {
 describe('the store', () => {
   beforeEach(() => {
     resetNotificationPrefs();
-    server.prefs = { messages: true, matches: true, likes: true, suggestions: true, boost: true, streak: true, games: true, news: true, min_enabled: 2 };
+    mem.clear();
+    server.prefs = { ...allOn() };
+    server.min = 2;
     server.missing = false;
     server.calls = [];
+    server.countsAfterSet = [];
     server.failNext = null;
+    server.failFrom = -1;
     server.delayMs = 0;
+    server.profileSuggestions = undefined;
+    server.columnWrites = [];
+    server.userId = 'u1';
   });
 
-  it('loads once and answers from memory after that', async () => {
-    expect(getNotificationPrefsSnapshot().status).toBe('idle');
-    const first = await loadNotificationPrefs();
-    expect(first).toEqual(allOn());
-    await loadNotificationPrefs();
-    await loadNotificationPrefs();
-    expect(server.calls.filter((c) => c.fn === 'get_my_notification_prefs')).toHaveLength(1);
-    expect(getNotificationPrefsSnapshot().status).toBe('ready');
+  describe('the server answering', () => {
+    it('loads once and answers from memory after that', async () => {
+      bindNotificationPrefsUser('u1');
+      const first = await loadNotificationPrefs();
+      expect(first).toEqual(allOn());
+      await loadNotificationPrefs();
+      await loadNotificationPrefs();
+      expect(server.calls.filter((c) => c === 'get')).toHaveLength(1);
+      expect(getNotificationPrefsSnapshot().status).toBe('ready');
+    });
+
+    it('shares one request between callers who ask at the same moment', async () => {
+      bindNotificationPrefsUser('u1');
+      server.delayMs = 10;
+      await Promise.all([loadNotificationPrefs(), loadNotificationPrefs(), loadNotificationPrefs()]);
+      expect(server.calls.filter((c) => c === 'get')).toHaveLength(1);
+    });
+
+    it('answers whether a group is on from what the server says', async () => {
+      bindNotificationPrefsUser('u1');
+      server.prefs = { ...server.prefs, boost: false };
+      await loadNotificationPrefs();
+      expect(isNotificationGroupEnabled('boost')).toBe(false);
+      expect(isNotificationGroupEnabled('messages')).toBe(true);
+    });
+
+    it('switches at once, then holds what the server confirms, and keeps it on the phone', async () => {
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      const seen: boolean[] = [];
+      const off = subscribeNotificationPrefs(() => seen.push(getNotificationPrefsSnapshot().prefs?.news ?? true));
+      server.delayMs = 5;
+      const pending = setNotificationPref('news', false);
+      expect(getNotificationPrefsSnapshot().prefs?.news).toBe(false); // before the server answered
+      await expect(pending).resolves.toEqual({ ok: true });
+      expect(getNotificationPrefsSnapshot().prefs?.news).toBe(false);
+      expect(serverCalls()).toEqual(['news=false']);
+      expect(seen[0]).toBe(false);
+      expect(stored()?.prefs.news).toBe(false);
+      expect(stored()?.dirty).toEqual([]);
+      off();
+    });
+
+    it('moves back when the server refuses the last two, and says why', async () => {
+      server.prefs = { ...only('messages', 'matches') };
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      server.failNext = { message: 'AT_LEAST_TWO_NOTIFICATIONS', code: '23514' };
+      await expect(setNotificationPref('messages', false)).resolves.toEqual({ ok: false, error: 'AT_LEAST_TWO' });
+      expect(getNotificationPrefsSnapshot().prefs?.messages).toBe(true);
+      expect(enabledCount(getNotificationPrefsSnapshot().prefs as NotificationPrefs)).toBe(2);
+    });
+
+    it('moves back on any other failure and calls it a failure', async () => {
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      server.failNext = { message: 'network down' };
+      await expect(setNotificationPref('games', false)).resolves.toEqual({ ok: false, error: 'FAILED' });
+      expect(getNotificationPrefsSnapshot().prefs?.games).toBe(true);
+    });
+
+    it('applies quick taps one after the other, each judged on its own', async () => {
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      server.delayMs = 5;
+      const a = setNotificationPref('games', false);
+      const b = setNotificationPref('news', false);
+      const c = setNotificationPref('games', true);
+      await Promise.all([a, b, c]);
+      expect(serverCalls()).toEqual(['games=false', 'news=false', 'games=true']);
+      expect(getNotificationPrefsSnapshot().prefs).toEqual({ ...allOn(), news: false });
+    });
+
+    it('a tap that changes nothing costs no request', async () => {
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      server.calls = [];
+      await expect(setNotificationPref('news', true)).resolves.toEqual({ ok: true });
+      expect(server.calls).toHaveLength(0);
+    });
+
+    it('"Turn everything on" switches on every switch that is off', async () => {
+      server.prefs = { ...allOn(), boost: false, games: false, news: false };
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      await turnAllNotificationPrefsOn();
+      expect(getNotificationPrefsSnapshot().prefs).toEqual(allOn());
+      expect(server.prefs).toEqual(allOn());
+      expect(serverCalls().sort()).toEqual(['boost=true', 'games=true', 'news=true']);
+    });
   });
 
-  it('shares one request between callers who ask at the same moment', async () => {
-    server.delayMs = 10;
-    await Promise.all([loadNotificationPrefs(), loadNotificationPrefs(), loadNotificationPrefs()]);
-    expect(server.calls.filter((c) => c.fn === 'get_my_notification_prefs')).toHaveLength(1);
+  describe('without the server (not set up yet, or offline): the list is still complete and works', () => {
+    it('always has all eight choices to show, from the very first frame', () => {
+      const first = initialNotificationPrefs('u1');
+      expect(Object.keys(first).sort()).toEqual([...NOTIFICATION_KEYS].sort());
+      expect(first).toEqual(allOn());
+      seedPhone({ news: false, games: false });
+      expect(initialNotificationPrefs('u1')).toEqual({ ...allOn(), news: false, games: false });
+    });
+
+    it('answers "unavailable" with the phone\'s own full set and status local - never an empty list', async () => {
+      server.missing = true;
+      bindNotificationPrefsUser('u1');
+      const prefs = await loadNotificationPrefs();
+      expect(prefs).toEqual(allOn());
+      expect(getNotificationPrefsSnapshot().status).toBe('local');
+      expect(getNotificationPrefsSnapshot().prefs).toEqual(allOn());
+    });
+
+    it('a tap applies at once, is kept on the phone, is marked as waiting for the server, and sends nothing', async () => {
+      server.missing = true;
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      server.calls = [];
+      await expect(setNotificationPref('boost', false)).resolves.toEqual({ ok: true });
+      expect(getNotificationPrefsSnapshot().prefs?.boost).toBe(false);
+      expect(stored()).toEqual({ v: 1, prefs: { ...allOn(), boost: false }, dirty: ['boost'] });
+      expect(serverCalls()).toEqual([]);
+    });
+
+    it('applies to the in-app banner immediately', async () => {
+      server.missing = true;
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      expect(isNotificationGroupEnabled('games')).toBe(true);
+      await setNotificationPref('games', false);
+      expect(isNotificationGroupEnabled('games')).toBe(false);
+      expect(bannerGroupFor({ type: 'system', action: 'open_games' })).toBe('games');
+    });
+
+    it('keeps honouring Smart suggestions at once, as the old switch did: the profiles column is written straight away', async () => {
+      server.missing = true;
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      await setNotificationPref('suggestions', false);
+      expect(server.columnWrites).toEqual([{ smart_suggestions_enabled: false }]);
+      await setNotificationPref('news', false);
+      expect(server.columnWrites).toHaveLength(1); // only that one switch has a column of its own
+    });
+
+    it('enforces "at least two" itself: with two on, a tap that would turn one off is refused and changes nothing', async () => {
+      server.missing = true;
+      seedPhone(only('messages', 'matches'));
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      const before = mem.get(KEY('u1'));
+      await expect(setNotificationPref('messages', false)).resolves.toEqual({ ok: false, error: 'AT_LEAST_TWO' });
+      expect(getNotificationPrefsSnapshot().prefs).toEqual(only('messages', 'matches'));
+      expect(mem.get(KEY('u1'))).toBe(before);
+      expect(lockedKeys(getNotificationPrefsSnapshot().prefs as NotificationPrefs)).toEqual(['messages', 'matches']);
+      // turning one on is always fine, and unlocks them
+      await expect(setNotificationPref('news', true)).resolves.toEqual({ ok: true });
+      expect(lockedKeys(getNotificationPrefsSnapshot().prefs as NotificationPrefs)).toEqual([]);
+    });
+
+    it('keeps each member\'s choices apart, and forgets the previous member when another signs in', async () => {
+      server.missing = true;
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      await setNotificationPref('news', false);
+      bindNotificationPrefsUser('u2');
+      expect(getNotificationPrefsSnapshot().prefs).toEqual(allOn()); // u1's choice is not u2's
+      expect(stored('u2')).toBeNull();
+      bindNotificationPrefsUser('u1');
+      expect(getNotificationPrefsSnapshot().prefs).toEqual({ ...allOn(), news: false }); // and comes back for u1
+    });
+
+    it('survives a damaged or blocked phone storage', async () => {
+      mem.set(KEY('u1'), '{not json');
+      server.missing = true;
+      bindNotificationPrefsUser('u1');
+      expect(getNotificationPrefsSnapshot().prefs).toEqual(allOn());
+      mem.set(KEY('u1'), JSON.stringify({ v: 1, prefs: only('games'), dirty: [] })); // fewer than two on: not trusted
+      bindNotificationPrefsUser(null);
+      bindNotificationPrefsUser('u1');
+      expect(getNotificationPrefsSnapshot().prefs).toEqual(allOn());
+      const real = storageStub.getItem;
+      storageStub.getItem = () => {
+        throw new Error('blocked');
+      };
+      bindNotificationPrefsUser(null);
+      expect(() => bindNotificationPrefsUser('u1')).not.toThrow();
+      expect(getNotificationPrefsSnapshot().prefs).toEqual(allOn());
+      storageStub.getItem = real;
+    });
+
+    it('starts "Smart suggestions" from the profiles column when the phone has no choice of its own yet', async () => {
+      server.missing = true;
+      server.profileSuggestions = false;
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      expect(getNotificationPrefsSnapshot().prefs?.suggestions).toBe(false);
+      expect(stored()?.dirty).toEqual([]); // it is the server's own value, not a pending change
+    });
+
+    it('never overrides a choice the phone already has for it', async () => {
+      server.missing = true;
+      server.profileSuggestions = false;
+      seedPhone({ suggestions: true });
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      expect(getNotificationPrefsSnapshot().prefs?.suggestions).toBe(true);
+    });
+
+    it('a tap before anything is bound is not lost when the member is found', async () => {
+      server.missing = true;
+      await setNotificationPref('news', false); // nothing bound yet
+      await loadNotificationPrefs();
+      expect(getNotificationPrefsSnapshot().prefs?.news).toBe(false);
+      expect(stored()?.dirty).toEqual(['news']);
+    });
   });
 
-  it('degrades silently when the RPC does not exist yet: unavailable, never an error, everything counts as on', async () => {
-    server.missing = true;
-    await expect(loadNotificationPrefs()).resolves.toBeNull();
-    expect(getNotificationPrefsSnapshot().status).toBe('unavailable');
-    expect(getNotificationPrefsSnapshot().prefs).toBeNull();
-    for (const key of NOTIFICATION_KEYS) expect(isNotificationGroupEnabled(key)).toBe(true);
-    await expect(setNotificationPref('news', false)).resolves.toEqual({ ok: false, error: 'FAILED' });
+  describe('syncing the phone\'s choices to the server (server wins, except for what was changed on the phone)', () => {
+    it('pushes what was changed on the phone as soon as the server answers, and the phone then shows the server\'s state', async () => {
+      server.missing = true;
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      await setNotificationPref('games', false);
+      await setNotificationPref('news', false);
+      expect(serverCalls()).toEqual([]);
+      server.missing = false; // the migration got applied
+      await loadNotificationPrefs(true);
+      expect(serverCalls()).toEqual(['games=false', 'news=false']);
+      expect(server.prefs).toEqual({ ...allOn(), games: false, news: false });
+      expect(getNotificationPrefsSnapshot().status).toBe('ready');
+      expect(stored()).toEqual({ v: 1, prefs: { ...allOn(), games: false, news: false }, dirty: [] });
+    });
+
+    it('goes ON first, then OFF, so the count never dips below the minimum on the way', async () => {
+      // The server has exactly two on (Messages, Games). On the phone the member turned Boost ON and Games OFF.
+      // Games off FIRST would leave one on: the server would refuse. Boost on first makes it three, then Games off is fine.
+      server.prefs = only('messages', 'games');
+      seedPhone(only('messages', 'boost'), ['boost', 'games']);
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      expect(serverCalls()).toEqual(['boost=true', 'games=false']);
+      expect(server.countsAfterSet).toEqual([3, 2]);
+      expect(server.prefs).toEqual(only('messages', 'boost'));
+      expect(getNotificationPrefsSnapshot().prefs).toEqual(only('messages', 'boost'));
+      expect(stored()?.dirty).toEqual([]);
+    });
+
+    it('if the phone had the order the other way round it would have been refused (the stand-in server really enforces the rule)', async () => {
+      server.prefs = only('messages', 'games');
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      server.calls = [];
+      server.failNext = null;
+      // a raw "games off" with only two on is refused by the stand-in, exactly like the real function
+      await expect(setNotificationPref('games', false)).resolves.toEqual({ ok: false, error: 'AT_LEAST_TWO' });
+    });
+
+    it('the server wins for everything the phone did not change', async () => {
+      server.prefs = { ...allOn(), likes: false, streak: false }; // changed from another phone
+      seedPhone({ ...allOn(), games: false }, ['games']);
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      expect(serverCalls()).toEqual(['games=false']);
+      expect(getNotificationPrefsSnapshot().prefs).toEqual({ ...allOn(), likes: false, streak: false, games: false });
+    });
+
+    it('a change the server already agrees with is simply settled (no call)', async () => {
+      server.prefs = { ...allOn(), news: false };
+      seedPhone({ ...allOn(), news: false }, ['news']);
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      expect(serverCalls()).toEqual([]);
+      expect(stored()?.dirty).toEqual([]);
+    });
+
+    it('the rule wins over a tap: an "off" that would leave fewer than two on is dropped, the server\'s value stays', async () => {
+      server.prefs = only('news', 'games'); // another phone left only two on
+      seedPhone({ ...allOn(), games: false }, ['games']); // this phone turned Games off, not knowing that
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      expect(serverCalls()).toEqual([]);
+      expect(getNotificationPrefsSnapshot().prefs).toEqual(only('news', 'games'));
+      expect(stored()?.dirty).toEqual([]);
+    });
+
+    it('a refusal during the sync is adopted, and the rest still goes through', async () => {
+      server.prefs = { ...allOn() };
+      seedPhone({ ...allOn(), boost: false, streak: false }, ['boost', 'streak']);
+      server.failNext = { message: 'AT_LEAST_TWO_NOTIFICATIONS', code: '23514' }; // the first push is refused
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      expect(serverCalls()).toEqual(['boost=false', 'streak=false']);
+      expect(server.prefs).toEqual({ ...allOn(), streak: false }); // boost: refused, the server's value stays
+      expect(getNotificationPrefsSnapshot().prefs).toEqual({ ...allOn(), streak: false });
+      expect(stored()?.dirty).toEqual([]);
+    });
+
+    it('a network failure mid-sync leaves the rest waiting (still shown as the member chose), and the next sync finishes', async () => {
+      seedPhone({ ...allOn(), boost: false, streak: false, games: false }, ['boost', 'streak', 'games']);
+      server.failFrom = 1; // the first push works, then the network goes
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      expect(server.prefs.boost).toBe(false);
+      expect(getNotificationPrefsSnapshot().prefs).toEqual({ ...allOn(), boost: false, streak: false, games: false }); // what they chose
+      expect(stored()?.dirty).toEqual(['streak', 'games']);
+      server.failFrom = -1;
+      server.calls = [];
+      await loadNotificationPrefs(true);
+      expect(serverCalls()).toEqual(['streak=false', 'games=false']);
+      expect(server.prefs).toEqual({ ...allOn(), boost: false, streak: false, games: false });
+      expect(stored()?.dirty).toEqual([]);
+    });
+
+    it('syncing twice sends nothing the second time', async () => {
+      seedPhone({ ...allOn(), news: false }, ['news']);
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      server.calls = [];
+      await loadNotificationPrefs(true);
+      expect(serverCalls()).toEqual([]);
+    });
+
+    it('the server\'s own minimum is respected (it may ask for more than two)', async () => {
+      server.min = 3;
+      server.prefs = only('messages', 'matches', 'likes');
+      seedPhone({ ...allOn(), likes: false }, ['likes']);
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      expect(serverCalls()).toEqual([]); // 3 on is the minimum: turning one off would break it
+      expect(getNotificationPrefsSnapshot().prefs).toEqual(only('messages', 'matches', 'likes'));
+      expect(getNotificationPrefsSnapshot().minEnabled).toBe(3);
+    });
   });
 
-  it('answers whether a group is on from what the member chose', async () => {
-    server.prefs = { ...server.prefs, boost: false };
-    await loadNotificationPrefs();
-    expect(isNotificationGroupEnabled('boost')).toBe(false);
-    expect(isNotificationGroupEnabled('messages')).toBe(true);
-  });
-
-  it('switches at once, then holds what the server confirms', async () => {
-    await loadNotificationPrefs();
-    const seen: boolean[] = [];
-    const off = subscribeNotificationPrefs(() => seen.push(getNotificationPrefsSnapshot().prefs?.news ?? true));
-    server.delayMs = 5;
-    const pending = setNotificationPref('news', false);
-    expect(getNotificationPrefsSnapshot().prefs?.news).toBe(false); // optimistic, before the server answered
-    await expect(pending).resolves.toEqual({ ok: true });
-    expect(getNotificationPrefsSnapshot().prefs?.news).toBe(false);
-    expect(server.calls.at(-1)).toEqual({ fn: 'set_my_notification_pref', args: { p_key: 'news', p_on: false } });
-    expect(seen[0]).toBe(false);
-    off();
-  });
-
-  it('moves back when the server refuses the last two, and says why', async () => {
-    server.prefs = { ...server.prefs, ...only('messages', 'matches'), min_enabled: 2 };
-    await loadNotificationPrefs();
-    server.failNext = { message: 'AT_LEAST_TWO_NOTIFICATIONS', code: '23514' };
-    const result = await setNotificationPref('messages', false);
-    expect(result).toEqual({ ok: false, error: 'AT_LEAST_TWO' });
-    expect(getNotificationPrefsSnapshot().prefs?.messages).toBe(true); // back where it was
-    expect(enabledCount(getNotificationPrefsSnapshot().prefs as NotificationPrefs)).toBe(2);
-  });
-
-  it('moves back on any other failure and calls it a failure', async () => {
-    await loadNotificationPrefs();
-    server.failNext = { message: 'network down' };
-    await expect(setNotificationPref('games', false)).resolves.toEqual({ ok: false, error: 'FAILED' });
-    expect(getNotificationPrefsSnapshot().prefs?.games).toBe(true);
-  });
-
-  it('applies quick taps one after the other, each judged on its own', async () => {
-    await loadNotificationPrefs();
-    server.delayMs = 5;
-    const a = setNotificationPref('games', false);
-    const b = setNotificationPref('news', false);
-    const c = setNotificationPref('games', true);
-    await Promise.all([a, b, c]);
-    const sets = server.calls.filter((x) => x.fn === 'set_my_notification_pref').map((x) => `${x.args?.p_key}:${x.args?.p_on}`);
-    expect(sets).toEqual(['games:false', 'news:false', 'games:true']);
-    expect(getNotificationPrefsSnapshot().prefs).toEqual({ ...allOn(), news: false });
-  });
-
-  it('a tap that changes nothing costs no request', async () => {
-    await loadNotificationPrefs();
-    server.calls = [];
-    await expect(setNotificationPref('news', true)).resolves.toEqual({ ok: true });
-    expect(server.calls).toHaveLength(0);
-  });
-
-  it('forgets everything when the member signs out or another signs in', async () => {
-    server.prefs = { ...server.prefs, news: false };
-    await loadNotificationPrefs();
-    expect(isNotificationGroupEnabled('news')).toBe(false);
-    resetNotificationPrefs();
-    expect(getNotificationPrefsSnapshot().status).toBe('idle');
-    expect(isNotificationGroupEnabled('news')).toBe(true);
-  });
-
-  it('ensureNotificationPrefs never holds the banner up for longer than it was told', async () => {
+  it('ensureNotificationPrefs never holds the banner up for longer than it was told, and is instant once the phone has choices', async () => {
     server.delayMs = 300;
     const started = Date.now();
     await ensureNotificationPrefs(40);
     expect(Date.now() - started).toBeLessThan(250);
-    expect(isNotificationGroupEnabled('news')).toBe(true); // not loaded yet: shown
+    expect(isNotificationGroupEnabled('news')).toBe(true); // nothing known yet: shown
+    server.missing = true;
+    server.delayMs = 0;
+    bindNotificationPrefsUser('u1');
+    await loadNotificationPrefs();
+    const t0 = Date.now();
+    await ensureNotificationPrefs(400);
+    expect(Date.now() - t0).toBeLessThan(50);
+  });
+
+  it('forgets the member\'s in-memory choices on sign-out (the phone keeps them for next time)', async () => {
+    server.missing = true;
+    bindNotificationPrefsUser('u1');
+    await loadNotificationPrefs();
+    await setNotificationPref('news', false);
+    resetNotificationPrefs();
+    expect(getNotificationPrefsSnapshot().status).toBe('idle');
+    expect(isNotificationGroupEnabled('news')).toBe(true);
+    expect(stored()?.prefs.news).toBe(false);
   });
 });

@@ -43,7 +43,6 @@ import { usePullToRefresh, scrollerOf } from '@/hooks/usePullToRefresh';
 import AdvertisementSection from './profile/AdvertisementSection';
 
 import AccountActions from './profile/AccountActions';
-import FeelSettings from './profile/FeelSettings';
 import NotificationSettings from './profile/NotificationSettings';
 import SocialLinks from './profile/SocialLinks';
 import ProfileSummaryCard from './ProfileSummaryCard';
@@ -1847,10 +1846,6 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             icon={Settings2}
             className="mt-3"
           >
-            {/* What reaches the member (at least two stay on), then the per-device sound and touch. */}
-            <NotificationSettings userId={currentUser?.id} className="mb-4" />
-            <h3 className="mb-2 px-1 text-xs font-semibold tracking-wide text-white/55">{t('settings.soundAndTouch', 'Sound & touch')}</h3>
-            <FeelSettings className="mb-4" />
             {/* Log out is the last item in here; terms/privacy links stay hidden */}
             <AccountActions 
               currentUser={currentUser} 
@@ -1860,6 +1855,15 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
               onLanguageChange={handleLanguageChange}
             />
           </CollapsibleSection>
+          {/* Notifications, right under Account: ONE place for everything the app tells the member about and how (what they
+              get, sounds, touch feedback). Closed until tapped, like the sections around it; the header already shows
+              "N of 8 on". */}
+          <NotificationSettings
+            userId={currentUser?.id}
+            className="mt-3"
+            isOpen={openSection === 'notifications'}
+            onToggle={() => toggleSection('notifications')}
+          />
           <SocialLinks />
         </div>
       </div>
