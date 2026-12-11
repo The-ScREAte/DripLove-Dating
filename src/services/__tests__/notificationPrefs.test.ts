@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // ---- a stand-in server that enforces the same "at least two" rule, and records every call ---------------------------
 const server = vi.hoisted(() => ({
@@ -10,6 +10,7 @@ const server = vi.hoisted(() => ({
   countsAfterSet: [] as number[],
   failNext: null as null | { message: string; code?: string },
   failFrom: -1, // fail every set call from this index on (network down mid-sync)
+  failGet: false, // the first call fails with a plain error (offline), not "function missing"
   delayMs: 0,
   profileSuggestions: undefined as boolean | undefined,
   columnWrites: [] as unknown[],
@@ -23,6 +24,7 @@ vi.mock('@/integrations/supabase/client', () => ({
       if (server.delayMs) await new Promise((r) => setTimeout(r, server.delayMs));
       if (fn === 'get_my_notification_prefs') {
         server.calls.push('get');
+        if (server.failGet) return { data: null, error: { message: 'Failed to fetch' } };
         if (server.missing) return { data: null, error: { message: 'Could not find the function public.' + fn, code: 'PGRST202' } };
         return { data: { ...server.prefs, min_enabled: server.min }, error: null };
       }
@@ -82,6 +84,7 @@ import {
   notificationGroupFor,
   parseNotificationPrefs,
   resetNotificationPrefs,
+  scheduleNotificationPrefsLoad,
   setNotificationPref,
   subscribeNotificationPrefs,
   turnAllNotificationPrefsOn,
@@ -99,6 +102,12 @@ const stored = (uid = 'u1') => JSON.parse(mem.get(KEY(uid)) ?? 'null') as { v: n
 /** Puts a member's choices on the phone, as if they had been made earlier. */
 const seedPhone = (prefs: Partial<NotificationPrefs>, dirty: string[] = [], uid = 'u1') => mem.set(KEY(uid), JSON.stringify({ v: 1, prefs, dirty }));
 const serverCalls = () => server.calls.filter((c) => c !== 'get');
+const gets = () => server.calls.filter((c) => c === 'get').length;
+/** Moves the clock forward (only Date is faked, so promises and timers behave normally). */
+const advance = (ms: number) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(Date.now() + ms));
+};
 
 describe('which switch a notification belongs to (mirrors push_eligibility)', () => {
   // [category, kind, expected] - every kind that has really been sent, plus the edges
@@ -215,6 +224,9 @@ describe('parsing what the server sends', () => {
 });
 
 describe('the store', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   beforeEach(() => {
     resetNotificationPrefs();
     mem.clear();
@@ -225,6 +237,7 @@ describe('the store', () => {
     server.countsAfterSet = [];
     server.failNext = null;
     server.failFrom = -1;
+    server.failGet = false;
     server.delayMs = 0;
     server.profileSuggestions = undefined;
     server.columnWrites = [];
@@ -453,7 +466,8 @@ describe('the store', () => {
       await setNotificationPref('games', false);
       await setNotificationPref('news', false);
       expect(serverCalls()).toEqual([]);
-      server.missing = false; // the migration got applied
+      server.missing = false; // the migration got applied...
+      advance(16 * 60_000); // ...and the one retry (every 15 minutes) comes round
       await loadNotificationPrefs(true);
       expect(serverCalls()).toEqual(['games=false', 'news=false']);
       expect(server.prefs).toEqual({ ...allOn(), games: false, news: false });
@@ -535,6 +549,7 @@ describe('the store', () => {
       expect(stored()?.dirty).toEqual(['streak', 'games']);
       server.failFrom = -1;
       server.calls = [];
+      advance(61_000); // a plain failure backs off for a minute
       await loadNotificationPrefs(true);
       expect(serverCalls()).toEqual(['streak=false', 'games=false']);
       expect(server.prefs).toEqual({ ...allOn(), boost: false, streak: false, games: false });
@@ -559,6 +574,84 @@ describe('the store', () => {
       expect(serverCalls()).toEqual([]); // 3 on is the minimum: turning one off would break it
       expect(getNotificationPrefsSnapshot().prefs).toEqual(only('messages', 'matches', 'likes'));
       expect(getNotificationPrefsSnapshot().minEnabled).toBe(3);
+    });
+  });
+
+  describe('no background noise: a server without these functions is asked about once, not on every open', () => {
+    it('remembers "not there" for the session: opens and returns to the app call nothing, and the phone stays fully functional', async () => {
+      server.missing = true;
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      expect(gets()).toBe(1);
+      for (let i = 0; i < 5; i++) await loadNotificationPrefs(true); // five more "opens"
+      await ensureNotificationPrefs(50);
+      expect(gets()).toBe(1);
+      expect(getNotificationPrefsSnapshot().status).toBe('local');
+      // and local mode works as ever, with no calls at all
+      await expect(setNotificationPref('games', false)).resolves.toEqual({ ok: true });
+      expect(serverCalls()).toEqual([]);
+      expect(getNotificationPrefsSnapshot().prefs?.games).toBe(false);
+    });
+
+    it('retries ONCE after 15 minutes, and if it is still missing, waits another 15', async () => {
+      server.missing = true;
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      advance(14 * 60_000);
+      await loadNotificationPrefs(true);
+      expect(gets()).toBe(1); // 14 minutes: not yet
+      advance(2 * 60_000); // 16 minutes in
+      await loadNotificationPrefs(true);
+      expect(gets()).toBe(2); // exactly one retry
+      await loadNotificationPrefs(true);
+      await loadNotificationPrefs(true);
+      expect(gets()).toBe(2); // blocked again for another 15
+    });
+
+    it('any other failure (offline) backs off for a minute, not 15', async () => {
+      server.failGet = true;
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      await loadNotificationPrefs(true);
+      expect(gets()).toBe(1);
+      server.failGet = false;
+      advance(61_000);
+      await loadNotificationPrefs(true);
+      expect(gets()).toBe(2);
+      expect(getNotificationPrefsSnapshot().status).toBe('ready');
+    });
+
+    it('the summary reads only this phone: binding the member and drawing the first frame make no calls', () => {
+      seedPhone({ ...allOn(), news: false });
+      bindNotificationPrefsUser('u1');
+      expect(initialNotificationPrefs('u1')).toEqual({ ...allOn(), news: false });
+      expect(enabledCount(getNotificationPrefsSnapshot().prefs as NotificationPrefs)).toBe(7);
+      expect(server.calls).toEqual([]);
+    });
+
+    it('if the functions vanish while the server was answering, a tap is kept on the phone (no error, no revert)', async () => {
+      bindNotificationPrefsUser('u1');
+      await loadNotificationPrefs();
+      expect(getNotificationPrefsSnapshot().status).toBe('ready');
+      server.missing = true;
+      await expect(setNotificationPref('boost', false)).resolves.toEqual({ ok: true });
+      expect(getNotificationPrefsSnapshot().prefs?.boost).toBe(false);
+      expect(getNotificationPrefsSnapshot().status).toBe('local');
+      expect(stored()?.dirty).toEqual(['boost']);
+      server.calls = [];
+      await loadNotificationPrefs(true);
+      await setNotificationPref('news', false);
+      expect(server.calls).toEqual([]); // and nothing is asked again for 15 minutes
+    });
+
+    it('the app\'s one load at start is deferred (idle time / a few seconds), not run immediately', async () => {
+      vi.useFakeTimers();
+      bindNotificationPrefsUser('u1');
+      scheduleNotificationPrefsLoad();
+      expect(server.calls).toEqual([]);
+      await vi.advanceTimersByTimeAsync(3100);
+      expect(gets()).toBe(1);
+      vi.useRealTimers();
     });
   });
 

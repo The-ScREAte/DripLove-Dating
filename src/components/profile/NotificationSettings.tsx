@@ -1,8 +1,6 @@
 import React, { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bell, Eye, Flame, Gamepad2, HeartHandshake, Megaphone, MessageCircle, ShieldCheck, Sparkles, Zap } from 'lucide-react';
-import CollapsibleSection from '@/components/ui/CollapsibleSection';
-import { ACCENTS } from '@/components/profile/sectionAccents';
+import { Bell, ChevronDown, Eye, Flame, Gamepad2, HeartHandshake, Megaphone, MessageCircle, ShieldCheck, Sparkles, Zap } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { haptic } from '@/lib/feel';
 import { DeviceFeelRows, FeelRow } from '@/components/profile/FeelSettings';
@@ -25,12 +23,31 @@ import {
 const feelIconClass = 'h-4 w-4 shrink-0 text-pink-400';
 
 /** A quiet sub-heading inside the section ("What you get", "On this device"), with an optional action at its right. */
-const SubHeading = ({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) => (
-  <div className="flex min-h-[36px] items-center justify-between gap-3 border-t border-white/10 pt-0.5 first:border-t-0">
+const SubHeading = ({ children, action, divider = true }: { children: React.ReactNode; action?: React.ReactNode; divider?: boolean }) => (
+  <div className={`flex min-h-[36px] items-center justify-between gap-3 pt-0.5 ${divider ? 'border-t border-white/10' : ''}`}>
     <h4 className="whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider text-white/45">{children}</h4>
     {action}
   </div>
 );
+
+/** One row that is information, not a choice: no switch. These are the notices the server never lets a member switch off. */
+const AlwaysOnRow = () => {
+  const { t } = useTranslation();
+  return (
+    <div className="flex min-h-[44px] items-start gap-2.5 py-2">
+      <ShieldCheck className={`${feelIconClass} mt-0.5`} aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm font-semibold leading-tight">{t('settings.notifications.importantNotices.title', 'Important notices')}</span>
+          <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold leading-none text-emerald-300">
+            {t('settings.notifications.alwaysOn', 'Always on')}
+          </span>
+        </div>
+        <span className="block text-[11px] leading-snug text-white/55">{t('settings.notifications.importantNotices.hint', 'Welcome, photo reviews and billing problems.')}</span>
+      </div>
+    </div>
+  );
+};
 
 /**
  * What is inside the section once it is open: one switch for each kind of notification the app sends ("What you get"),
@@ -56,14 +73,14 @@ const NotificationRows = ({ userId }: { userId?: string }) => {
   const somethingOff = enabledCount(prefs) < NOTIFICATION_KEYS.length || !device.sound || !device.touch;
 
   const rows: Array<{ key: NotificationKey; icon: React.ReactNode; title: string; hint: string }> = [
-    { key: 'messages', icon: <MessageCircle className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.messages.title', 'Messages'), hint: t('settings.notifications.messages.hint', 'New messages, and hellos from Break the ice.') },
-    { key: 'matches', icon: <HeartHandshake className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.matches.title', 'Matches'), hint: t('settings.notifications.matches.hint', 'New matches, and a nudge to say hi.') },
-    { key: 'likes', icon: <Eye className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.likes.title', 'Likes & profile views'), hint: t('settings.notifications.likes.hint', 'Likes, Liked Me reminders and who viewed you.') },
-    { key: 'suggestions', icon: <Sparkles className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.suggestions.title', 'Smart suggestions'), hint: t('settings.notifications.suggestions.hint', 'People you might like, a few times a day.') },
-    { key: 'boost', icon: <Zap className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.boost.title', 'Boost'), hint: t('settings.notifications.boost.hint', 'When your Boost starts and ends, and when one is ready.') },
-    { key: 'streak', icon: <Flame className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.streak.title', 'Streak reminders'), hint: t('settings.notifications.streak.hint', "Don't lose your daily streak, and your rewards.") },
+    { key: 'messages', icon: <MessageCircle className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.messages.title', 'Messages'), hint: t('settings.notifications.messages.hint', 'New messages and hellos.') },
+    { key: 'matches', icon: <HeartHandshake className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.matches.title', 'Matches'), hint: t('settings.notifications.matches.hint', 'New matches and nudges.') },
+    { key: 'likes', icon: <Eye className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.likes.title', 'Likes & profile views'), hint: t('settings.notifications.likes.hint', 'Likes and who viewed you.') },
+    { key: 'suggestions', icon: <Sparkles className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.suggestions.title', 'Smart suggestions'), hint: t('settings.notifications.suggestions.hint', 'People you might like.') },
+    { key: 'boost', icon: <Zap className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.boost.title', 'Boost'), hint: t('settings.notifications.boost.hint', "Your Boost's start and end.") },
+    { key: 'streak', icon: <Flame className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.streak.title', 'Streak reminders'), hint: t('settings.notifications.streak.hint', 'Keep your daily streak.') },
     { key: 'games', icon: <Gamepad2 className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.games.title', 'Games'), hint: t('settings.notifications.games.hint', 'The weekly game.') },
-    { key: 'news', icon: <Megaphone className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.news.title', 'News & offers'), hint: t('settings.notifications.news.hint', 'Tips, news and offers from DripLove.') },
+    { key: 'news', icon: <Megaphone className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.news.title', 'News & offers'), hint: t('settings.notifications.news.hint', 'Tips, news and offers.') },
   ];
 
   const onToggle = async (key: NotificationKey, next: boolean) => {
@@ -90,16 +107,17 @@ const NotificationRows = ({ userId }: { userId?: string }) => {
 
   return (
     <div className="text-white">
-      <p className="mb-1 text-[11px] leading-snug text-white/55">{t('settings.notifications.subtitle', 'Choose what DripLove tells you about')}</p>
+      <p className="mb-0.5 text-[11px] leading-snug text-white/55">{t('settings.notifications.subtitle', 'Choose what DripLove tells you about')}</p>
       <div>
         {/* What you get */}
         <SubHeading
+          divider={false}
           action={
             somethingOff ? (
               <button
                 type="button"
                 onClick={onTurnAllOn}
-                className="relative -mr-2 h-8 shrink-0 whitespace-nowrap rounded-md px-2 text-xs font-semibold text-pink-300 transition-opacity after:absolute after:-inset-1.5 after:content-[''] hover:text-pink-200 active:opacity-70"
+                className="relative -mr-2 h-8 min-h-0 shrink-0 whitespace-nowrap rounded-md px-2 text-xs font-semibold text-pink-300 transition-opacity after:absolute after:-inset-1.5 after:content-[''] hover:text-pink-200 active:opacity-70"
               >
                 {t('settings.notifications.turnAllOn', 'Turn everything on')}
               </button>
@@ -132,40 +150,26 @@ const NotificationRows = ({ userId }: { userId?: string }) => {
         <SubHeading>{t('settings.notifications.onThisDevice', 'On this device')}</SubHeading>
         <DeviceFeelRows flush />
 
-        {/* What is never switchable */}
-        <p className="flex items-start gap-1.5 border-t border-white/10 pt-2 text-[11px] leading-snug text-white/45">
-          <ShieldCheck className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{t('settings.notifications.essentials', 'Account notices, like your welcome, a photo that needs another look and payments, are always sent.')}</span>
-        </p>
+        {/* Always on: information, not a choice (the account essentials the server never lets a member switch off) */}
+        <SubHeading>{t('settings.notifications.alwaysOn', 'Always on')}</SubHeading>
+        <AlwaysOnRow />
       </div>
     </div>
   );
 };
 
 /**
- * Profile > Notifications (right above Account) - ONE place for everything the app can tell a member about, and how it tells them.
- * It is a section like the others on this page: closed until the member taps its header, which already shows the state
- * ("6 of 8 on") so nothing needs opening to see it. The header costs nothing: it reads this phone's copy of the choices
- * (kept warm by MainApp). The rows, and any talking to the server, only exist once the section is open.
- * The choices work on the phone alone and sync to the server whenever it can take them (services/notificationPrefs.ts).
+ * Profile > Account > Notifications - ONE place for everything the app can tell a member about, and how it tells them.
+ * It is the first item inside Account: a single header row (bell, title, how many are on, chevron) over a hairline, closed
+ * until the member taps it. The header already shows the state ("6 of 8 on") so nothing needs opening to see it, and it
+ * costs nothing: it only reads this phone's copy of the choices (no network). The rows, and any talking to the server,
+ * only exist once the section is open. The choices work on the phone alone and sync to the server whenever it can take
+ * them (services/notificationPrefs.ts).
  */
-const NotificationSettings = ({
-  userId,
-  className = '',
-  isOpen,
-  onToggle,
-  defaultOpen = false,
-}: {
-  userId?: string;
-  className?: string;
-  /** Open/close controlled by the page's accordion (ProfilePage). Left out, the section keeps its own state (closed by default). */
-  isOpen?: boolean;
-  onToggle?: () => void;
-  defaultOpen?: boolean;
-}) => {
+const NotificationSettings = ({ userId, className = '', defaultOpen = false }: { userId?: string; className?: string; defaultOpen?: boolean }) => {
   const { t } = useTranslation();
-  const [ownOpen, setOwnOpen] = useState(defaultOpen);
-  const open = isOpen ?? ownOpen;
+  const [open, setOpen] = useState(defaultOpen);
+  const bodyId = useId();
   const snap = useSyncExternalStore(subscribeNotificationPrefs, getNotificationPrefsSnapshot, getNotificationPrefsSnapshot);
 
   // The summary needs the member's choices (a synchronous read of this phone's copy): bind them, nothing more.
@@ -178,26 +182,33 @@ const NotificationSettings = ({
   const total = NOTIFICATION_KEYS.length;
 
   return (
-    <CollapsibleSection
-      id="section-notifications"
-      title={t('settings.notifications.title', 'Notifications')}
-      isOpen={open}
-      onToggle={onToggle ?? (() => setOwnOpen((v) => !v))}
-      accent={ACCENTS.pink}
-      icon={Bell}
-      className={className}
-      headerRight={
+    <section id="section-notifications" className={`mb-3 border-b border-white/10 pb-1 ${className}`}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={() => setOpen((v) => !v)}
+        className="-mx-1 flex min-h-[44px] w-[calc(100%+0.5rem)] items-center gap-2.5 rounded-md px-1 py-2 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500/60"
+      >
+        <span aria-hidden="true" className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-pink-500/15 text-pink-300">
+          <Bell className="h-3.5 w-3.5" strokeWidth={2.1} />
+        </span>
+        <span className="min-w-0 flex-1 text-[15px] font-semibold leading-tight text-white/90">{t('settings.notifications.title', 'Notifications')}</span>
         <span
-          className="whitespace-nowrap rounded-full bg-pink-500/15 px-2 py-0.5 text-[11px] font-semibold leading-none text-pink-200"
+          className="shrink-0 whitespace-nowrap rounded-full bg-pink-500/15 px-2 py-0.5 text-[11px] font-semibold leading-none text-pink-200"
           aria-label={t('settings.notifications.statusLabel', '{{on}} of {{total}} notifications on', { on, total })}
           aria-live="polite"
         >
           {t('settings.notifications.status', '{{on}} of {{total}} on', { on, total })}
         </span>
-      }
-    >
-      <NotificationRows userId={userId} />
-    </CollapsibleSection>
+        <ChevronDown className={`h-5 w-5 shrink-0 text-white/70 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+      {open && (
+        <div id={bodyId} className="pb-2 pt-0.5">
+          <NotificationRows userId={userId} />
+        </div>
+      )}
+    </section>
   );
 };
 

@@ -30,7 +30,7 @@ import { loadUserLanguage } from '@/utils/languageSync';
 import { setDistanceUnitCountry } from '@/utils/distanceUnits';
 import { useActivityTracker } from '@/hooks/useActivityTracker';
 import { useDailyStreak } from '@/hooks/useDailyStreak';
-import { bindNotificationPrefsUser, loadNotificationPrefs } from '@/services/notificationPrefs';
+import { bindNotificationPrefsUser, scheduleNotificationPrefsLoad } from '@/services/notificationPrefs';
 import type { ChatMatchesCacheValue, CircleCacheValue, CircleRowsCacheValue, LikedMeCacheValue } from '@/types/cacheTypes';
 import { fetchCirclePool, CIRCLE_CACHE_TTL_MS, writeCirclePoolCache } from '@/utils/circlePoolFetch';
 import { calculateProfileCompletion } from '@/utils/profileCompletion';
@@ -448,13 +448,14 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
   // overlay the first time each calendar day it comes back is_new_day.
   const { streak: dailyStreak } = useDailyStreak(userId);
 
-  // The member's notification choices (Profile > Account): bound to this member and loaded from the phone at once, then
-  // synced with the server, so the first in-app banner already knows what they switched off. Never throws, never blocks;
-  // where the server cannot answer yet, the choices on the phone apply and wait to be synced.
+  // The member's notification choices (Profile > Account): bound to this member and read from the phone at once (a
+  // synchronous, instant read), so the first in-app banner already knows what they switched off. The ONE thing done about
+  // them at start is a single server sync, deferred to idle time. Never throws, never blocks; where the server cannot
+  // answer yet, the choices on the phone apply and the server is not asked again for 15 minutes.
   useEffect(() => {
     if (!userId) return;
     bindNotificationPrefsUser(userId);
-    void loadNotificationPrefs();
+    scheduleNotificationPrefsLoad();
   }, [userId]);
 
   // ---- Popups: ONE coordinator decides what shows when (see src/popups/README.md) ----

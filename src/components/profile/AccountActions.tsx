@@ -7,13 +7,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { LogOut, AlertTriangle, Mail, Loader2, MessageCircle, ChevronDown, Settings2 } from 'lucide-react';
+import { LogOut, AlertTriangle, Loader2, ChevronDown, Settings2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import RateUsCard from '@/rating/RateUsCard';
 import LanguageSelector from '@/components/LanguageSelector';
-import LiveChat from '@/components/LiveChat';
-import { COMPANY } from '@/components/legal/legalInfo';
 
 import { useEnhancedSubscription } from '@/hooks/useEnhancedSubscription';
 import { useNavigate } from 'react-router-dom';
@@ -40,7 +38,6 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleteError, setDeleteError] = useState('');
-  const [showLiveChat, setShowLiveChat] = useState(false);
   // (The "Smart suggestions" switch now lives with the other notification switches: profile/NotificationSettings.tsx.)
   const { toast } = useToast();
   const { isPremium, subscriptionStatus, loading, refetch: refetchSubscription } = useEnhancedSubscription();
@@ -209,36 +206,7 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
 
   return (
     <div className={isAndroidNative ? 'space-y-3' : 'space-y-4'}>
-        {/* 1. Support & Help - Most important for users */}
-        <div className="bg-black border border-pink-500/30 p-4 rounded-lg">
-          <div className="flex items-center space-x-2 mb-3">
-            <MessageCircle className="w-5 h-5 text-pink-500" />
-            <span className="font-semibold text-white">{t('settings.needHelp')}</span>
-          </div>
-
-          <Button variant="primary" size={isAndroidNative ? 'sm' : 'md'} className="w-full mb-3"
-            onClick={() => setShowLiveChat(true)}
-           
-           
-          >
-            <MessageCircle className="w-4 h-4 mr-2" />
-            Chat with support
-          </Button>
-
-          <div className="flex items-center gap-2 text-sm text-white/80">
-            <Mail className="w-4 h-4 text-white/60" />
-            <a
-              href={`mailto:${COMPANY.email}`}
-              className="text-pink-400 hover:text-pink-300 underline"
-            >
-              {COMPANY.email}
-            </a>
-          </div>
-        </div>
-        
-        <LiveChat open={showLiveChat} onOpenChange={setShowLiveChat} />
-
-        {/* 2. Language Selector - Common setting */}
+        {/* 1. Language Selector - Common setting */}
         {preferredLanguage && onLanguageChange && (
           <div className="bg-black p-4 rounded-lg border border-pink-500/20 text-white">
             <LanguageSelector

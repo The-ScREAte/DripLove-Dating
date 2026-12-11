@@ -1846,8 +1846,11 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             icon={Settings2}
             className="mt-3"
           >
+            {/* Notifications: the first item in Account - ONE place for everything the app tells the member about and how
+                (what they get, sounds, touch feedback). Closed until tapped; its header already shows "N of 8 on". */}
+            <NotificationSettings userId={currentUser?.id} />
             {/* Log out is the last item in here; terms/privacy links stay hidden */}
-            <AccountActions 
+            <AccountActions
               currentUser={currentUser} 
               hideLogoutTermsPrivacy={true} // Hides the terms/privacy links only
               onLogout={onLogout}
@@ -1855,15 +1858,6 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
               onLanguageChange={handleLanguageChange}
             />
           </CollapsibleSection>
-          {/* Notifications, right under Account: ONE place for everything the app tells the member about and how (what they
-              get, sounds, touch feedback). Closed until tapped, like the sections around it; the header already shows
-              "N of 8 on". */}
-          <NotificationSettings
-            userId={currentUser?.id}
-            className="mt-3"
-            isOpen={openSection === 'notifications'}
-            onToggle={() => toggleSection('notifications')}
-          />
           <SocialLinks />
         </div>
       </div>

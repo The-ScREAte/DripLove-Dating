@@ -85,7 +85,7 @@ export const DeviceFeelRows = ({ divider = false, flush = false }: { divider?: b
       <FeelRow
         icon={sound ? <Volume2 className={feelIconClass} aria-hidden="true" /> : <VolumeX className={feelIconClass} aria-hidden="true" />}
         title={t('settings.sounds', 'Sounds')}
-        hint={t('settings.soundsHint', 'Little sounds for matches and messages.')}
+        hint={t('settings.soundsHint', 'Little sounds in the app.')}
         checked={sound}
         onChange={onSound}
         divider={divider}
@@ -94,7 +94,7 @@ export const DeviceFeelRows = ({ divider = false, flush = false }: { divider?: b
       <FeelRow
         icon={<Vibrate className={feelIconClass} aria-hidden="true" />}
         title={t('settings.touchFeedback', 'Touch feedback')}
-        hint={t('settings.touchFeedbackHint', 'A soft buzz when you match, like and send.')}
+        hint={t('settings.touchFeedbackHint', 'A soft buzz when you match.')}
         checked={touch}
         onChange={onTouch}
         divider

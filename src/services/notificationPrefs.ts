@@ -124,6 +124,11 @@ export function parseNotificationPrefs(raw: unknown): { prefs: NotificationPrefs
 //           If a call fails for any other reason (network), the rest stay dirty and are tried on the next sync.
 //   3. After a sync the phone shows S plus whatever is still dirty, and that is written back to localStorage.
 //
+// NO BACKGROUND NOISE. If the server has no such functions yet (PGRST202 / 42883 / "could not find the function" / "does
+// not exist"), that is remembered for the session (`rpcBlockedUntil`) and neither RPC is called again for 15 minutes - not on
+// every open, not on every return to the app; after that ONE retry. Any other failure (offline, a hiccup) backs off for a
+// minute. While blocked the phone's choices are the whole feature: nothing waits, nothing is retried in a loop.
+//
 // 'suggestions' lives on the server in profiles.smart_suggestions_enabled (the same RPC reads and writes it). Until the
 // phone has any choice for it, that column (when readable) is its starting value, so nobody's earlier choice is lost.
 
@@ -146,12 +151,18 @@ let authWatched = false;
 let foregroundWatched = false;
 let lastUserId: string | null = null;
 let lastForegroundSync = 0;
+/** Until this time (ms since epoch) neither RPC is called: the server has no such functions yet, or just failed. */
+let rpcBlockedUntil = 0;
+const MISSING_RETRY_MS = 15 * 60_000;
+const FAILED_RETRY_MS = 60_000;
 
 let boundUser: string | null = null;
 /** Switches changed on this phone that the server has not confirmed yet. */
 const dirty = new Set<NotificationKey>();
 /** Has the phone got a choice of its own for 'suggestions'? (If not, the profiles column provides the first one.) */
 let suggestionsKnown = false;
+/** The profiles column is read for that starting value at most ONCE per member (never on every load). */
+let suggestionsSeedTried = false;
 
 // Taps that have been shown but not yet confirmed by the server, per switch. An answer for an earlier tap must never
 // flip a switch the member has already tapped again.
@@ -242,9 +253,11 @@ function hydrate(userId: string): void {
 export function resetNotificationPrefs(): void {
   inFlight = null;
   queue = Promise.resolve();
+  rpcBlockedUntil = 0;
   boundUser = null;
   dirty.clear();
   suggestionsKnown = false;
+  suggestionsSeedTried = false;
   for (const key of NOTIFICATION_KEYS) {
     delete pending[key];
     delete desired[key];
@@ -308,6 +321,13 @@ type RpcResult = { data: unknown; error: { message?: string; code?: string } | n
 type LooseClient = { rpc: (fn: string, args?: Record<string, unknown>) => PromiseLike<RpcResult> };
 const rpc = (fn: string, args?: Record<string, unknown>) => (supabase as unknown as LooseClient).rpc(fn, args);
 
+/** The function is not on the server (yet): "Could not find the function ...", PostgREST PGRST202, Postgres 42883, a 404. */
+const isMissingFunction = (error: { message?: string; code?: string; status?: number } | null): boolean => {
+  if (!error) return false;
+  const message = String(error.message ?? '').toLowerCase();
+  return error.code === 'PGRST202' || error.code === '42883' || error.status === 404 || message.includes('could not find the function') || /function .* does not exist/.test(message);
+};
+
 const refusedAsLastTwo = (error: { message?: string; code?: string } | null): boolean =>
   !!error && (String(error.message ?? '').includes('AT_LEAST_TWO') || error.code === '23514');
 
@@ -328,7 +348,8 @@ async function sessionUserId(): Promise<string | null> {
 
 /** First time on this phone and no choice of its own for 'suggestions': start from the column it is stored in. */
 async function seedSuggestions(): Promise<void> {
-  if (suggestionsKnown || !boundUser || !snapshot.prefs) return;
+  if (suggestionsKnown || suggestionsSeedTried || !boundUser || !snapshot.prefs) return;
+  suggestionsSeedTried = true;
   try {
     const { data } = await supabase.from('profiles').select('smart_suggestions_enabled' as never).eq('id', boundUser).maybeSingle();
     const value = (data as { smart_suggestions_enabled?: unknown } | null)?.smart_suggestions_enabled;
@@ -377,11 +398,16 @@ async function syncToServer(server: { prefs: NotificationPrefs; minEnabled: numb
   const push = async (key: NotificationKey, on: boolean): Promise<'ok' | 'refused' | 'failed'> => {
     try {
       const { data, error } = await rpc('set_my_notification_pref', { p_key: key, p_on: on });
-      if (error) return refusedAsLastTwo(error) ? 'refused' : 'failed';
+      if (error) {
+        if (refusedAsLastTwo(error)) return 'refused';
+        rpcBlockedUntil = Date.now() + (isMissingFunction(error) ? MISSING_RETRY_MS : FAILED_RETRY_MS);
+        return 'failed';
+      }
       const parsed = parseNotificationPrefs(data);
       current = parsed ? parsed.prefs : { ...current, [key]: on };
       return 'ok';
     } catch {
+      rpcBlockedUntil = Date.now() + FAILED_RETRY_MS;
       return 'failed';
     }
   };
@@ -447,11 +473,17 @@ export function loadNotificationPrefs(force = false): Promise<NotificationPrefs>
       if (!snapshot.prefs) publish({ status: 'loading', prefs: allOn(), minEnabled: DEFAULT_MIN_ENABLED }); // not signed in: in memory only
       else if (snapshot.status === 'idle') publish({ ...snapshot, status: 'loading' });
       let server: { prefs: NotificationPrefs; minEnabled: number } | null = null;
-      try {
-        const { data, error } = await rpc('get_my_notification_prefs');
-        server = error ? null : parseNotificationPrefs(data);
-      } catch {
-        server = null;
+      if (Date.now() >= rpcBlockedUntil) {
+        try {
+          const { data, error } = await rpc('get_my_notification_prefs');
+          if (error) rpcBlockedUntil = Date.now() + (isMissingFunction(error) ? MISSING_RETRY_MS : FAILED_RETRY_MS);
+          else {
+            server = parseNotificationPrefs(data);
+            rpcBlockedUntil = server ? 0 : Date.now() + FAILED_RETRY_MS;
+          }
+        } catch {
+          rpcBlockedUntil = Date.now() + FAILED_RETRY_MS;
+        }
       }
       if (server) await syncToServer(server);
       else {
@@ -532,6 +564,16 @@ async function send(key: NotificationKey, on: boolean, shown: boolean): Promise<
   };
   try {
     const { data, error } = await rpc('set_my_notification_pref', { p_key: key, p_on: on });
+    if (error && !refusedAsLastTwo(error) && isMissingFunction(error)) {
+      // The server cannot take it (the functions are gone / not there): keep the choice on the phone, like any other tap.
+      rpcBlockedUntil = Date.now() + MISSING_RETRY_MS;
+      settle();
+      dirty.add(key);
+      publish({ ...snapshot, status: 'local' });
+      persist();
+      if (key === 'suggestions' && boundUser) void writeSuggestionsColumn(boundUser, on);
+      return { ok: true };
+    }
     if (error) {
       goBack();
       settle();
@@ -560,4 +602,19 @@ export async function turnAllNotificationPrefsOn(): Promise<void> {
   const prefs = snapshot.prefs;
   if (!prefs) return;
   await Promise.all(NOTIFICATION_KEYS.filter((key) => prefs[key] === false).map((key) => setNotificationPref(key, true)));
+}
+
+/**
+ * The one thing the app does about notification choices at start: a single cheap load, deferred to idle time so it never
+ * competes with the first screens. (Binding the member and reading this phone's copy is synchronous and instant.)
+ */
+export function scheduleNotificationPrefsLoad(): void {
+  const run = () => void loadNotificationPrefs();
+  try {
+    const ric = (globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+    if (typeof ric === 'function') ric(run, { timeout: 8000 });
+    else setTimeout(run, 3000);
+  } catch {
+    setTimeout(run, 3000);
+  }
 }
