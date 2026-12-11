@@ -1,20 +1,12 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Capacitor } from '@capacitor/core';
-import { Sparkles, Globe, MessageCircle, Heart, MapPin, Compass, X, Loader2 } from 'lucide-react';
+import { Sparkles, X, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useFreeTrialOffer } from '@/hooks/useFreeTrialOffer';
-import { SILVER_COUNTRIES, SILVER_LIKERS, SILVER_SWIPES } from '@/constants/premiumPlans';
-
 // The free trial is the store product's trial offer, which is Silver (set up in App Store Connect / Play Console), so the
-// list below is Silver's. If the trial is ever moved to Gold, change these numbers to the Gold ones.
-const FEATURES: { icon: typeof Globe; key: string; label: string; values?: Record<string, number> }[] = [
-  { icon: Heart, key: 'swipes', label: '{{count}} swipes a day', values: { count: SILVER_SWIPES } },
-  { icon: Globe, key: 'countries', label: '{{count}} extra countries', values: { count: SILVER_COUNTRIES } },
-  { icon: Compass, key: 'boost', label: 'Boost any time' },
-  { icon: MessageCircle, key: 'likers', label: 'See your latest {{count}} likes', values: { count: SILVER_LIKERS } },
-  { icon: MapPin, key: 'filters', label: 'Filters to find your type' },
-];
+// list is Silver's (src/components/premium/silverPerks.ts). If the trial is ever moved to Gold, change those numbers to the Gold ones.
+import { SILVER_PERKS } from '@/components/premium/silverPerks';
 
 interface FreeTrialBannerProps {
   userId: string | undefined;
@@ -89,7 +81,7 @@ const FreeTrialBanner = ({ userId, onDismiss, dismissible, className = '' }: Fre
         <h3 className="text-lg font-bold text-white">{t('freeTrial.title', 'Try DripLove Silver, free')}</h3>
 
         <div className="mt-3 space-y-2">
-          {FEATURES.map(({ icon: Icon, key, label, values }) => (
+          {SILVER_PERKS.map(({ icon: Icon, key, label, values }) => (
             <div key={key} className="flex items-center gap-2.5">
               <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-pink-500/25 to-purple-500/25">
                 <Icon className="h-3.5 w-3.5 text-pink-300" />

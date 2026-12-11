@@ -2255,5 +2255,11 @@
       "likers": "Vois tes {{count}} derniers likes",
       "filters": "Des filtres pour trouver ton genre"
     }
+  },
+  "upgradeReminder": {
+    "title": "Profitez de plus avec DripLove Silver",
+    "fromWeek": "À partir de {{price}} par semaine",
+    "fromMonth": "À partir de {{price}} par mois",
+    "cancelAnytime": "Annulable à tout moment."
   }
 }

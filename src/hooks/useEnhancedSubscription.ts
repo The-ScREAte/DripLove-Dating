@@ -8,6 +8,7 @@ import { readCachedPremiumStatus, writeCachedPremiumStatus, clearCachedPremiumSt
 
 import { isPastGracePeriod } from '@/utils/subscriptionEntitlement'
 import { fetchLatestSubscriptionRow, fetchSubscriptionStatus } from '@/utils/launchPrefetch'
+import { onMemberTierChange } from '@/hooks/useGoldMember'
 interface SubscriptionStatus {
   plan_name: string
   status: string
@@ -34,6 +35,8 @@ export function useEnhancedSubscription() {
   const [loading, setLoading] = useState(true)
   const [hasShownExpiredNotification, setHasShownExpiredNotification] = useState(false)
   const hasVerifiedWithStore = useRef(false)
+  // paid or not, as this copy of the state knows it right now (read by the live tier listener below)
+  const premiumNowRef = useRef<boolean | null>(null)
   const { toast } = useToast()
 
   // Verify subscription with native store (Apple/Google)
@@ -261,6 +264,14 @@ export function useEnhancedSubscription() {
     // Recheck subscription status every 5 minutes
     const interval = setInterval(() => { void checkSubscription() }, 5 * 60 * 1000)
     
+    // Every screen has its own copy of this state (MainApp, the plans page, the reminder pop-up...), and only the shared member
+    // tier listens to the live subscription changes. When it says paid/free differently from this copy (bought or renewed on
+    // another phone, a plan that ended), read the plan again so this screen follows within a moment instead of in 5 minutes.
+    const offTier = onMemberTierChange((tier) => {
+      if (!tier.loaded) return
+      if (tier.premium !== premiumNowRef.current) void checkSubscription(true)
+    })
+
     // Also listen for auth state changes
     const { data: { subscription: authSubscription } } = supabase.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
@@ -281,9 +292,14 @@ export function useEnhancedSubscription() {
 
     return () => {
       clearInterval(interval)
+      offTier()
       authSubscription.unsubscribe()
     }
   }, [toast])
+
+  useEffect(() => {
+    premiumNowRef.current = subscriptionStatus ? subscriptionStatus.plan_name === 'premium' && !!subscriptionStatus.is_active : null
+  }, [subscriptionStatus])
 
   return {
     subscriptionStatus,

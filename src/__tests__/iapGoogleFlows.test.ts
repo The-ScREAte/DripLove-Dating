@@ -305,7 +305,7 @@ describe('1. buying each plan', () => {
     expect(win.googleIapValidationInProgress).toBe(false);
   });
 
-  it('does not redirect when the validator says valid but the member row is not premium (finishes anyway)', async () => {
+  it('still goes to the success page when the validator says valid but the member row is not readable yet (it waits for the row)', async () => {
     const fake = createFakeStore();
     const iap = await launch(fake);
     h.state.subRow = { plan_name: 'free', status: 'active', expires_at: null };
@@ -314,7 +314,9 @@ describe('1. buying each plan', () => {
     fake.approve(t);
     await settle();
     expect(t.finish).toHaveBeenCalledTimes(1);
-    expect(redirects).toEqual([]);
+    expect(redirects).toEqual(['/payment-success?status=successful&payment_type=iap']);
+    // and it tells the success page which tier was bought, so a Silver member upgrading to Gold is not shown the old tier
+    expect(JSON.parse(localStorage.getItem('driplove_iap_expected_plan') ?? 'null')?.plan).toBe('gold');
   });
 });
 

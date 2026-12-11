@@ -1039,7 +1039,10 @@ body.keyboard-open .chat-messages-container {
      top offset could sit *under* a taller header (notch/safe-area devices),
      so the toast was spatially behind the header despite a higher z-index. */
   :root {
-    --toast-safe-top: calc(var(--app-header-height, 60px) + env(safe-area-inset-top, 0px) + 8px);
+    /* --app-header-height is the header's real rendered height and ALREADY includes the top inset (the header pads itself
+       by env(safe-area-inset-top)), so the inset must not be added again here (it pushed every toast one inset too low).
+       Only the fallback, used before the header has ever been measured, builds the inset in itself. */
+    --toast-safe-top: calc(var(--app-header-height, calc(env(safe-area-inset-top, 0px) + 60px)) + 8px);
   }
   [data-radix-toast-viewport],
   [data-sonner-toaster],

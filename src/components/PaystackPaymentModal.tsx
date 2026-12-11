@@ -138,6 +138,19 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
     getPaystackPublicKey().then(setPaystackPublicKey);
   }, []);
 
+  // Coming back from Paystack with the Back button (the page is restored from memory) must not leave the button stuck on
+  // "Opening checkout...": make it tappable again. A slow handoff gets the same safety net after 20 s.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted) setIsLoading(false); };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
+  useEffect(() => {
+    if (!isLoading) return;
+    const id = window.setTimeout(() => setIsLoading(false), 20000);
+    return () => window.clearTimeout(id);
+  }, [isLoading]);
+
   const handlePay = async () => {
     // Double-tap guard: a second tap while a payment is starting must not open a second checkout.
     if (isLoading) return;
@@ -349,7 +362,7 @@ const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
           }`}
         >
           {isLoading
-            ? 'Processing...'
+            ? 'Opening secure checkout...'
             : `Pay ${displayCurrency || currency} ${(displayAmount || amount).toFixed(2)}`}
         </button>
       </div>

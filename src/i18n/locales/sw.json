@@ -2262,5 +2262,11 @@
       "likers": "Ona likes {{count}} za hivi karibuni",
       "filters": "Vichujio vya kupata aina yako"
     }
+  },
+  "upgradeReminder": {
+    "title": "Pata zaidi na DripLove Silver",
+    "fromWeek": "Kuanzia {{price}} kwa wiki",
+    "fromMonth": "Kuanzia {{price}} kwa mwezi",
+    "cancelAnytime": "Ghairi wakati wowote."
   }
 }

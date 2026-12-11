@@ -5,6 +5,7 @@ import { useEnhancedSubscription } from '@/hooks/useEnhancedSubscription';
 import { extractFreeTrialOfferInfo, selectPurchasableProduct, FreeTrialOfferInfo } from '@/utils/iapOfferInfo';
 import { isIOS, isNativeApp } from '@/utils/iap';
 import { allProductIds } from '@/constants/premiumPlans';
+import { readPlanOffers } from '@/hooks/usePlanOffers';
 
 // The purchase code (src/iap.ts / src/iap-google.ts, with the ~500 KB store plugin) is only needed when someone taps
 // "Start free trial", so it is loaded then - not with DripCheck/Circle/Liked at launch. On the phone it is already in
@@ -16,7 +17,6 @@ const isAndroid = () => Capacitor.getPlatform() === 'android';
 // there's a single source of truth for "which IDs are ours."
 // (the first purchasable product of any tier: this hook describes the default offer; the plan picker reads each tier's own)
 const APPLE_PRODUCT_IDS = allProductIds('ios');
-const GOOGLE_PRODUCT_IDS = allProductIds('android');
 
 type CdvStoreProduct = {
   owned?: boolean;
@@ -48,6 +48,8 @@ const isCancellationError = (err: unknown): boolean => {
 interface UseFreeTrialOfferResult {
   /** True while we don't yet know enough to decide anything - render nothing */
   loading: boolean;
+  /** The member already has a paid plan (Silver, Gold or grandfathered): nothing to sell them. */
+  isPremium: boolean;
   /** Not premium, and the store currently offers a free-trial pricing phase
    *  on our product for this account/device - the same signal the real
    *  payment sheet is about to act on. */
@@ -123,9 +125,19 @@ export const useFreeTrialOffer = (userId: string | undefined): UseFreeTrialOffer
       const store = getCdvStore();
       if (!store?.get) return;
 
-      const product = nativeAndroid
-        ? selectPurchasableProduct((id) => store.get(id), GOOGLE_PRODUCT_IDS)
-        : selectPurchasableProduct((id) => store.get(id), APPLE_PRODUCT_IDS);
+      // Android: the trial advertised here must be the one on the product startTrial() really orders (buyGoogleMonthly:
+      // the monthly plan of the only / Silver tier). Looking across all four products used to advertise "Start free trial"
+      // for a trial that only exists on, say, Gold, and then order Silver monthly with no trial and charge it at once.
+      if (nativeAndroid) {
+        const month = readPlanOffers().byPeriod.month;
+        const offer = month.offers[month.only ?? 'silver'];
+        if (!offer || cancelled) return;
+        setOfferInfo(offer.trial);
+        setCanStart(true);
+        setStoreChecked(true);
+        return;
+      }
+      const product = selectPurchasableProduct((id) => store.get(id), APPLE_PRODUCT_IDS);
 
       // Nothing purchasable yet (still loading) - leave prior state alone
       // rather than clearing it, and let the 1s/3s retries above try again.
@@ -209,5 +221,5 @@ export const useFreeTrialOffer = (userId: string | undefined): UseFreeTrialOffer
   const eligibleForTrial = !loading && !isPremium && offerInfo.hasFreeTrial;
   const trialEnded = !loading && !isPremium && !offerInfo.hasFreeTrial && hadRealSubscriptionBefore === true;
 
-  return { loading, eligibleForTrial, trialEnded, offerInfo, canStart, starting, startTrial };
+  return { loading, isPremium: !!isPremium, eligibleForTrial, trialEnded, offerInfo, canStart, starting, startTrial };
 };

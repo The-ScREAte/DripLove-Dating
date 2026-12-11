@@ -2214,5 +2214,11 @@
       "likers": "See your latest {{count}} likes",
       "filters": "Filters to find your type"
     }
+  },
+  "upgradeReminder": {
+    "title": "Get more with DripLove Silver",
+    "fromWeek": "From {{price}} a week",
+    "fromMonth": "From {{price}} a month",
+    "cancelAnytime": "Cancel any time."
   }
 }

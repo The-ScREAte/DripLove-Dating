@@ -1,156 +1,170 @@
 {
-  "appPolicies" : {
-    "eula" : "",
-    "policies" : [
+  "appPolicies": {
+    "eula": "",
+    "policies": [
       {
-        "locale" : "en_US",
-        "policyText" : "",
-        "policyURL" : ""
+        "locale": "en_US",
+        "policyText": "",
+        "policyURL": ""
       }
     ]
   },
-  "identifier" : "CF0A80BD",
-  "nonRenewingSubscriptions" : [
-
-  ],
-  "products" : [
-
-  ],
-  "settings" : {
-    "_failTransactionsEnabled" : false,
-    "_locale" : "en_US",
-    "_storefront" : "USA",
-    "_storeKitErrors" : [
+  "identifier": "CF0A80BD",
+  "nonRenewingSubscriptions": [],
+  "products": [],
+  "settings": {
+    "_failTransactionsEnabled": false,
+    "_locale": "en_US",
+    "_storeKitErrors": [
       {
-        "current" : null,
-        "enabled" : false,
-        "name" : "Load Products"
+        "current": null,
+        "enabled": false,
+        "name": "Load Products"
       },
       {
-        "current" : null,
-        "enabled" : false,
-        "name" : "Purchase"
+        "current": null,
+        "enabled": false,
+        "name": "Purchase"
       },
       {
-        "current" : null,
-        "enabled" : false,
-        "name" : "Verification"
+        "current": null,
+        "enabled": false,
+        "name": "Verification"
       },
       {
-        "current" : null,
-        "enabled" : false,
-        "name" : "App Store Sync"
+        "current": null,
+        "enabled": false,
+        "name": "App Store Sync"
       },
       {
-        "current" : null,
-        "enabled" : false,
-        "name" : "Subscription Status"
+        "current": null,
+        "enabled": false,
+        "name": "Subscription Status"
       },
       {
-        "current" : null,
-        "enabled" : false,
-        "name" : "App Transaction"
+        "current": null,
+        "enabled": false,
+        "name": "App Transaction"
       },
       {
-        "current" : null,
-        "enabled" : false,
-        "name" : "Manage Subscriptions Sheet"
+        "current": null,
+        "enabled": false,
+        "name": "Manage Subscriptions Sheet"
       },
       {
-        "current" : null,
-        "enabled" : false,
-        "name" : "Refund Request Sheet"
+        "current": null,
+        "enabled": false,
+        "name": "Refund Request Sheet"
       },
       {
-        "current" : null,
-        "enabled" : false,
-        "name" : "Offer Code Redeem Sheet"
+        "current": null,
+        "enabled": false,
+        "name": "Offer Code Redeem Sheet"
       }
-    ]
+    ],
+    "_storefront": "USA"
   },
-  "subscriptionGroups" : [
+  "subscriptionGroups": [
     {
-      "id" : "D6764023",
-      "localizations" : [
+      "id": "D6764023",
+      "localizations": [
         {
-          "description" : "Get unlimited access to premium features",
-          "displayName" : "Premium",
-          "locale" : "en_US"
+          "description": "DripLove Silver and Gold",
+          "displayName": "DripLove Premium",
+          "locale": "en_US"
         }
       ],
-      "name" : "DripLove Premium Subscription",
-      "subscriptions" : [
+      "name": "Driplove Premium",
+      "subscriptions": [
         {
-          "adHocOffers" : [
-
-          ],
-          "codeOffers" : [
-
-          ],
-          "displayPrice" : "1.90",
-          "familyShareable" : false,
-          "groupNumber" : 1,
-          "internalID" : "0387B296",
-          "introductoryOffer" : {
-            "internalID" : "0387B299",
-            "paymentMode" : "free",
-            "subscriptionPeriod" : "P1W",
-            "numberOfPeriods" : 1
-          },
-          "localizations" : [
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "34.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "0387B297",
+          "localizations": [
             {
-              "description" : "Premium monthly subscription",
-              "displayName" : "DripLove Premium",
-              "locale" : "en_US"
+              "description": "DripLove Gold, billed monthly",
+              "displayName": "Gold monthly",
+              "locale": "en_US"
             }
           ],
-          "productID" : "com.driplove.dating.premium.monthlysub2",
-          "recurringSubscriptionPeriod" : "P1M",
-          "referenceName" : "DripLove Subscription",
-          "subscriptionGroupID" : "D6764023",
-          "type" : "RecurringSubscription",
-          "winbackOffers" : [
-
-          ]
+          "productID": "com.driplove.dating.premium.monthlysub3",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Gold monthly",
+          "subscriptionGroupID": "D6764023",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
         },
         {
-          "adHocOffers" : [
-
-          ],
-          "codeOffers" : [
-
-          ],
-          "displayPrice" : "1.90",
-          "familyShareable" : false,
-          "groupNumber" : 1,
-          "internalID" : "0387B297",
-          "introductoryOffer" : {
-            "internalID" : "0387B298",
-            "paymentMode" : "free",
-            "subscriptionPeriod" : "P1W",
-            "numberOfPeriods" : 1
-          },
-          "localizations" : [
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "12.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "0387B2A1",
+          "localizations": [
             {
-              "description" : "Premium monthly subscription v3",
-              "displayName" : "DripLove Premium",
-              "locale" : "en_US"
+              "description": "DripLove Gold, billed weekly",
+              "displayName": "Gold weekly",
+              "locale": "en_US"
             }
           ],
-          "productID" : "com.driplove.dating.premium.monthlysub3",
-          "recurringSubscriptionPeriod" : "P1M",
-          "referenceName" : "DripLove Subscription v3",
-          "subscriptionGroupID" : "D6764023",
-          "type" : "RecurringSubscription",
-          "winbackOffers" : [
-
-          ]
+          "productID": "com.driplove.dating.premium.goldweekly",
+          "recurringSubscriptionPeriod": "P1W",
+          "referenceName": "Gold weekly",
+          "subscriptionGroupID": "D6764023",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "19.99",
+          "familyShareable": false,
+          "groupNumber": 2,
+          "internalID": "0387B296",
+          "localizations": [
+            {
+              "description": "DripLove Silver, billed monthly",
+              "displayName": "Silver monthly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.driplove.dating.premium.monthlysub2",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Silver monthly",
+          "subscriptionGroupID": "D6764023",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "7.99",
+          "familyShareable": false,
+          "groupNumber": 2,
+          "internalID": "0387B2A2",
+          "localizations": [
+            {
+              "description": "DripLove Silver, billed weekly",
+              "displayName": "Silver weekly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.driplove.dating.premium.silverweekly",
+          "recurringSubscriptionPeriod": "P1W",
+          "referenceName": "Silver weekly",
+          "subscriptionGroupID": "D6764023",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
         }
       ]
     }
   ],
-  "version" : {
-    "major" : 4,
-    "minor" : 0
+  "version": {
+    "major": 4,
+    "minor": 0
   }
 }

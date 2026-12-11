@@ -97,6 +97,7 @@ import { CurrentUser, PotentialMatch } from '@/types';
 import { publishSwipeDecision } from '@/utils/swipeSync';
 import { getGenderFilter } from '@/utils/genderPreference';
 import { markAppContentReady } from '@/utils/appContentReady';
+import { fireConfetti } from '@/utils/confetti';
 import { discoverSwipeRpc, undoPassRpc } from '@/utils/discoverSwipe';
 import { recordProfileView } from '@/utils/profileViews';
 import { nextRecoveryDelayMs, refillCooldownMs, shouldResyncSwipeCount, urgentRefillGapMs, RECOVERY_BASE_DELAY_MS } from './discover/swipePipeline';
@@ -1117,16 +1118,12 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     if (urlParams.get('premium') === 'activated') {
       handledPremiumActivatedRef.current = true;
       refetchSubscription();
-      toast({
-        title: t('discover.welcomeToPremium.title'),
-        description: t('discover.welcomeToPremium.description'),
-        duration: 5000,
-      });
+      fireConfetti(); // a celebration instead of a banner: nothing sits over the tabs
       // Clean up URL
       const newUrl = window.location.pathname;
       window.history.replaceState({}, '', newUrl);
     }
-  }, [refetchSubscription, t, toast]);
+  }, [refetchSubscription]);
 
   // Swipe count bootstrap: cache-first for instant state, then DB in parallel.
   // Swiping is blocked until the DB count has been fetched (prevents refresh from “resetting” swipes).

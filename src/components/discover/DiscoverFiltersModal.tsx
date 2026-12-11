@@ -128,7 +128,12 @@ const DiscoverFiltersModal: React.FC<DiscoverFiltersModalProps> = ({
         // This instead always leaves a fixed gap below the safe area, the
         // same margin on every device regardless of screen height or notch -
         // 150px so there's still real breathing room on short screens too.
-        style={{ maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - 150px)' }}
+        // The sheet owns the bottom screen edge, so its last row (Save preferences) must clear the home indicator /
+        // gesture bar: p-4 alone left the button inside that band.
+        style={{
+          maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - 150px)',
+          paddingBottom: 'max(1rem, calc(env(safe-area-inset-bottom, 0px) + 0.5rem))',
+        }}
       >
         <SheetHeader className="text-left mb-1.5">
           <SheetTitle className="text-white text-base">DripCheck filters</SheetTitle>

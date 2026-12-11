@@ -4,7 +4,7 @@ import { selectPurchasableProduct } from '@/utils/iapOfferInfo';
 import { toast } from '@/hooks/use-toast';
 import { isTransientInvokeError, withTransientRetry } from '@/utils/iapRetry';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
-import { DEFAULT_PERIOD, DEFAULT_PLAN_ID, allProductIds, planProductIds, type PremiumPeriod, type PremiumPlanId } from '@/constants/premiumPlans';
+import { DEFAULT_PERIOD, DEFAULT_PLAN_ID, allProductIds, planForProductId, planProductIds, type PremiumPeriod, type PremiumPlanId } from '@/constants/premiumPlans';
 
 type GoogleValidation = { valid?: boolean; active?: boolean; definitive?: boolean; error?: string } | null | undefined;
 
@@ -304,14 +304,20 @@ async function validateApprovedGooglePurchase(t: any, productId: string, interac
       .maybeSingle();
 
     if (!isEntitledToPremium(subRow)) {
-      console.warn('[Google IAP] Validation ok but subscription not applied to current user; skipping redirect');
-      return;
+      // Google confirmed the purchase and the validator accepted it, so it is real: its row just is not readable yet. Go to the success
+      // page anyway; it waits for the row (up to 15 s) and says so if it is slow. (Stopping here used to leave the Subscribe button on
+      // its spinner and the member looking free until they reopened the app.)
+      console.warn('[Google IAP] Validation ok but subscription not readable yet; the success page will wait for it');
     }
 
     // Success: redirect to success page (only once)
     if (!window.googleIapRedirecting) {
       window.googleIapRedirecting = true;
       markPaymentCompleted();
+      const boughtPlan = planForProductId(productId);
+      if (boughtPlan) {
+        try { localStorage.setItem('driplove_iap_expected_plan', JSON.stringify({ plan: boughtPlan, at: Date.now() })); } catch { /* ignore */ }
+      }
       window.location.href = '/payment-success?status=successful&payment_type=iap';
     }
   } catch (err) {
@@ -328,6 +334,14 @@ async function validateApprovedGooglePurchase(t: any, productId: string, interac
       if (window.googleIapFlow !== 'restore') window.googleIapFlow = undefined;
     }
     if (shouldFinish && typeof t?.finish === 'function') t.finish();
+    // Ended without the redirect (not confirmed yet, linked elsewhere...): tell the Premium page so its button is free again.
+    if (interactive && !window.googleIapRedirecting) {
+      try {
+        window.dispatchEvent(new Event('driplove:google-iap-settled'));
+      } catch {
+        // no window events here (tests / very old WebView): the button simply stays as it was
+      }
+    }
   }
 }
 

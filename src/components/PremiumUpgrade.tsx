@@ -127,6 +127,16 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   const { subscriptionStatus, isPremium, loading: subscriptionLoading, refetch: refetchSubscription } = useEnhancedSubscription();
   // Read inside the long-lived IAP store listener below via a ref, same pattern
   // as canBuyRef/googleCanBuyRef, since that effect only runs once on mount.
+  // the 3-minute "still waiting" timers of the purchase buttons: all cleared when the page closes (a timer left behind
+  // would show its toast on whatever screen the member is on by then)
+  const purchaseTimersRef = useRef<Set<TimeoutHandle>>(new Set());
+  React.useEffect(() => {
+    const timers = purchaseTimersRef.current;
+    return () => {
+      timers.forEach(clearTimeout);
+      timers.clear();
+    };
+  }, []);
   const refetchSubscriptionRef = useRef(refetchSubscription);
   React.useEffect(() => {
     refetchSubscriptionRef.current = refetchSubscription;
@@ -165,8 +175,13 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
 
   React.useEffect(() => {
     const productUpdateTimeouts: TimeoutHandle[] = [];
+    // The store plugin has no way to remove a listener, so every time this page opens another set stays behind. Once the
+    // page is closed they must do nothing (they used to keep showing "Purchase cancelled" for a payment sheet closed
+    // from somewhere else, like the trial pop-up).
+    let pageOpen = true;
 
     function onProductUpdated() {
+      if (!pageOpen) return;
       const store = getCdvStore();
 
       // any of our App Store products (Silver / Gold, weekly / monthly) being ready is enough to buy
@@ -184,6 +199,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
     }
 
     function onVerified(r?: unknown) {
+      if (!pageOpen) return;
       const productId = getProductId(r)
       const isOurProduct = !!planForProductId(productId);
       if (isOurProduct) {
@@ -203,27 +219,32 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
       }
     }
 
+    // "Unverified" is the receipt check failing, which is NOT a cancellation (the purchase code in src/iap.ts / iap-google.ts
+    // already tells the member what happened and how to recover), so this only frees the button.
     function onUnverified(r?: unknown) {
+      if (!pageOpen) return;
       const productId = getProductId(r)
       const isOurProduct = !!planForProductId(productId);
-      if (isOurProduct) {
+      if (isOurProduct) setIapLoading(false);
+    }
+
+    // Closing the payment sheet is a normal choice, not an error: the member simply lands back on the plans, with the
+    // button ready again, and no message to explain what they just did themselves.
+    function onError(e?: unknown) {
+      if (!pageOpen) return;
+      if (isCancellationError(e)) {
         setIapLoading(false);
-        toast({
-          title: 'Purchase cancelled',
-          description: '',
-        });
+        setGoogleIapLoading(false);
       }
     }
 
-    function onError(e?: unknown) {
-      if (isCancellationError(e)) {
-        setIapLoading(false);
-        toast({
-          title: 'Purchase cancelled',
-          description: 'Nothing was charged.',
-        });
-      }
-    }
+    // iap-google.ts says so when the purchase it was validating ended WITHOUT taking the member to the success page (the
+    // server could not confirm it yet, linked to another account...): the button must not stay on "Processing..." for good.
+    const onSettled = () => {
+      if (!pageOpen) return;
+      setGoogleIapLoading(false);
+    };
+    window.addEventListener('driplove:google-iap-settled', onSettled);
 
     const store = getCdvStore();
     if (store && store.when && typeof store.when === 'function') {
@@ -256,12 +277,14 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
     }, 8000);
 
     return () => {
+      pageOpen = false;
+      window.removeEventListener('driplove:google-iap-settled', onSettled);
       productUpdateTimeouts.forEach(clearTimeout);
       if (loadingTimeout) {
         clearTimeout(loadingTimeout);
       }
     };
-    // No off/unsubscribe in plugin
+    // No off/unsubscribe in plugin (pageOpen above silences the ones left behind)
   }, [toast]);
   
   // Google IAP initialization effect
@@ -327,7 +350,13 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   const [chosenPlan, setChosenPlan] = useState<PremiumPlanId>(preselectedPlan ?? DEFAULT_PLAN_ID);
   // A Silver member is only ever offered Gold (the upgrade). Free members choose between the two.
   const memberTier = useMemberTier(currentUser?.id, isPremium);
-  const silverUpgrade = isPremium && memberTier.loaded && memberTier.silver && !!planOffers.offers.gold;
+  // paid or not: the live member tier first (it follows the subscription row at once), this page's own copy until the tier is read
+  const paidNow = memberTier.loaded ? memberTier.premium : !!isPremium;
+  const silverUpgrade = paidNow && memberTier.loaded && memberTier.silver && !!planOffers.offers.gold;
+  // a Silver member sees the Gold upsell, so their own renewal / end date is shown there too (the full-screen "You're on ..." view is only for Gold)
+  const silverPlanEnds = memberTier.expiresAt ?? subscriptionStatus?.expires_at ?? null;
+  const silverPlanDate = silverPlanEnds ? new Date(silverPlanEnds).toLocaleDateString() : null;
+  const silverPlanCancelled = (memberTier.status ?? subscriptionStatus?.status) === 'cancelled';
   const activePlan: PremiumPlanId = silverUpgrade ? 'gold' : planOffers.canChoose ? chosenPlan : (planOffers.only ?? 'silver');
   const activeOffer = planOffers.canChoose ? planOffers.offers[activePlan] : undefined;
   const headerTrialEligible = activeOffer ? activeOffer.trial.hasFreeTrial : pageTrialEligible;
@@ -483,18 +512,24 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
       setIapLoading(true);
       // Increased timeout to 3 minutes for slower connections/payment processing
       const timeoutId = setTimeout(() => {
+        purchaseTimersRef.current.delete(timeoutId);
         setIapLoading(false);
         toast({
           title: 'Taking longer than usual',
           description: 'Please try again in a moment.',
         });
       }, 180000);
+      purchaseTimersRef.current.add(timeoutId);
+      const stopTimer = () => {
+        clearTimeout(timeoutId);
+        purchaseTimersRef.current.delete(timeoutId);
+      };
       try {
         await buyPlan(activePlan, period);
-        clearTimeout(timeoutId);
+        stopTimer();
         // Success: let the purchase flow complete
       } catch (err: unknown) {
-        clearTimeout(timeoutId);
+        stopTimer();
         setIapLoading(false);
 
         if (!isCancellationError(err)) {
@@ -511,17 +546,23 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
       setGoogleIapLoading(true);
       // Increased timeout to 3 minutes for slower connections/payment processing
       const timeoutId = setTimeout(() => {
+        purchaseTimersRef.current.delete(timeoutId);
         toast({
           title: 'Still waiting for Google Play',
           description: "If Google Play's payment screen is still open, finish there. Only try again if Google Play shows an error.",
         });
       }, 180000);
+      purchaseTimersRef.current.add(timeoutId);
+      const stopTimer = () => {
+        clearTimeout(timeoutId);
+        purchaseTimersRef.current.delete(timeoutId);
+      };
       try {
         await buyGooglePlan(activePlan, period);
-        clearTimeout(timeoutId);
+        stopTimer();
         // Success: let the purchase flow complete
       } catch (err: unknown) {
-        clearTimeout(timeoutId);
+        stopTimer();
         setGoogleIapLoading(false);
 
         if (!isCancellationError(err)) {
@@ -696,7 +737,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   // this, a user could sit on the purchase screen and tap an option again
   // during that window. Once premium is confirmed, show that instead of ever
   // rendering the payment options again.
-  if (!subscriptionLoading && isPremium && !showPaymentModal && !silverUpgrade) {
+  if (!subscriptionLoading && paidNow && !showPaymentModal && !silverUpgrade) {
     const planKey: 'gold' | 'silver' | 'legacy' = memberTier.gold ? 'gold' : memberTier.legacy ? 'legacy' : 'silver';
     const goldLook = planKey === 'gold';
     const endsOn = memberTier.expiresAt ?? subscriptionStatus?.expires_at ?? null;
@@ -712,8 +753,11 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
         className="h-full w-full overflow-y-auto px-4"
         style={{
           background: 'linear-gradient(to bottom, rgba(0,0,0,0.95), rgba(20,10,20,0.92))',
-          paddingTop: 'clamp(16px, env(safe-area-inset-top, 0px), 72px)',
-          paddingBottom: 'calc(var(--app-bottom-nav-height, 6.5rem) + 0.75rem)',
+          // the popup host already keeps clear of the notch and the home indicator (src/popups/registry.tsx): only the bar needs room here
+          paddingTop: '16px',
+          // (the floating bottom bar is hidden while this page is up: html[data-popup-blocking] .dl-under-popup, src/popups/popups.css,
+          // so nothing needs reserving for it; the popup host already clears the home indicator)
+          paddingBottom: '12px',
           minHeight: '100%',
         }}
       >
@@ -756,15 +800,12 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   <div
     className="h-full w-full overflow-y-auto"
     style={{
-      // The floating bottom nav (z-[99999]) sits above this full-screen page, so
-      // leave room for it (+ the home-indicator inset) or the last section and
-      // the Restore/legal links end up hidden underneath it.
-      paddingBottom: 'calc(6.5rem + env(safe-area-inset-bottom, 0px))',
+      // The popup host (src/popups/registry.tsx) already keeps the whole page clear of the notch and the home indicator, so the
+      // inset is NOT added again here. The floating bottom bar is hidden while this page is up (html[data-popup-blocking]
+      // .dl-under-popup, src/popups/popups.css), so no room is reserved for it: a small breathing space only.
+      paddingBottom: '12px',
       background: 'linear-gradient(to bottom, rgba(0,0,0,0.95), rgba(20,10,20,0.92))',
-      // Use clamp to respect the device safe-area inset while keeping
-      // a reasonable minimum and maximum top padding for notched devices.
-      paddingTop: 'clamp(16px, env(safe-area-inset-top, 0px), 72px)',
-      marginTop: '4px',
+      paddingTop: '8px',
       // Keep the responsive horizontal padding via remaining classes on inner container
       paddingLeft: 'env(safe-area-inset-left, 0px)',
       paddingRight: 'env(safe-area-inset-right, 0px)',
@@ -774,10 +815,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   >
       <div
         className="max-w-md mx-auto px-4 sm:px-5 dl-rise flex flex-col"
-        style={{
-          minHeight: '100%',
-          paddingBottom: Capacitor.getPlatform() === 'web' ? 0 : 'env(safe-area-inset-bottom, 0px)'
-        }}
+        style={{ minHeight: '100%' }}
       >
           {/* Header */}
           <div className="prem-head relative flex items-center justify-center">
@@ -796,6 +834,13 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
                 <h1 className="text-lg font-bold tracking-tight text-white">{t('premium.upgradeButton')}</h1>
               </div>
               <p className={silverUpgrade ? 'mt-0.5 text-xs text-white/55' : 'mx-auto mt-1 max-w-[280px] text-[13px] italic leading-snug text-pink-100/75'}>{silverUpgrade ? t('premium.upgradeGold.subtitle', "You're on Silver. Gold unlocks more.") : t('premium.heart', 'Invest in love, and love will find its way back to you.')}</p>
+              {silverUpgrade && silverPlanDate && (
+                <p className="mt-0.5 text-[11px] text-white/40">
+                  {silverPlanCancelled
+                    ? t('premium.already.ends', { date: silverPlanDate, defaultValue: 'Ends on {{date}}' })
+                    : t('premium.already.renews', { date: silverPlanDate, defaultValue: 'Renews on {{date}}' })}
+                </p>
+              )}
             </div>
           </div>
 

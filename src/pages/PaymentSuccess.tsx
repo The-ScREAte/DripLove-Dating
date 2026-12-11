@@ -8,6 +8,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import HoppingLogo from '@/components/HoppingLogo';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
+import { refreshMemberTier } from '@/hooks/useGoldMember';
 import {
   GOLD_BOOST_MIN, GOLD_COUNTRIES, GOLD_HELLOS, SILVER_BOOST_MIN, SILVER_COUNTRIES, SILVER_HELLOS, SILVER_LIKERS, SILVER_SWIPES, SILVER_UNDOS,
 } from '@/constants/premiumPlans';
@@ -40,6 +41,18 @@ const featuresFor = (tier: Bought) =>
 // Single source of truth for entitlement (grace period, cancelled-until-expiry, payment_pending).
 const isPremiumActive = isEntitledToPremium;
 
+// The tier src/iap.ts / src/iap-google.ts just validated (kept for 3 minutes, and removed as soon as the wait ends), or null.
+function readExpectedPlan(): Bought | null {
+  try {
+    const raw = localStorage.getItem('driplove_iap_expected_plan');
+    const parsed = raw ? (JSON.parse(raw) as { plan?: string; at?: number }) : null;
+    if (parsed && typeof parsed.at === 'number' && Date.now() - parsed.at < 3 * 60 * 1000 && (parsed.plan === 'gold' || parsed.plan === 'silver')) return parsed.plan;
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 // Clear any IAP redirect flags to prevent loops
 function clearIapRedirectFlags() {
   try {
@@ -67,6 +80,7 @@ function clearPaymentCompletedFlag() {
     localStorage.removeItem('driplove_google_iap_completed_ts');
     localStorage.removeItem('driplove_iap_completed');
     localStorage.removeItem('driplove_iap_completed_ts');
+    localStorage.removeItem('driplove_iap_expected_plan');
   } catch {
     // Ignore errors
   }
@@ -98,47 +112,41 @@ const PaymentSuccess: React.FC = () => {
     return typeof msg === 'string' ? msg : undefined
   }
 
-  const waitForPremiumActivation = useCallback(async (userId: string, timeoutMs = 25000, intervalMs = 1500) => {
+  // Waits until the member's newest subscription row is entitled AND (when we know which tier was bought) shows that tier.
+  // A Silver member buying Gold is already "premium", so entitlement alone is true at once, before the Gold row exists. If the
+  // expected tier never shows within the timeout but an entitled row does, that tier is reported rather than failing the page.
+  // Tolerates the `tier` column not existing yet (older database): then any entitled row counts, shown as Silver.
+  const waitForPremiumActivation = useCallback(async (userId: string, expectedTier: Bought | null = null, timeoutMs = 15000): Promise<{ activated: boolean; tier: Bought }> => {
     const start = Date.now();
+    let entitledTier: Bought | null = null;
+    let withTier = true;
+    // The server has normally written the plan before this page opens, so the first read is immediate and the next ones come
+    // quickly (0.3 s, 0.5 s, ... settling at 1 s) instead of every 1.5 s: a member should never sit on a spinner.
+    const delays = [300, 500, 700];
+    let attempt = 0;
     while (Date.now() - start < timeoutMs) {
       const { data, error } = await supabase
         .from('user_subscriptions')
-        .select('plan_name, status, expires_at')
+        .select(withTier ? 'plan_name, status, expires_at, tier' : 'plan_name, status, expires_at')
         .eq('user_id', userId)
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();
 
-      if (!error && isPremiumActive(data)) {
-        return true;
+      if (error && withTier) {
+        withTier = false; // no tier column here: read again without it right away
+        continue;
+      }
+      if (!error && isPremiumActive(data as { plan_name?: string; status?: string; expires_at?: string | null } | null)) {
+        const tier: Bought = (data as { tier?: string } | null)?.tier === 'gold' ? 'gold' : 'silver';
+        entitledTier = tier;
+        if (!expectedTier || tier === expectedTier) return { activated: true, tier };
       }
 
-      await new Promise((r) => setTimeout(r, intervalMs));
+      await new Promise((r) => setTimeout(r, delays[attempt++] ?? 1000));
     }
-    return false;
+    return entitledTier ? { activated: true, tier: entitledTier } : { activated: false, tier: 'silver' };
   }, []);
-
-  // Which plan was bought (so the screen says Silver or Gold and lists the right perks). Tolerates the tier column not existing yet.
-  useEffect(() => {
-    if (!upgradeSuccess) return;
-    let cancelled = false;
-    void (async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      const uid = session?.user?.id;
-      if (!uid) return;
-      const { data, error } = await supabase
-        .from('user_subscriptions')
-        .select('tier')
-        .eq('user_id', uid)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (!cancelled && !error && (data as { tier?: string } | null)?.tier === 'gold') setBought('gold');
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [upgradeSuccess]);
 
   // Cleanup timer on unmount
   useEffect(() => {
@@ -242,9 +250,13 @@ const PaymentSuccess: React.FC = () => {
           return;
         }
 
-        const activated = await waitForPremiumActivation(user.id);
+        const expectedTier = readExpectedPlan();
+        const { activated, tier } = await waitForPremiumActivation(user.id, expectedTier);
+        try { localStorage.removeItem('driplove_iap_expected_plan'); } catch { /* ignore */ }
         setUpgrading(false);
         if (activated) {
+          void refreshMemberTier(); // the rest of the app switches to the new plan now, not on its next poll
+          setBought(tier);
           setUpgradeSuccess(true);
         } else {
           setError(
@@ -344,7 +356,7 @@ const PaymentSuccess: React.FC = () => {
         }
 
         // Wait for DB to reflect premium before showing activation as complete.
-        const activated = await waitForPremiumActivation(user.id);
+        const { activated, tier } = await waitForPremiumActivation(user.id);
         if (!activated) {
           setError(
             `Payment confirmed. Premium is taking longer than usual to switch on. If it doesn't appear soon, contact support with this reference: ${referenceToVerify}`
@@ -352,6 +364,8 @@ const PaymentSuccess: React.FC = () => {
           return;
         }
 
+        void refreshMemberTier();
+        setBought(tier);
         setUpgradeSuccess(true);
 
         // Clear stored reference on success to avoid stale replays.
@@ -405,14 +419,17 @@ const PaymentSuccess: React.FC = () => {
 
   // Show error state with option to go back
   if (error && !upgrading && !upgradeSuccess) {
+    // "Payment confirmed. Premium is taking a little longer..." is a slow activation, not a failed payment: say so, and send the member
+    // back into the app (where Premium switches on by itself) instead of offering to "try again".
+    const slowActivation = error.startsWith('Payment confirmed');
     return (
   <div className="min-h-fill flex flex-col items-center justify-center bg-gradient-to-br from-red-400 via-pink-500 to-purple-600 p-4">
         <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full text-center border-4 border-red-300/60 relative">
           <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-gradient-to-br from-red-400 to-red-600 rounded-full p-3 shadow-lg">
             <AlertCircle className="w-14 h-14 text-white" />
           </div>
-          <h1 className="text-3xl font-extrabold mb-3 mt-8 text-gray-900 tracking-tight">Payment problem</h1>
-          <div className="mb-6 text-red-600 font-semibold bg-red-50 p-4 rounded-lg border border-red-200">
+          <h1 className="text-3xl font-extrabold mb-3 mt-8 text-gray-900 tracking-tight">{slowActivation ? 'Payment received' : 'Payment problem'}</h1>
+          <div className={slowActivation ? 'mb-6 text-amber-800 font-semibold bg-amber-50 p-4 rounded-lg border border-amber-200' : 'mb-6 text-red-600 font-semibold bg-red-50 p-4 rounded-lg border border-red-200'}>
             {error}
             {redirectCountdown && (
               <div className="mt-2 text-sm text-gray-600">
@@ -425,14 +442,16 @@ const PaymentSuccess: React.FC = () => {
               onClick={() => navigate('/')}
             >
               <ArrowLeft className="w-5 h-5 mr-2" />
-              Try again
+              {slowActivation ? 'Back to DripLove' : 'Try again'}
             </Button>
             {/* on this white card the default (light-on-dark) "line" button was invisible */}
-            <Button variant="line" size="md" className="border-gray-300 text-gray-700 hover:bg-gray-100 hover:text-gray-900"
-              onClick={() => navigate('/')}
-            >
-              Go home
-            </Button>
+            {!slowActivation && (
+              <Button variant="line" size="md" className="border-gray-300 text-gray-700 hover:bg-gray-100 hover:text-gray-900"
+                onClick={() => navigate('/')}
+              >
+                Go home
+              </Button>
+            )}
           </div>
           <div className="mt-6 text-xs text-gray-400">
             Need help? Email {COMPANY.email} with your payment details.
@@ -443,7 +462,7 @@ const PaymentSuccess: React.FC = () => {
   }
 
   // Show a clear "we're checking this" state while waitForPremiumActivation
-  // polls in the background (up to 25s) - the success card used to render
+  // polls in the background (up to 15s) - the success card used to render
   // immediately with just a small pulsing text line for this, easy to miss,
   // which is why a real activation that just took a few seconds looked
   // exactly like it had silently failed.
@@ -467,12 +486,8 @@ const PaymentSuccess: React.FC = () => {
   const ready = !upgrading && upgradeSuccess;
   return (
     <div
-      className="min-h-fill flex flex-col items-center justify-center px-4 text-white"
+      className="min-h-fill flex flex-col items-center justify-center px-4 py-8 text-white"
       style={{
-        paddingTop: 'max(2rem, calc(env(safe-area-inset-top, 0px) + 1rem))',
-        paddingBottom: 'max(2rem, calc(env(safe-area-inset-bottom, 0px) + 1rem))',
-        paddingLeft: 'max(1rem, env(safe-area-inset-left, 0px))',
-        paddingRight: 'max(1rem, env(safe-area-inset-right, 0px))',
         background: 'radial-gradient(120% 70% at 50% 0%, rgba(236,72,153,0.28) 0%, rgba(168,85,247,0.14) 38%, #07030a 72%)' }}
     >
       <div className="w-full max-w-md animate-fade-in">

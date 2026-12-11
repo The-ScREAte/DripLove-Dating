@@ -1,11 +1,11 @@
 import 'cordova-plugin-purchase';
 import { Capacitor } from '@capacitor/core';
-import { selectPurchasableProduct } from '@/utils/iapOfferInfo';
+import { extractFreeTrialOfferInfo, selectPurchasableProduct } from '@/utils/iapOfferInfo';
 import { toast } from '@/hooks/use-toast';
 import { recordRatingNegative } from '@/rating/ratingMoments';
 import { isTransientInvokeError, withTransientRetry } from '@/utils/iapRetry';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
-import { DEFAULT_PERIOD, DEFAULT_PLAN_ID, allProductIds, planProductIds, type PremiumPeriod, type PremiumPlanId } from '@/constants/premiumPlans';
+import { DEFAULT_PERIOD, DEFAULT_PLAN_ID, allProductIds, periodForProductId, planForProductId, planProductIds, type PremiumPeriod, type PremiumPlanId } from '@/constants/premiumPlans';
 
 const noopLog = (..._args: unknown[]) => {};
 
@@ -57,6 +57,8 @@ function wasPaymentRecentlyCompleted(): boolean {
 // Persisting the same intent as a short-lived localStorage flag (mirroring
 // the pattern already used on the Android side, iap-google.ts) survives
 // exactly that gap, so the redelivered transaction still gets validated.
+/** Read by src/pages/PaymentSuccess.tsx: { plan, at } of the purchase that was just validated. */
+export const IAP_EXPECTED_PLAN_KEY = 'driplove_iap_expected_plan';
 const IAP_PENDING_KEY = 'driplove_iap_pending';
 const IAP_PENDING_TS_KEY = 'driplove_iap_pending_ts';
 const IAP_PENDING_TTL_MS = 15 * 60 * 1000;
@@ -401,12 +403,10 @@ async function processApprovedTransaction(t: any) {
       const isPremiumNow = isEntitledToPremium(subRow);
 
       if (!isPremiumNow) {
-        console.warn('[IAP] Validation ok but subscription not yet applied; skipping redirect');
-        toast({
-          title: 'Purchase confirmed',
-          description: 'Premium may take a moment to show. Reopen the app shortly.',
-        });
-        return;
+        // The validator said the receipt is valid and active, so the purchase is real: its row just is not readable yet. Go to
+        // the success page anyway; it waits for the row (up to 15 s) and says so if it is slow. (Stopping here used to leave the
+        // button stuck on its spinner with only a toast, and the member looking free until they reopened the app.)
+        console.warn('[IAP] Validation ok but subscription not readable yet; the success page will wait for it');
       }
     }
 
@@ -414,6 +414,12 @@ async function processApprovedTransaction(t: any) {
     clearIapPending();
     markPaymentCompleted();
     if (t.finish && typeof t.finish === 'function') t.finish();
+    // The tier just bought, for the success page: it waits for the subscription row to show THAT tier (a Silver member upgrading
+    // to Gold is already "premium", so without it the page would confirm at once and read the old Silver row).
+    const boughtPlan = planForProductId(productId);
+    if (boughtPlan) {
+      try { localStorage.setItem(IAP_EXPECTED_PLAN_KEY, JSON.stringify({ plan: boughtPlan, at: Date.now() })); } catch { /* ignore */ }
+    }
     window.location.href = '/payment-success?status=successful&payment_type=iap';
   } catch (error: any) {
     console.error('[IAP] Error processing approved transaction:', error);
@@ -794,8 +800,22 @@ function toOrderError(err: { code?: unknown; message?: unknown }): Error {
   return Object.assign(new Error(message), { code: err.code, cancelled });
 }
 
-/** Kept for the existing callers: buying "Premium" with no tier chosen is Silver (or the only tier the store has). */
-export const buyMonthly = async () => buyPlan((await import('@/hooks/usePlanOffers')).readPlanOffers().byPeriod.month.only ?? 'silver', 'month');
+/**
+ * "Start free trial" (no tier chosen): buys the product the store attaches the trial to, the same one useFreeTrialOffer used to decide
+ * a trial is on offer (selectPurchasableProduct prefers the product with a FreeTrial phase). Without a trial on offer it is Silver
+ * (or the only tier the store has), monthly, as before. Buying a fixed Silver monthly here charged a member the full price when the
+ * trial was only on another product (e.g. the weekly one).
+ */
+export const buyMonthly = async () => {
+  type TrialProduct = NonNullable<Parameters<typeof extractFreeTrialOfferInfo>[0]> & { id: string; canPurchase?: boolean };
+  const store = (window as unknown as { CdvPurchase?: { store?: { get?: (id: string) => TrialProduct | undefined } } }).CdvPurchase?.store;
+  const trialProduct = store?.get ? selectPurchasableProduct<TrialProduct>((id) => store.get?.(id), allProductIds('ios')) : undefined;
+  const trialPlan = planForProductId(trialProduct?.id);
+  if (trialProduct && trialPlan && extractFreeTrialOfferInfo(trialProduct).hasFreeTrial) {
+    return buyPlan(trialPlan, periodForProductId(trialProduct.id));
+  }
+  return buyPlan((await import('@/hooks/usePlanOffers')).readPlanOffers().byPeriod.month.only ?? 'silver', 'month');
+};
 
 const RESTORE_PRODUCT_IDS = allProductIds('ios');
 

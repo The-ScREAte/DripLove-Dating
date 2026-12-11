@@ -17,7 +17,7 @@ import BoostButton from '@/components/boost/BoostButton';
 import { loadBoost, requestBoostFocus } from '@/services/boost';
 import TabErrorBoundary from '@/components/TabErrorBoundary';
 import { usePopupEnvSync, usePopupBusy, requestPopup, cancelPopup, closePopup, setPopupBusy } from '@/popups';
-import { useFreeTrialPopupRequests, useFestivePopupRequest } from '@/popups/auto';
+import { useUpgradeReminderRequests, useFestivePopupRequest } from '@/popups/auto';
 import { App } from '@capacitor/app';
 import { supabase } from '@/integrations/supabase/client';
 import { PUBLIC_PROFILE_COLUMNS } from '@/utils/profileColumns';
@@ -459,7 +459,7 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
   useEffect(() => {
     closePopup('premium-upgrade');
   }, [activeTab]);
-  useFreeTrialPopupRequests(userId);
+  useUpgradeReminderRequests(userId);
   useFestivePopupRequest(userId);
 
   // Daily streak: once per calendar day, from day 2 on (day 1 has nothing to celebrate yet).

@@ -36,6 +36,15 @@ const set = (next: MemberTier) => {
   emit();
 };
 
+/** Called whenever the shared member tier changes (a purchase, a renewal, a downgrade seen live). Returns the unsubscribe. */
+export function onMemberTierChange(cb: (tier: MemberTier) => void): () => void {
+  const l = () => cb(current);
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+}
+
 async function read(userId: string): Promise<void> {
   try {
     const { data, error } = await supabase

@@ -26,7 +26,8 @@
   .prem-foot { margin-top: 0.5rem; }
 }
 
-@media (max-height: 860px) {
+/* (900, not 860: a 6.3-inch iPhone is 874pt tall, but its status bar and home indicator take ~96pt of that, so it needs the tight spacing too) */
+@media (max-height: 900px) {
   .prem-row-name { font-size: 13px; }
   .prem-row-free { font-size: 12px; }
   .prem-row-val { font-size: 13px; }

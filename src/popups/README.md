@@ -20,7 +20,7 @@ usePopupBusy('camera', open)       // while true, calm popups wait ('camera'|'ca
 minAppAgeMs?, userInitiated?, ttlMs?, blockedBy?, ignoreDataReady?, inline?, legacy?, onShown?, autoCloseMs? }`
 
 Tiers (shown in this order): `critical` (account/payment problems) › `transactional` (match, upsell the user
-just triggered) › `engagement` (streak, verify nudge, free trial, app update) › `passive` (rating, tips).
+just triggered) › `engagement` (streak, verify nudge, upgrade reminder, app update) › `passive` (rating, tips).
 
 Busy defaults: popups the user just caused (`userInitiated`: match, Upgrade tap) are held back only by
 `camera`/`call`/`payment`/`os-permission`; other critical/transactional ones also never land over typing, touch
@@ -47,5 +47,5 @@ Register it in `src/popups/registry.tsx` (or any module imported by it). The hos
 draws it, wires Android back / Escape, and reports shown/dismissed/converted.
 
 ## Existing popups (registry.tsx)
-`match` · `premium-upgrade` · `rating-funnel` · `verify-identity` · `swipe-guide` (inline) · `free-trial` · `streak-flash` ·
+`match` · `premium-upgrade` · `rating-funnel` · `verify-identity` · `swipe-guide` (inline) · `free-trial` (the upgrade reminder: the trial pitch while the store offers one, else a plain Silver card) · `streak-flash` ·
 `streak-tap` · `app-update`. Content/logic of rating and payment popups belongs to their owners; WHEN they show belongs here.

@@ -2251,5 +2251,11 @@
       "likers": "查看最近的 {{count}} 个喜欢",
       "filters": "用筛选找到你的类型"
     }
+  },
+  "upgradeReminder": {
+    "title": "用 DripLove Silver 解锁更多",
+    "fromWeek": "每周 {{price}} 起",
+    "fromMonth": "每月 {{price}} 起",
+    "cancelAnytime": "随时可取消。"
   }
 }

@@ -1443,7 +1443,6 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
       <div
         ref={infoLayoutRef}
         className={`profile-info-layout ${showMoreInfo ? 'is-expanded' : ''} h-full w-full relative bg-black overflow-hidden`}
-        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
         {/* Photo area - fixed height only while the info panel below is actually
             showing (so that panel has room to breathe, same proportion Discover
@@ -1552,9 +1551,9 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
           <div
             className="absolute left-0 right-0 z-10 flex justify-center pointer-events-none"
             style={{
-              // env(safe-area-inset-top) is now reliable on Android too (see
-              // @capacitor-community/safe-area setup in src/main.tsx).
-              top: 'clamp(8px, calc(env(safe-area-inset-top, 8px) + 12px), 84px)'
+              // This card sits BELOW MainApp's header (which already clears the notch / status bar), so no safe-area
+              // inset here: adding it again pushed the dots and buttons a whole inset too low.
+              top: '12px'
             }}
           >
             <SlideDots total={totalSlides} current={currentSlide} />
@@ -1573,7 +1572,7 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
             style={{
               background: 'linear-gradient(135deg, rgba(219,39,119,0.95), rgba(157,23,77,0.92))',
               boxShadow: '0 2px 10px rgba(157,23,77,0.45), inset 0 0 0 1px rgba(255,255,255,0.25)',
-              top: 'clamp(8px, calc(env(safe-area-inset-top, 8px) + 12px), 84px)'
+              top: '12px'
             }}
           >
             <ArrowLeft className="w-3.5 h-3.5" strokeWidth={2.5} />
@@ -1596,7 +1595,7 @@ const LikedMePage = ({ currentUser, isPremium: isPremiumProp, isActiveTab = true
                 padding: 0,
                 background: 'linear-gradient(135deg, rgba(219,39,119,0.95), rgba(157,23,77,0.92))',
                 boxShadow: '0 2px 10px rgba(157,23,77,0.45), inset 0 0 0 1px rgba(255,255,255,0.25)',
-                top: 'clamp(8px, calc(env(safe-area-inset-top, 8px) + 12px), 84px)'
+                top: '12px'
               }}
             >
               <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>

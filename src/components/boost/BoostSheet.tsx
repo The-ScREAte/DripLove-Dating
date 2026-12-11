@@ -28,6 +28,8 @@ const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({
   const member = useMemberTier(userId, isPremium);
   useBoostWins(); // re-render when likes / messages come in
   const [busy, setBusy] = useState(false);
+  // `busy` only changes after the next render, so two taps in the same moment would both start a Boost: this one is read at once
+  const startingRef = useRef(false);
   const [note, setNote] = useState<string | null>(null);
   const cta = useRef<HTMLButtonElement | null>(null);
   const active = !!status?.active;
@@ -43,6 +45,8 @@ const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({
 
   // Silver = a paid member who is not on Gold. Until the plan is read, the server's own boost length tells them apart.
   const silver = member.loaded ? member.silver : status.isPremium && status.durationMinutes < GOLD_BOOST_MINUTES;
+  // paid or not, from the live member tier when it is known (the boost status only catches up after the next server read)
+  const paid = member.loaded ? member.premium : status.isPremium;
   const seePlans = () => {
     closeBoostSheet();
     openPremiumUpgrade();
@@ -60,7 +64,8 @@ const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({
     </div>
   ) : null;
   const boostNow = async () => {
-    if (busy) return;
+    if (busy || startingRef.current) return;
+    startingRef.current = true;
     setBusy(true);
     setNote(null);
     const rect = cta.current?.getBoundingClientRect();
@@ -75,6 +80,7 @@ const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({
         setNote(t('boost.sheet.error', "Couldn't start your Boost. Please try again."));
       }
     } finally {
+      startingRef.current = false;
       setBusy(false);
     }
   };
@@ -107,14 +113,14 @@ const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({
               </SheetDescription>
               {resultLine() && <p className="boost-results">{resultLine()}</p>}
               <p className="boost-note">
-                {status.isPremium
+                {paid
                   ? t('boost.sheet.premiumAgain', 'You can Boost again when it ends.')
                   : t('boost.sheet.freeNext', 'Your next free Boost is tomorrow. Boost any time with Silver.')}
               </p>
               <Button variant="primary" size="lg" className="w-full" onClick={closeBoostSheet}>
                 {t('boost.sheet.ok', 'Got it')}
               </Button>
-              {!status.isPremium && (
+              {!paid && (
                 <Button variant="quiet" size="sm" className="w-full text-yellow-300/90" onClick={seePlans}>
                   {t('boost.sheet.getPremium', 'See plans')}
                 </Button>
@@ -139,6 +145,12 @@ const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({
                 <BoostBolt size={16} tone="white" />
                 <span>{t('boost.sheet.boostNow', 'Boost now')}</span>
               </Button>
+              {/* a Free member can Boost once a day: show them where Silver (any time) and Gold (longer) are, right where they are looking */}
+              {!paid && (
+                <Button variant="quiet" size="sm" className="w-full text-yellow-300/90" onClick={seePlans}>
+                  {t('boost.sheet.getPremium', 'See plans')}
+                </Button>
+              )}
               {goldNudge}
             </>
           )}

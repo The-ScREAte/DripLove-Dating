@@ -994,7 +994,9 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
             <button
               type="button"
               onClick={() => { setActiveImageUrl(null); setLabelPopupUrl(null); }}
-              className="absolute top-4 right-4 text-white/80 hover:text-white"
+              className="absolute right-4 text-white/80 hover:text-white"
+              // this overlay covers the whole screen (portaled to <body>), so the close button must clear the status bar / notch itself
+              style={{ top: 'calc(env(safe-area-inset-top, 0px) + 1rem)' }}
               aria-label="Close"
             >
               <X size={28} />

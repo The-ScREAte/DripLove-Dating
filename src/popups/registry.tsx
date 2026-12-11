@@ -20,7 +20,7 @@ import type { PopupRecord } from './types';
 
 // Heavy content loads only when its popup is actually due.
 const PremiumUpgrade = lazy(() => import('@/components/PremiumUpgrade'));
-const FreeTrialPopup = lazy(() => import('@/components/FreeTrialPopup'));
+const UpgradeReminderPopup = lazy(() => import('@/components/UpgradeReminderPopup'));
 
 /**
  * EVERY app popup is registered here. To add one: registerPopup(definition, renderer) and call
@@ -165,10 +165,14 @@ registerPopup({
   legacy: (userId) => (readLegacy(`driplove_swipe_guide_shown_${userId}`) ? { total: 1, lastShownAt: Date.now() } : null),
 });
 
-// ---- Free-trial offer (engagement) ---------------------------------------------------
+// ---- Upgrade reminder (engagement) ---------------------------------------------------
+// For members on the free plan. Its id stays 'free-trial' so everyone keeps their place in the repeat cadence (the record is
+// stored per id). What it SAYS is decided when it is drawn (src/components/UpgradeReminderPopup.tsx): the free-trial pitch
+// while the store really offers a trial, otherwise a plain "get more with Silver" reminder.
 interface FreeTrialPayload {
   userId: string;
-  state: 'eligible' | 'trialEnded';
+  /** 'trial': the store is offering a free trial right now; 'plain': it is not (the reminder never mentions a trial). */
+  state: 'trial' | 'plain';
 }
 const FREE_TRIAL_LEGACY_KEY = 'driplove_free_trial_sheet_v2';
 registerPopup<FreeTrialPayload>(
@@ -179,7 +183,7 @@ registerPopup<FreeTrialPayload>(
     eligible: (env) => env.isPremium !== true,
     keepWhenIneligible: false,
     minAppAgeMs: 10 * 60_000,
-    cooldownMs: (p) => (p?.state === 'trialEnded' ? 21 : 3) * 24 * 60 * 60_000,
+    cooldownMs: (p) => (p?.state === 'plain' ? 5 : 3) * 24 * 60 * 60_000,
     maxPerSession: 1,
     ttlMs: 30 * 60_000,
     // Existing users keep their place in the 3-day cadence.
@@ -193,7 +197,9 @@ registerPopup<FreeTrialPayload>(
       }
     },
   },
-  ({ payload, close }) => <FreeTrialPopup userId={payload?.userId} onClose={() => close('dismissed')} />
+  ({ payload, close }) => (
+    <UpgradeReminderPopup userId={payload?.userId} onClose={() => close('dismissed')} onConvert={() => close('converted')} />
+  )
 );
 
 // ---- Daily streak (engagement) + the same banner opened from a push tap (transactional) ----

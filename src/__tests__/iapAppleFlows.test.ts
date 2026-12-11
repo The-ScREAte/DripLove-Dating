@@ -369,6 +369,19 @@ describe('1. buying each plan', () => {
     expect(app.redirects).toEqual([SUCCESS_URL]);
   });
 
+  it('validator accepted but the member row is not readable yet: still goes to the success page, and says which tier was bought', async () => {
+    h.subRow = { plan_name: 'free', status: 'active', expires_at: null };
+    await app.iap.buyPlan('gold', 'month');
+    const tx = app.newTx(IOS.gold.month);
+    await advance(500);
+    app.approve(tx);
+    await settle();
+
+    expect(tx.finish).toHaveBeenCalledTimes(1);
+    expect(app.redirects).toEqual([SUCCESS_URL]);
+    expect(JSON.parse(localStorage.getItem('driplove_iap_expected_plan') ?? 'null')?.plan).toBe('gold');
+  });
+
   it('never tags a purchase with a previous account when nobody is signed in', async () => {
     app.store.applicationUsername = 'b0b0b0b0-0000-4000-8000-000000000000';
     h.user = null;
