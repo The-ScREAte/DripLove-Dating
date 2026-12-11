@@ -1467,6 +1467,45 @@ export type Database = {
           },
         ]
       }
+      location_checks: {
+        Row: {
+          blocked: boolean
+          created_at: string
+          id: number
+          ip_country: string | null
+          ip_hash: string
+          reason: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          blocked: boolean
+          created_at?: string
+          id?: never
+          ip_country?: string | null
+          ip_hash: string
+          reason?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          blocked?: boolean
+          created_at?: string
+          id?: never
+          ip_country?: string | null
+          ip_hash?: string
+          reason?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "location_checks_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       match_cooldowns: {
         Row: {
           created_at: string
@@ -1696,46 +1735,58 @@ export type Database = {
       }
       payment_config: {
         Row: {
+          africa_discount_usd: number | null
           country_prices: Json | null
           created_at: string
           currency: string
           default_international_currency: string | null
           default_international_price: number | null
           enabled_countries: Json | null
+          gold_price: number | null
+          gold_week_price: number | null
           id: string
           payment_methods: NonNullable<Json>
           paystack_plan_code: string | null
           premium_price: number
           premium_price_monthly: number | null
+          silver_week_price: number | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          africa_discount_usd?: number | null
           country_prices?: Json | null
           created_at?: string
           currency?: string
           default_international_currency?: string | null
           default_international_price?: number | null
           enabled_countries?: Json | null
+          gold_price?: number | null
+          gold_week_price?: number | null
           id?: string
           payment_methods?: NonNullable<Json>
           paystack_plan_code?: string | null
           premium_price?: number
           premium_price_monthly?: number | null
+          silver_week_price?: number | null
           updated_at?: string
         }
         Update: {
+          africa_discount_usd?: number | null
           country_prices?: Json | null
           created_at?: string
           currency?: string
           default_international_currency?: string | null
           default_international_price?: number | null
           enabled_countries?: Json | null
+          gold_price?: number | null
+          gold_week_price?: number | null
           id?: string
           payment_methods?: NonNullable<Json>
           paystack_plan_code?: string | null
           premium_price?: number
           premium_price_monthly?: number | null
+          silver_week_price?: number | null
           updated_at?: string
         }
         Relationships: []
@@ -3284,6 +3335,7 @@ export type Database = {
       user_subscriptions: {
         Row: {
           auto_renew: boolean | null
+          billing_period: string
           country: string | null
           created_at: string
           expires_at: string | null
@@ -3291,6 +3343,7 @@ export type Database = {
           id: string
           is_trial: boolean
           latest_receipt_data: string | null
+          legacy_unlimited: boolean
           next_billing_date: string | null
           original_transaction_id: string | null
           payment_attempts: number | null
@@ -3299,12 +3352,14 @@ export type Database = {
           provider_transaction_id: string | null
           starts_at: string
           status: string
+          tier: string
           updated_at: string
           user_id: string
         }
         ComputedFields: never
         Insert: {
           auto_renew?: boolean | null
+          billing_period?: string
           country?: string | null
           created_at?: string
           expires_at?: string | null
@@ -3312,6 +3367,7 @@ export type Database = {
           id?: string
           is_trial?: boolean
           latest_receipt_data?: string | null
+          legacy_unlimited?: boolean
           next_billing_date?: string | null
           original_transaction_id?: string | null
           payment_attempts?: number | null
@@ -3320,11 +3376,13 @@ export type Database = {
           provider_transaction_id?: string | null
           starts_at?: string
           status?: string
+          tier?: string
           updated_at?: string
           user_id: string
         }
         Update: {
           auto_renew?: boolean | null
+          billing_period?: string
           country?: string | null
           created_at?: string
           expires_at?: string | null
@@ -3332,6 +3390,7 @@ export type Database = {
           id?: string
           is_trial?: boolean
           latest_receipt_data?: string | null
+          legacy_unlimited?: boolean
           next_billing_date?: string | null
           original_transaction_id?: string | null
           payment_attempts?: number | null
@@ -3340,6 +3399,7 @@ export type Database = {
           provider_transaction_id?: string | null
           starts_at?: string
           status?: string
+          tier?: string
           updated_at?: string
           user_id?: string
         }
@@ -3613,6 +3673,23 @@ export type Database = {
         Returns: undefined
       }
       admin_user_activity: { Args: { p_user_id: string }; Returns: Json }
+      admin_users_without_photos: {
+        Args: { p_limit?: number; p_offset?: number; p_search?: string }
+        Returns: {
+          account_status: string
+          country: string
+          created_at: string
+          email: string
+          first_name: string
+          id: string
+          is_archived: boolean
+          last_name: string
+          last_seen: string
+          reason: string
+          removed_count: number
+          total_count: number
+        }[]
+      }
       approve_image: {
         Args: { admin_notes?: string; image_id: string }
         Returns: boolean
@@ -3828,6 +3905,8 @@ export type Database = {
         }
         Returns: number
       }
+      daily_swipe_cap: { Args: { p_user: string }; Returns: number }
+      daily_undo_cap: { Args: { p_user: string }; Returns: number }
       delete_match_with_chats: {
         Args: { match_id_param: string }
         Returns: undefined
@@ -4426,6 +4505,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      has_unlimited_swipes: { Args: { p_user: string }; Returns: boolean }
       icebreaker_is_premium: { Args: { p_user: string }; Returns: boolean }
       icebreaker_limits: { Args: Record<PropertyKey, never>; Returns: Json }
       icebreaker_photos: { Args: { p_user: string }; Returns: string[] }
@@ -4485,6 +4565,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_gold_member: { Args: { p_user: string }; Returns: boolean }
       kick_notification_worker: {
         Args: { p_function: string }
         Returns: undefined
@@ -4529,6 +4610,7 @@ export type Database = {
           liked_at: string
         }[]
       }
+      likers_visible_cap: { Args: { p_user: string }; Returns: number }
       mark_match_messages_read: {
         Args: { p_match_id: string }
         Returns: undefined
@@ -4691,6 +4773,7 @@ export type Database = {
       }
       push_name: { Args: { p: string }; Returns: string }
       push_place: { Args: { p: string }; Returns: string }
+      queue_hidden_ids: { Args: { p_viewer: string }; Returns: string[] }
       recommendation_compat_score: {
         Args: {
           p_c_favorites: Json
