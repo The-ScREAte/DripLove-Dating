@@ -800,7 +800,9 @@
       "boostAny": "{{count}} min, quando quiser",
       "latest": "Últimos {{count}}",
       "countriesN": "{{count}} extra",
-      "yes": "Sim"
+      "yes": "Sim",
+      "mid": "Média",
+      "high": "Alta"
     },
     "already": {
       "gold": "Você está no Gold",

@@ -731,7 +731,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
       { key: 'boost', name: t('premium.features.boost.name', 'Boost'), free: boost(FREE_BOOST_MIN, false), silver: boost(SILVER_BOOST_MIN, true), gold: boost(GOLD_BOOST_MIN, true), icon: Zap },
       { key: 'hellos', name: t('premium.compare.hellosName', 'Hellos'), free: perWeek(FREE_HELLOS), silver: perWeek(SILVER_HELLOS), gold: perWeek(GOLD_HELLOS), icon: MessageCircleHeart },
       { key: 'countries', name: name('premium.features.unlockCountries.name', 'Extra countries'), free: '-', silver: extra(SILVER_COUNTRIES), gold: extra(GOLD_COUNTRIES), icon: Globe },
-      { key: 'priority', name: t('premium.compare.priorityName', 'Priority'), free: '-', silver: '-', gold: t('premium.compare.yes', 'Yes'), icon: Crown },
+      { key: 'priority', name: t('premium.compare.priorityName', 'Priority'), free: '-', silver: t('premium.compare.mid', 'Mid'), gold: t('premium.compare.high', 'High'), icon: Crown },
     ];
   }, [t, english]);
 

@@ -1155,7 +1155,9 @@
       "boostAny": "{{count}} min, cuando quieras",
       "latest": "Últimos {{count}}",
       "countriesN": "{{count}} extra",
-      "yes": "Sí"
+      "yes": "Sí",
+      "mid": "Media",
+      "high": "Alta"
     },
     "already": {
       "gold": "Estás en Gold",

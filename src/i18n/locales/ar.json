@@ -809,7 +809,9 @@
       "boostAny": "{{count}} د، في أي وقت",
       "latest": "آخر {{count}}",
       "countriesN": "{{count}} إضافية",
-      "yes": "نعم"
+      "yes": "نعم",
+      "mid": "متوسطة",
+      "high": "عالية"
     },
     "already": {
       "gold": "أنت على Gold",

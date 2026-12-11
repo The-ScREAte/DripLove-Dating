@@ -801,7 +801,9 @@
       "boostAny": "Dakika {{count}}, wakati wowote",
       "latest": "{{count}} wa hivi karibuni",
       "countriesN": "{{count}} za ziada",
-      "yes": "Ndiyo"
+      "yes": "Ndiyo",
+      "mid": "Wastani",
+      "high": "Juu"
     },
     "already": {
       "gold": "Uko kwenye Gold",

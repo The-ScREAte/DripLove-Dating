@@ -1,4 +1,4 @@
-import { Heart, RotateCcw, Users, Globe, Circle, SlidersHorizontal, Zap, Sparkles, Crown } from 'lucide-react';
+import { Heart, RotateCcw, Users, Globe, SlidersHorizontal, Zap, Sparkles, Crown } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import {
   GOLD_BOOST_MIN, GOLD_COUNTRIES, GOLD_HELLOS, SILVER_BOOST_MIN, SILVER_COUNTRIES, SILVER_HELLOS, SILVER_LIKERS, SILVER_SWIPES, SILVER_UNDOS,
@@ -17,7 +17,7 @@ export const unlockedFeaturesFor = (tier: BoughtTier): Array<{ name: string; ico
         { name: `${GOLD_BOOST_MIN}-min Boost, any time`, icon: Zap },
         { name: `${GOLD_HELLOS} hellos a week`, icon: Sparkles },
         { name: `${GOLD_COUNTRIES} extra countries`, icon: Globe },
-        { name: 'Priority placement', icon: Crown },
+        { name: 'High priority placement', icon: Crown },
         { name: 'Circle Up and filters', icon: SlidersHorizontal },
       ]
     : [
@@ -27,8 +27,8 @@ export const unlockedFeaturesFor = (tier: BoughtTier): Array<{ name: string; ico
         { name: `${SILVER_BOOST_MIN}-min Boost, any time`, icon: Zap },
         { name: `${SILVER_HELLOS} hellos a week`, icon: Sparkles },
         { name: `${SILVER_COUNTRIES} extra countries`, icon: Globe },
-        { name: 'Circle Up', icon: Circle },
-        { name: 'Filtered search', icon: SlidersHorizontal },
+        { name: 'Mid priority placement', icon: Crown },
+        { name: 'Circle Up and filters', icon: SlidersHorizontal },
       ];
 
 /** Countries the tier can pick (for the "Explore overseas" line). */

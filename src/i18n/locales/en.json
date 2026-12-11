@@ -797,7 +797,9 @@
       "boostAny": "{{count}} min, anytime",
       "latest": "Latest {{count}}",
       "countriesN": "{{count}} extra",
-      "yes": "Yes"
+      "yes": "Yes",
+      "mid": "Mid",
+      "high": "High"
     },
     "already": {
       "gold": "You're on Gold",

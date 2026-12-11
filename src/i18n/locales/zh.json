@@ -799,7 +799,9 @@
       "boostAny": "{{count}} 分钟，随时",
       "latest": "最近 {{count}} 位",
       "countriesN": "额外 {{count}} 个",
-      "yes": "是"
+      "yes": "是",
+      "mid": "中",
+      "high": "高"
     },
     "already": {
       "gold": "您当前是 Gold",
