@@ -146,8 +146,8 @@ const getText = (node: React.ReactNode): string => {
   return ""
 }
 
-const shouldShowToast = (props: Toast): boolean => {
-  // Always allow explicit destructive variant (errors)
+export const shouldShowToast = (props: Toast): boolean => {
+  // An error the member has to know about (an action failed): always.
   if (props.variant === "destructive") return true
 
   // The admin area needs every confirmation ("Saved", "Match created", "User deleted"); the quiet filter
@@ -158,15 +158,18 @@ const shouldShowToast = (props: Toast): boolean => {
   const description = getText(props.description).toLowerCase()
   const text = `${title} ${description}`.trim()
 
-  // Allow payment success messaging
-  if (/(payment|premium|subscription|purchase|iap|in[-\s]?app|upgrade)/i.test(text)) return true
+  // The app is kept quiet: a plain confirmation ("Saved", "Updated", "Premium is back on", "Welcome to Premium") is never a
+  // toast - the screen itself already shows the change. What is left is only what a member must know:
+  //   1. money: a payment / purchase / subscription / store problem (or a purchase that is safe but waiting)
+  //   2. security: the session or sign-in
+  //   3. a real failure that was not marked as an error
+  const money = /(payment|purchase|subscription|billing|charged|restore|app store|google play|premium)/.test(text)
+  const moneyProblem = /(couldn't|could not|can't|failed|unable|unavailable|safe|linked|paused|problem|issue|try again|expired|taking longer|confirm|not available)/.test(text)
+  if (money && moneyProblem) return true
+  if (/(session expired|signed out|sign in again|please sign in|log in again|linked to another account)/.test(text)) return true
+  if (/(couldn't|could not|can't|cannot|failed|failure|unable|denied|timed out|timeout)/.test(text)) return true
 
-  // Allow warnings and errors even if variant wasn't set
-  if (/(warning|warn|error|failed|failure|unable|cannot|can't|invalid|missing|denied|expired|timeout|not found)/i.test(text)) {
-    return true
-  }
-
-  // Suppress all other success/info toasts
+  // Everything else (successes, tips, welcomes, refreshed, copied, saved ...): not shown.
   return false
 }
 

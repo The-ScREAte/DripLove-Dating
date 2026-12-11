@@ -111,7 +111,8 @@ describe('buildDripLoveHtml', () => {
       preheader: 'Open DripLove to see who is interested.',
       unsubscribeUrl: 'https://x/u?e=a&t=b',
     });
-    expect(html).toContain('driplove-logo.png');
+    expect(html).toContain('driplove-heart.png'); // the current logo, in its own proportions
+    expect(html).not.toContain('driplove-logo.png');
     expect(html).toContain('<p>Body</p>');
     expect(html).toContain('Open DripLove to see who is interested.');
     expect(html).toContain('href="https://x/u?e=a&amp;t=b"');

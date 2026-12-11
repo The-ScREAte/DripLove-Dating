@@ -6,6 +6,8 @@ import { RealtimeChannel } from '@supabase/supabase-js';
 
 import { uniqueTopic } from '@/utils/realtime';
 import { thumbnailUrlFor } from '@/utils/photoThumbnails';
+import { CHAT_ONLINE_WINDOW_MS, isRecentlyOnline } from '@/utils/onlineStatus';
+import { haptic, playSfx } from '@/lib/feel';
 export interface NotificationPayload {
   title: string;
   body: string;
@@ -252,19 +254,77 @@ const reducedMotion = (): boolean => {
 
 let activeBanner: { el: HTMLElement; dismiss: (how?: 'up' | 'left' | 'right' | 'fade') => void } | null = null;
 
-const bannerLeading = (type: string | undefined, data: Record<string, unknown>): HTMLElement => {
-  const box = document.createElement('div');
-  Object.assign(box.style, {
-    width: '40px', height: '40px', borderRadius: '50%', flex: '0 0 auto', overflow: 'hidden',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    background: 'linear-gradient(135deg, #ec4899 0%, #a855f7 100%)',
+const BRAND_HEART = '/driplove-heart.png';
+const RING = 2;
+
+/**
+ * The banner's picture: the person's photo in a pink-to-purple ring (with a green dot when they are active right now), or
+ * the DripLove heart when the notification is not about a person. `setActive` is called when presence is known.
+ */
+const bannerLeading = (type: string | undefined, data: Record<string, unknown>): { el: HTMLElement; setActive: (on: boolean) => void } => {
+  const size = 52;
+  const wrap = document.createElement('div');
+  Object.assign(wrap.style, { position: 'relative', width: `${size}px`, height: `${size}px`, flex: '0 0 auto' });
+
+  const ring = document.createElement('div');
+  Object.assign(ring.style, {
+    width: '100%', height: '100%', borderRadius: '50%', boxSizing: 'border-box', padding: `${RING}px`,
+    background: 'linear-gradient(135deg, #f472b6 0%, #ec4899 45%, #a855f7 100%)',
   });
-  const icon = () => {
-    box.replaceChildren();
+  const face = document.createElement('div');
+  Object.assign(face.style, {
+    width: '100%', height: '100%', borderRadius: '50%', overflow: 'hidden', boxSizing: 'border-box',
+    border: '2px solid #14111a', background: '#241a2e', display: 'flex', alignItems: 'center', justifyContent: 'center',
+  });
+  ring.appendChild(face);
+  wrap.appendChild(ring);
+
+  // green "active now" dot: top-left, on the photo's ring
+  const dot = document.createElement('span');
+  Object.assign(dot.style, {
+    position: 'absolute', left: '-1px', top: '-1px', width: '15px', height: '15px', borderRadius: '50%',
+    background: '#22c55e', border: '3px solid #14111a', boxSizing: 'border-box', display: 'none',
+    boxShadow: '0 0 8px rgba(34, 197, 94, 0.6)',
+  });
+  dot.setAttribute('aria-hidden', 'true');
+  wrap.appendChild(dot);
+  const setActive = (on: boolean) => { dot.style.display = on ? 'block' : 'none'; };
+
+  // the DripLove heart, small, attached to the photo's bottom-right corner (a person's photo only; the heart itself is the
+  // picture when the notification is not about a person)
+  const addLogoBadge = () => {
+    const badge = document.createElement('span');
+    Object.assign(badge.style, {
+      position: 'absolute', right: '-3px', bottom: '-3px', width: '22px', height: '22px', borderRadius: '50%',
+      background: '#14111a', border: '2px solid #14111a', boxSizing: 'border-box',
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      boxShadow: '0 1px 4px rgba(0, 0, 0, 0.5)',
+    });
+    const heart = document.createElement('img');
+    heart.alt = '';
+    heart.src = BRAND_HEART;
+    Object.assign(heart.style, { width: '14px', height: 'auto', display: 'block' });
+    badge.appendChild(heart);
+    wrap.appendChild(badge);
+    return badge;
+  };
+
+  const brand = () => {
+    face.replaceChildren();
+    const img = document.createElement('img');
+    img.alt = '';
+    img.decoding = 'async';
+    img.src = BRAND_HEART;
+    Object.assign(img.style, { width: '30px', height: 'auto', display: 'block', filter: 'drop-shadow(0 1px 3px rgba(0,0,0,0.4))' });
+    face.appendChild(img);
+  };
+  const glyph = (kind: BannerIcon) => {
+    face.replaceChildren();
+    face.style.background = 'linear-gradient(135deg, #ec4899 0%, #a855f7 100%)';
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', '20');
-    svg.setAttribute('height', '20');
+    svg.setAttribute('width', '22');
+    svg.setAttribute('height', '22');
     svg.setAttribute('fill', 'none');
     svg.setAttribute('stroke', '#fff');
     svg.setAttribute('stroke-width', '1.9');
@@ -272,32 +332,43 @@ const bannerLeading = (type: string | undefined, data: Record<string, unknown>):
     svg.setAttribute('stroke-linejoin', 'round');
     svg.setAttribute('aria-hidden', 'true');
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', BANNER_ICON_PATHS[bannerIconFor(type, data)]);
+    path.setAttribute('d', BANNER_ICON_PATHS[kind]);
     svg.appendChild(path);
-    box.appendChild(svg);
+    face.appendChild(svg);
   };
   const photo = typeof data.imageUrl === 'string' && /^https:\/\//.test(data.imageUrl) ? data.imageUrl : '';
   if (!photo) {
-    icon();
-    return box;
+    const kind = bannerIconFor(type, data);
+    // a boost, a game or a rejected photo keeps its own symbol; everything else wears the DripLove heart
+    if (kind === 'bolt' || kind === 'game' || kind === 'photo') glyph(kind); else brand();
+    return { el: wrap, setActive };
   }
-  // The small copy of the photo first (a 40px circle never needs the full ~1024px photo), then the photo
-  // itself (older uploads have no small copy), then the icon.
+  // The small copy of the photo first (a 52px circle never needs the full ~1024px photo), then the photo
+  // itself (older uploads have no small copy), then the DripLove heart.
   const sources = [thumbnailUrlFor(photo), photo].filter(Boolean);
   const img = document.createElement('img');
   img.alt = '';
   img.decoding = 'async';
   Object.assign(img.style, { width: '100%', height: '100%', objectFit: 'cover', display: 'block' });
   let i = 0;
+  const badge = addLogoBadge();
   img.onerror = () => {
     i += 1;
     if (i < sources.length) img.src = sources[i];
-    else icon();
+    else { badge.remove(); brand(); }
   };
   img.src = sources[0];
-  box.style.background = '#2a2a31';
-  box.appendChild(img);
-  return box;
+  face.appendChild(img);
+  return { el: wrap, setActive };
+};
+
+/** Who the notification is from (for the "active now" dot), when it is about a person. */
+const personIdOf = (data: Record<string, unknown>): string | null => {
+  for (const k of ['senderId', 'relatedUserId', 'profileId', 'userId']) {
+    const v = data[k];
+    if (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)) return v;
+  }
+  return null;
 };
 
 /** Shows the in-app banner. Exported for tests; the app calls it through showInAppNotification. */
@@ -328,22 +399,23 @@ export const showNotificationBanner = (
   Object.assign(card.style, {
     pointerEvents: 'auto', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', cursor: 'pointer',
     width: '100%', maxWidth: '440px', boxSizing: 'border-box',
-    display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 14px 10px 10px',
-    borderRadius: '18px', background: '#18181d', color: '#fff',
-    border: '1px solid rgba(255, 255, 255, 0.08)',
-    boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3)',
+    display: 'flex', alignItems: 'center', gap: '13px', padding: '11px 16px 11px 11px',
+    borderRadius: '24px', background: 'linear-gradient(135deg, #1d1425 0%, #14111a 100%)', color: '#fff',
+    border: '1px solid rgba(236, 72, 153, 0.32)',
+    boxShadow: '0 16px 40px rgba(0, 0, 0, 0.55), 0 6px 26px rgba(236, 72, 153, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.05)',
     transform: still ? 'none' : 'translateY(calc(-100% - 24px))', opacity: '0',
-    transition: still ? 'opacity 160ms linear' : 'transform 320ms cubic-bezier(0.2, 0.9, 0.25, 1), opacity 220ms ease-out',
+    transition: still ? 'opacity 160ms linear' : 'transform 340ms cubic-bezier(0.2, 0.9, 0.25, 1), opacity 220ms ease-out',
     willChange: 'transform, opacity',
     fontFamily: 'inherit',
   });
 
   const text = document.createElement('div');
   Object.assign(text.style, { minWidth: '0', flex: '1 1 auto' });
+
   const titleEl = document.createElement('div');
   titleEl.textContent = title || body;
   Object.assign(titleEl.style, {
-    fontSize: '14px', fontWeight: '600', lineHeight: '19px', letterSpacing: '-0.005em',
+    fontSize: '15.5px', fontWeight: '700', lineHeight: '20px', letterSpacing: '-0.01em',
     whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
   });
   text.appendChild(titleEl);
@@ -351,12 +423,27 @@ export const showNotificationBanner = (
     const bodyEl = document.createElement('div');
     bodyEl.textContent = body;
     Object.assign(bodyEl.style, {
-      fontSize: '13px', lineHeight: '18px', color: 'rgba(255, 255, 255, 0.7)', marginTop: '1px',
-      whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+      fontSize: '13.5px', lineHeight: '18px', color: 'rgba(255, 255, 255, 0.78)', marginTop: '2px',
+      display: '-webkit-box', WebkitLineClamp: '2', WebkitBoxOrient: 'vertical', overflow: 'hidden', whiteSpace: 'normal',
     });
     text.appendChild(bodyEl);
   }
-  card.append(bannerLeading(payload.type, data), text);
+  const leading = bannerLeading(payload.type, data);
+  card.append(leading.el, text);
+
+  // The green dot: only for notifications about a person, and only when their last activity was in the last few minutes.
+  const personId = personIdOf(data);
+  if (personId) {
+    void (async () => {
+      try {
+        const { data: row } = await supabase.from('profiles').select('last_login_at').eq('id', personId).maybeSingle();
+        const last = (row as { last_login_at?: string | null } | null)?.last_login_at;
+        if (isRecentlyOnline(last, CHAT_ONLINE_WINDOW_MS)) leading.setActive(true);
+      } catch {
+        // presence is a nicety: the banner is complete without it
+      }
+    })();
+  }
   wrap.appendChild(card);
   document.body.appendChild(wrap);
 
@@ -387,6 +474,9 @@ export const showNotificationBanner = (
     card.style.transform = still ? 'none' : 'translateY(0)';
     card.style.opacity = '1';
   }));
+  // a soft sound and a light tap as it lands (both respect the member's sound / haptics settings)
+  playSfx(payload.type === 'match' ? 'pop' : 'receive');
+  haptic('light');
   arm(BANNER_VISIBLE_MS);
 
   // Drag: up to put it away, sideways to flick it off; a still tap opens it.
@@ -795,7 +885,7 @@ class SupabasePushNotificationService {
       this.showInAppNotification({
         title: notification.title,
         body: notification.message,
-        data: { notificationId: notification.id, ...normalizeNotificationData(notification.data) },
+        data: { notificationId: notification.id, ...(notification.related_user_id ? { relatedUserId: notification.related_user_id } : {}), ...normalizeNotificationData(notification.data) },
         type: notification.type as 'match' | 'message' | 'like' | 'system' | 'admin'
       });
     }

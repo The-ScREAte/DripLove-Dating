@@ -27,7 +27,7 @@ export function Toaster() {
   const { toasts } = useToast()
 
   return (
-    <ToastProvider>
+    <ToastProvider duration={4000}>
       {toasts.map(function ({ id, title, description, action, ...props }) {
         return (
           // Toast adds toast-safe itself and merges a toast's own className (the upgrade toast's dark surface and
