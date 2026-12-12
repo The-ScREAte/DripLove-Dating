@@ -1,3 +1,4 @@
+import { isBuyableProduct } from '@/utils/storeOwnership';
 // Reads the free-trial length and post-trial price directly off the native
 // store's own offer data (cordova-plugin-purchase's `product.offers[].
 // pricingPhases[]`) instead of hardcoding a trial length anywhere - whatever
@@ -116,7 +117,7 @@ export const selectPurchasableProduct = <T extends PurchasableProductLike>(
 ): T | undefined => {
   const purchasable = productIds
     .map((id) => getProduct(id))
-    .filter((p): p is T => !!p && !!p.canPurchase);
+    .filter((p): p is T => isBuyableProduct(p));
   if (purchasable.length === 0) return undefined;
   return purchasable.find((p) => productHasFreeTrialOffer(p)) ?? purchasable[0];
 };

@@ -1,3 +1,4 @@
+import { readProductOwnership } from '@/utils/storeOwnership';
 import { PERIODS, PREMIUM_PLANS, planProductIds, type StorePlatform } from '@/constants/premiumPlans';
 
 type StoreProductLike = { canPurchase?: boolean; owned?: boolean; pricing?: { price?: string }; offers?: Array<{ pricingPhases?: Array<{ price?: string }> }> };
@@ -26,9 +27,13 @@ export function describeStorePlans(platform: StorePlatform | null): string[] {
         }
         if (!product) continue;
         const price = product.pricing?.price ?? product.offers?.[0]?.pricingPhases?.[0]?.price ?? '';
-        if (product.owned) state = `already owned by this account${price ? ` (${price})` : ''}`;
+        const tag = price ? ` (${price})` : '';
+        const receipts = readProductOwnership(id);
+        if (receipts?.owned) state = `held by this account until ${new Date(receipts.latestEndMs as number).toLocaleString()}${tag}`;
+        else if (receipts?.pending) state = `a purchase of it is still being processed${tag}`;
         else if (product.canPurchase) state = `buyable${price ? ` ${price}` : ''}`;
-        else state = `loaded${price ? ` (${price})` : ''}, but not buyable right now`;
+        else if (receipts && receipts.transactions > 0) state = `buyable${tag}; the store's own flag says ${product.owned ? 'owned' : 'not buyable'} but the receipts show${receipts.latestEndMs ? ` it ended ${new Date(receipts.latestEndMs).toLocaleDateString()}` : ' no active plan'} (ignored)`;
+        else state = `loaded${tag}, but not buyable right now`;
         break;
       }
       lines.push(`${label}: ${state}`);

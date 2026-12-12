@@ -230,7 +230,9 @@ describe('PremiumUpgrade: a member is never thrown off the page', () => {
 
 describe('PremiumUpgrade: what the store says the account owns', () => {
   const ownStore = (...ids: string[]) => {
-    (globalThis as unknown as { window: unknown }).window = { CdvPurchase: { store: { get: (id: string) => ({ owned: ids.includes(id) }) } } };
+    // the receipts on the phone: a transaction of each owned plan that ends in the future
+    const transactions = ids.map((id) => ({ products: [{ id }], expirationDate: new Date(Date.now() + 86_400_000) }));
+    (globalThis as unknown as { window: unknown }).window = { CdvPurchase: { store: { get: (id: string) => ({ owned: ids.includes(id) }), localReceipts: [{ transactions }] } } };
   };
   afterEach(() => {
     delete (globalThis as unknown as { window?: unknown }).window;
@@ -243,6 +245,16 @@ describe('PremiumUpgrade: what the store says the account owns', () => {
     const html = render();
     has(html, 'We found your Gold subscription', 'Restore', '$19.99'); // Silver monthly is still on offer
     lacks(html, '$34.99');
+  });
+
+  it('the store plugin says Gold monthly is owned but the receipts show it ended: no Restore card, every plan on offer (the false alarm)', () => {
+    platform.native = true;
+    platform.name = 'ios';
+    const id = 'com.driplove.dating.premium.monthlysub3';
+    (globalThis as unknown as { window: unknown }).window = { CdvPurchase: { store: { get: () => ({ owned: true }), localReceipts: [{ transactions: [{ products: [{ id }], expirationDate: new Date(Date.now() - 40 * 86_400_000) }, { products: [{ id }] }] }] } } };
+    const html = render();
+    lacks(html, 'We found your');
+    has(html, '$19.99', '$34.99');
   });
 
   it('nothing owned: no Restore card, every plan on offer', () => {
