@@ -20,6 +20,7 @@ import CurrentPlanView from '@/components/premium/CurrentPlanView';
 import { openStoreSubscriptionManagement } from '@/utils/manageSubscription';
 import { createAlreadyOwnedGuard, isAlreadyOwnedError } from '@/utils/purchaseErrors';
 import { readStoreOwnedPlans } from '@/utils/ownedProducts';
+import { describeStorePlans } from '@/utils/storeDiagnostics';
 import { countsAsConfirmed, shouldClosePremiumPage } from '@/utils/premiumPageClose';
 import { useMemberTier } from '@/hooks/useGoldMember';
 import PlanPicker from '@/components/premium/PlanPicker';
@@ -148,6 +149,9 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   const alreadyOwnedRef = useRef<() => void>(() => undefined);
   const alreadyOwnedGuardRef = useRef(createAlreadyOwnedGuard());
   const restoreRunningRef = useRef(false);
+  // Hidden status panel: tap the title five times (within 4 s) to see what the store gave the app for each plan.
+  const titleTaps = useRef<number[]>([]);
+  const [showStoreStatus, setShowStoreStatus] = useState(false);
   React.useEffect(() => {
     const timers = purchaseTimersRef.current;
     return () => {
@@ -930,7 +934,14 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
             <div className="text-center">
               <div className="flex items-center justify-center gap-2">
                 <Crown className={`h-5 w-5 ${theme.icon}`} aria-hidden="true" />
-                <h1 className="text-lg font-bold tracking-tight text-white">{t('premium.upgradeButton')}</h1>
+                <h1
+                  className="text-lg font-bold tracking-tight text-white"
+                  onClick={() => {
+                    const now = Date.now();
+                    titleTaps.current = [...titleTaps.current.filter((x) => now - x < 4000), now];
+                    if (titleTaps.current.length >= 5) { titleTaps.current = []; setShowStoreStatus((v) => !v); }
+                  }}
+                >{t('premium.upgradeButton')}</h1>
               </div>
               <p className={held ? 'mt-0.5 text-xs text-white/55' : 'mx-auto mt-1 max-w-[280px] text-[13px] italic leading-snug text-pink-100/75'}>{held ? t('premium.switch.subtitle', { defaultValue: "You're on {{plan}} · {{period}}", plan: heldTierName, period: periodName(held.period) }) : t('premium.heart', 'Invest in love, and love will find its way back to you.')}</p>
               {held && heldPlanDate && (
@@ -1026,6 +1037,14 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
               </button>
             )}
           </section>
+
+          {showStoreStatus && (
+            <div role="note" className="mt-2 rounded-lg border border-white/15 bg-white/[0.04] px-3 py-2 text-left text-[11px] leading-snug text-white/70">
+              <p className="mb-1 font-semibold text-white/85">Store status</p>
+              {describeStorePlans(isIosNative ? 'ios' : isAndroidNative ? 'android' : null).map((line) => <p key={line}>{line}</p>)}
+              <p className="mt-1 text-white/50">{`Member: ${memberTier.loaded ? (memberTier.premium ? `${memberTier.gold ? 'Gold' : memberTier.silver ? 'Silver' : 'Premium'} ${memberTier.period}, ${memberTier.status ?? 'active'}` : 'free') : 'loading'}`}</p>
+            </div>
+          )}
 
           {/* Call to action: right under the plans, compact */}
           <div className="prem-cta-wrap text-center">
