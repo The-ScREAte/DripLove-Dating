@@ -49,7 +49,7 @@ import ReportButton from './ReportButton';
 
 import { calculateProfileCompletion } from '@/utils/profileCompletion';
 import { openPremiumUpgrade, useIsPopupActive } from '@/popups';
-import { profileCrown } from '@/constants/premiumPlans';
+import { hasUpgradePath } from '@/constants/premiumPlans';
 import { useMemberTier } from '@/hooks/useGoldMember';
 import CollapsibleSection from './ui/CollapsibleSection';
 import { SECTION_ACCENTS } from './profile/sectionAccents';
@@ -128,7 +128,6 @@ interface ProfilePageProps {
 
 const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTerms, onShowPrivacy, isPremium, isActiveTab = true, profileTabSignal = 0, advertiseSignal = 0, verifySignal = 0, openSectionSignal = null }: ProfilePageProps) => {
   const profileTier = useMemberTier(currentUser?.id, isPremium);
-  const crownKind = profileCrown(isPremium, profileTier.loaded, profileTier.silver || profileTier.gold ? { plan: profileTier.gold ? 'gold' : 'silver', period: profileTier.period } : null, profileTier.expiresAt);
   const { t, i18n } = useTranslation();
   // Section titles in sentence case for English; other languages keep their translations.
   const isEnglish = (i18n.resolvedLanguage || i18n.language || 'en').toLowerCase().startsWith('en');
@@ -1233,7 +1232,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
                   crown then made subscribers briefly think they weren't. */}
               {/* A paid member keeps the crown for as long as there is a plan to move up to (Silver weekly/monthly, Gold weekly):
                   one tap opens the Premium page, which lists only the switches they can make. Gold monthly has none, so no crown. */}
-              {crownKind === 'switch' && (
+              {isPremium === true && profileTier.loaded && (profileTier.silver || profileTier.gold) && hasUpgradePath({ plan: profileTier.gold ? 'gold' : 'silver', period: profileTier.period }) && (
                 <Button variant="premium" size="iconSm"
                   onClick={() => openPremiumUpgrade({ plan: 'gold' })}
                   style={{ width: 36, height: 36, minWidth: 36, minHeight: 36, padding: 0, boxShadow: 'none' }}
@@ -1243,8 +1242,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
                   <Crown className="w-4 h-4" />
                 </Button>
               )}
-              {/* a plan whose end date has passed (still inside the short entitlement grace) is over: the normal crown */}
-              {crownKind === 'upgrade' && (
+              {isPremium === false && (
                 <Button variant="premium" size="iconSm"
                   onClick={() => openPremiumUpgrade()}
                   style={{ width: 36, height: 36, minWidth: 36, minHeight: 36, padding: 0, boxShadow: 'none' }}

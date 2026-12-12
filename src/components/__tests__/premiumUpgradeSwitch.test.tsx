@@ -18,28 +18,26 @@ vi.mock('react-i18next', () => ({
 }));
 vi.mock('@capacitor/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@capacitor/core')>();
-  return { ...actual, Capacitor: { ...actual.Capacitor, isNativePlatform: () => platform.native, getPlatform: () => platform.name } };
+  return { ...actual, Capacitor: { ...actual.Capacitor, isNativePlatform: () => false, getPlatform: () => 'web' } };
 });
-vi.mock('@capacitor/browser', () => ({ Browser: { open: vi.fn() } }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getSession: vi.fn(), getUser: vi.fn(), onAuthStateChange: vi.fn() }, from: vi.fn(), functions: { invoke: vi.fn() } } }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }), toast: vi.fn() }));
 vi.mock('@/popups/hooks', () => ({ usePopupBusy: vi.fn() }));
-vi.mock('@/utils/iap', () => ({ isIOS: () => platform.name === 'ios', isNativeApp: () => platform.native }));
+vi.mock('@/utils/iap', () => ({ isIOS: () => false, isNativeApp: () => false }));
 vi.mock('../../iap', () => ({ buyPlan: vi.fn(), restorePurchases: vi.fn() }));
-vi.mock('../../iap-google', () => ({ buyGooglePlan: vi.fn(), canUseGoogleIAP: () => false, restoreGooglePurchases: vi.fn(), isAndroid: () => platform.name === 'android', getGoogleProducts: vi.fn(() => []) }));
+vi.mock('../../iap-google', () => ({ buyGooglePlan: vi.fn(), canUseGoogleIAP: () => false, restoreGooglePurchases: vi.fn(), isAndroid: () => false, getGoogleProducts: vi.fn(() => []) }));
 vi.mock('../PaystackPaymentModal', () => ({ default: () => null }));
 vi.mock('@/hooks/usePricingConfig', () => ({ usePricingConfig: () => ({ loading: false, displayPrice: '$19.99', price: 19.99 }) }));
 vi.mock('@/hooks/useFreeTrialOffer', () => ({ useFreeTrialOffer: () => ({ eligibleForTrial: false, offerInfo: { hasFreeTrial: false, trialDays: null, trialPeriodLabel: '', priceAfterTrial: null } }) }));
 vi.mock('@/services/exchangeRateService', () => ({ convertCurrency: vi.fn() }));
 
-const platform = vi.hoisted(() => ({ native: false, name: 'web' as 'web' | 'ios' | 'android' }));
 const state = vi.hoisted(() => ({
   tier: { loaded: true, premium: false, gold: false, silver: false, unlimited: false, legacy: false, period: 'month', expiresAt: null, status: null } as Record<string, unknown>,
   offers: null as unknown,
   subscriptionLoading: false,
 }));
 vi.mock('@/hooks/useGoldMember', () => ({ useMemberTier: () => state.tier }));
-vi.mock('@/hooks/usePlanOffers', () => ({ usePlanOffers: () => state.offers, requestPlanOffersRefresh: vi.fn() }));
+vi.mock('@/hooks/usePlanOffers', () => ({ usePlanOffers: () => state.offers }));
 vi.mock('@/hooks/useEnhancedSubscription', () => ({
   useEnhancedSubscription: () => ({ isPremium: !!state.tier.premium, subscriptionStatus: null, loading: state.subscriptionLoading, refetch: vi.fn() }),
 }));
@@ -59,7 +57,7 @@ const summarise = (period: PremiumPeriod): PlanOffers => ({ offers: { silver: of
 const allPrices = (ready = true): PeriodOffers => ({ byPeriod: { week: summarise('week'), month: summarise('month') }, periods: ['month', 'week'], saving: {}, ready });
 
 const member = (plan: 'silver' | 'gold', period: PremiumPeriod, status = 'active') => ({
-  loaded: true, premium: true, gold: plan === 'gold', silver: plan === 'silver', unlimited: plan === 'gold', legacy: false, period, expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(), status,
+  loaded: true, premium: true, gold: plan === 'gold', silver: plan === 'silver', unlimited: plan === 'gold', legacy: false, period, expiresAt: '2027-01-10T10:00:00.000Z', status,
 });
 
 const render = () => renderToStaticMarkup(<PremiumUpgrade currentUser={{ id: 'user-1' }} onClose={vi.fn()} />);
@@ -67,8 +65,6 @@ const has = (html: string, ...texts: string[]) => texts.forEach((x) => expect(ht
 const lacks = (html: string, ...texts: string[]) => texts.forEach((x) => expect(html).not.toContain(x));
 
 beforeEach(() => {
-  platform.native = false;
-  platform.name = 'web';
   state.offers = allPrices();
   state.subscriptionLoading = false;
   state.tier = { loaded: true, premium: false, gold: false, silver: false, unlimited: false, legacy: false, period: 'month', expiresAt: null, status: null };
@@ -102,66 +98,18 @@ describe('PremiumUpgrade: which plans a member is offered', () => {
     lacks(html, '$7.99');
   });
 
-  it('Gold monthly running: a calm "highest plan" screen (never an empty page)', () => {
+  it('Gold monthly: nothing to buy, the page renders nothing (it closes itself)', () => {
     state.tier = member('gold', 'month');
-    const html = render();
-    expect(html).not.toBe('');
-    has(html, 'Your plan', 'You&#x27;re on Gold · Monthly', 'Renews on', 'You&#x27;re on our highest plan.', 'Close');
-    lacks(html, 'Try again', 'Switch to');
+    expect(render()).toBe('');
   });
 
-  it('Gold weekly running but the store offers nothing to switch to: "can\'t be loaded" with Try again, Manage subscription and Close', () => {
-    platform.native = true;
-    platform.name = 'ios';
-    state.tier = member('gold', 'week');
-    state.offers = { ...allPrices(), byPeriod: { week: { offers: {}, canChoose: false, only: null }, month: { offers: {}, canChoose: false, only: null } } };
-    const html = render();
-    has(html, 'You&#x27;re on Gold · Weekly', 'Renews on', 'Other plans can&#x27;t be loaded from the App Store right now.', 'Try again', 'Manage subscription', 'Close');
-    lacks(html, 'highest plan', 'Switch to');
-  });
-
-  it('on Android the message names Google Play', () => {
-    platform.native = true;
-    platform.name = 'android';
-    state.tier = member('silver', 'month');
-    state.offers = { ...allPrices(), byPeriod: { week: { offers: {}, canChoose: false, only: null }, month: { offers: {}, canChoose: false, only: null } } };
-    has(render(), 'Google Play right now.', 'Manage subscription');
-  });
-
-  it('on the web there is no store to manage: Try again and Close only', () => {
-    state.tier = member('gold', 'week');
-    state.offers = { ...allPrices(), byPeriod: { week: { offers: {}, canChoose: false, only: null }, month: { offers: {}, canChoose: false, only: null } } };
-    const html = render();
-    has(html, 'Try again', 'Close');
-    lacks(html, 'Manage subscription');
-  });
-
-  it('Gold monthly does NOT decide before the prices have loaded, nor before the plan is known', () => {
+  it('Gold monthly does NOT close before the prices have loaded, nor before the plan is known', () => {
     state.tier = member('gold', 'month');
     state.offers = allPrices(false);
-    let html = render();
-    lacks(html, 'highest plan');
-    has(html, 'Loading plans');
+    expect(render()).not.toBe('');
     state.offers = allPrices(true);
     state.tier = { ...member('gold', 'month'), loaded: false };
-    html = render();
-    lacks(html, 'highest plan');
-  });
-
-  it('an ENDED Gold weekly (end date passed, still inside the entitlement grace) is offered everything, including Gold weekly, and nothing closes', () => {
-    state.tier = { ...member('gold', 'week', 'cancelled'), expiresAt: new Date(Date.now() - 14 * 60_000).toISOString() };
-    const html = render();
-    expect(html).not.toBe('');
-    lacks(html, "You&#x27;re on", 'Switch to', 'highest plan', 'be loaded');
-    has(html, '$34.99', '$19.99', 'Weekly', 'Monthly'); // both tiers, both periods
-    // the weekly tab has Gold weekly again
-    state.tier = { ...member('gold', 'week', 'cancelled'), expiresAt: new Date(Date.now() - 14 * 60_000).toISOString() };
-    expect(render()).toContain('Continue with Gold');
-  });
-
-  it('a plan with no end date is not treated as ended', () => {
-    state.tier = { ...member('gold', 'month'), expiresAt: null };
-    has(render(), 'highest plan');
+    expect(render()).not.toBe('');
   });
 
   it('a cancelled plan that still runs gets the same options as a renewing one (Silver monthly: Gold monthly only), and still says when it ends', () => {
@@ -171,26 +119,9 @@ describe('PremiumUpgrade: which plans a member is offered', () => {
     lacks(html, 'Renews on', '$19.99', 'Weekly</button>'); // no cheaper or same plan; the weekly tab has nothing to offer
   });
 
-  it('a legacy "Premium" member (no Silver / Gold plan) gets the calm "You\'re on Premium" screen, not a close', () => {
+  it('a legacy "Premium" member (no Silver / Gold plan) has nothing to buy: the page renders nothing', () => {
     state.tier = { ...member('silver', 'month'), silver: false, gold: false, legacy: true, unlimited: true };
-    const html = render();
-    has(html, 'You&#x27;re on Premium', 'Everything in Premium is unlocked.', 'Close');
-    lacks(html, 'Try again');
-  });
-
-  it('the page never renders an empty string for a member who opened it', () => {
-    const everyone: Array<Record<string, unknown>> = [
-      member('silver', 'week'), member('silver', 'month'), member('gold', 'week'), member('gold', 'month'),
-      member('gold', 'month', 'cancelled'), { ...member('gold', 'month'), silver: false, gold: false, legacy: true },
-      { ...member('gold', 'week'), expiresAt: new Date(Date.now() - 60_000).toISOString() },
-    ];
-    for (const tier of everyone) {
-      for (const offers of [allPrices(), { ...allPrices(), byPeriod: { week: { offers: {}, canChoose: false, only: null }, month: { offers: {}, canChoose: false, only: null } } }]) {
-        state.tier = tier;
-        state.offers = offers;
-        expect(render()).not.toBe('');
-      }
-    }
+    expect(render()).toBe('');
   });
 
   it('the comparison shows the plan they hold on the left instead of Free', () => {

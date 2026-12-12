@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PERIOD, DEFAULT_PLAN_ID, GOLD_PERKS, PREMIUM_PLANS, SAMPLE_PRICE_USD, allProductIds, formatMicros, monthlySavingPercent,
-  canSwitchTo, hasUpgradePath, planHasEnded, profileCrown, isPlanOffered, perDayMicros, periodForProductId, planForProductId, planProductIds,
+  canSwitchTo, hasUpgradePath, isPlanOffered, perDayMicros, periodForProductId, planForProductId, planProductIds,
   type HeldPlan, type PremiumPeriod, type PremiumPlanId,
 } from '../premiumPlans';
 
@@ -145,47 +145,5 @@ describe('the Profile upgrade crown (hasUpgradePath)', () => {
 
   it('a member with no paid plan always has somewhere to go', () => {
     expect(hasUpgradePath(null)).toBe(true);
-  });
-});
-
-describe('planHasEnded', () => {
-  const now = Date.parse('2026-12-11T12:00:00Z');
-  it('a past end date is ended, even by a minute', () => {
-    expect(planHasEnded('2026-12-11T11:46:00Z', now)).toBe(true);
-    expect(planHasEnded('2026-12-11T11:59:00Z', now)).toBe(true);
-    expect(planHasEnded('2026-12-11T12:00:00Z', now)).toBe(true);
-  });
-  it('a future end date is not ended', () => {
-    expect(planHasEnded('2026-12-11T12:00:01Z', now)).toBe(false);
-    expect(planHasEnded('2027-01-10T10:00:00Z', now)).toBe(false);
-  });
-  it('no end date, or one that cannot be read, is not ended', () => {
-    expect(planHasEnded(null, now)).toBe(false);
-    expect(planHasEnded(undefined, now)).toBe(false);
-    expect(planHasEnded('', now)).toBe(false);
-    expect(planHasEnded('not a date', now)).toBe(false);
-  });
-  it('uses the real clock when none is given', () => {
-    expect(planHasEnded(new Date(Date.now() - 1000).toISOString())).toBe(true);
-    expect(planHasEnded(new Date(Date.now() + 60_000).toISOString())).toBe(false);
-  });
-});
-
-describe('profileCrown', () => {
-  const future = new Date(Date.now() + 86_400_000).toISOString();
-  const past = new Date(Date.now() - 14 * 60_000).toISOString();
-  it('a free member (or one whose plan ended, even inside the entitlement grace) sees the normal upgrade crown', () => {
-    expect(profileCrown(false, true, null, null)).toBe('upgrade');
-    expect(profileCrown(true, true, { plan: 'gold', period: 'week' }, past)).toBe('upgrade');
-  });
-  it('a paid member who can still move up sees the switch crown; Gold monthly sees none', () => {
-    expect(profileCrown(true, true, { plan: 'silver', period: 'week' }, future)).toBe('switch');
-    expect(profileCrown(true, true, { plan: 'gold', period: 'week' }, future)).toBe('switch');
-    expect(profileCrown(true, true, { plan: 'gold', period: 'month' }, future)).toBeNull();
-  });
-  it('nothing while premium or the plan is still loading, and nothing for a legacy Premium member', () => {
-    expect(profileCrown(undefined, true, null, null)).toBeNull();
-    expect(profileCrown(true, false, null, null)).toBeNull();
-    expect(profileCrown(true, true, null, future)).toBeNull();
   });
 });
