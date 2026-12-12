@@ -112,11 +112,11 @@ describe('PremiumUpgrade: which plans a member is offered', () => {
     expect(render()).not.toBe('');
   });
 
-  it('a cancelled plan that still runs is offered everything except itself (monthly tab: Gold only; weekly tab exists again)', () => {
+  it('a cancelled plan that still runs gets the same options as a renewing one (Silver monthly: Gold monthly only), and still says when it ends', () => {
     state.tier = member('silver', 'month', 'cancelled');
     const html = render();
-    has(html, 'Ends on', '$34.99', 'Weekly</button>', 'Monthly</button>');
-    lacks(html, 'Renews on', '$19.99'); // Silver monthly, the plan they hold, is not offered again
+    has(html, 'Ends on', '$34.99');
+    lacks(html, 'Renews on', '$19.99', 'Weekly</button>'); // no cheaper or same plan; the weekly tab has nothing to offer
   });
 
   it('a legacy "Premium" member (no Silver / Gold plan) has nothing to buy: the page renders nothing', () => {

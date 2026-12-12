@@ -112,9 +112,17 @@ describe('which plans a member may switch to', () => {
     expect(offeredTo(null, false)).toHaveLength(4);
   });
 
-  it('cancelled but still running: everything except the exact plan held', () => {
-    expect(offeredTo({ plan: 'gold', period: 'month' }, false)).toEqual(['silver week', 'gold week', 'silver month']);
+  it('cancelled but still running: the SAME switches as a renewing member (a cheaper plan would not start until the end on iOS, and drop the tier at once on Android)', () => {
+    for (const [plan, period] of PLANS) {
+      const held = { plan, period } as HeldPlan;
+      expect(offeredTo(held, false)).toEqual(offeredTo(held, true));
+    }
+    expect(offeredTo({ plan: 'gold', period: 'month' }, false)).toEqual([]);
     expect(offeredTo({ plan: 'silver', period: 'week' }, false)).toEqual(['gold week', 'silver month', 'gold month']);
+  });
+
+  it('once the plan has ended there is no held plan, so everything is offered again', () => {
+    expect(offeredTo(null, false)).toHaveLength(4);
   });
 
   it('every switch it allows ranks higher in the App Store group (Gold Monthly > Silver Monthly > Gold Weekly > Silver Weekly), so Apple applies it at once', () => {

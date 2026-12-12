@@ -789,6 +789,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   // A member who is already on the top plan has nothing to buy here (no "You're on ..." page): the page simply closes. It waits
   // while a purchase or a restore is still finishing, so it never closes under the "what's unlocked" page that follows one.
   // It also waits for the member's plan AND the prices: closing earlier hid the Gold upgrade from a Silver member whose prices were still loading.
+  // A paid member whose plan has not loaded yet: show the placeholder, not every plan (they might see a switch they cannot make).
+  const planPending = paidNow && !memberTier.loaded;
   const nothingToBuy = !subscriptionLoading && memberTier.loaded && allOffers.ready && paidNow && !showPaymentModal && (held ? visiblePeriods.length === 0 : true);
   const purchaseBusy = iapLoading || googleIapLoading || restoreLoading || loading;
   React.useEffect(() => {
@@ -867,7 +869,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
             {visiblePeriods.length > 1 && (
               <PeriodToggle periods={visiblePeriods} selected={period} onSelect={setChosenPeriod} saving={allOffers.saving[activePlan] ?? null} tone={activePlan} disabled={iapLoading || googleIapLoading} />
             )}
-            {!allOffers.ready ? (
+            {!allOffers.ready || planPending ? (
               // the price list is still being read: a quiet placeholder, never a half-built plan card
               <div className="space-y-2" aria-busy="true" aria-label={t('premium.plans.loading', 'Loading plans')}>
                 <div className="h-8 animate-pulse rounded-full bg-white/[0.06]" />
@@ -908,7 +910,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
               variant="premium"
               className={`dl-cta-shine relative h-12 min-h-0 w-full overflow-hidden text-[15px] ${theme.cta}`}
               onClick={handleUpgrade}
-              disabled={iapLoading || googleIapLoading || !allOffers.ready}
+              disabled={iapLoading || googleIapLoading || !allOffers.ready || planPending}
             >
               {purchaseBusy ? <LoaderCircle className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" /> : <Crown className="mr-2 h-4 w-4" aria-hidden="true" />}
               {purchaseBusy ? 'Processing your purchase…' : headerTrialEligible

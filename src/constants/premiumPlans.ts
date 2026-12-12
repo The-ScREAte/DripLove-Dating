@@ -114,15 +114,14 @@ export const canSwitchTo = (held: HeldPlan, plan: PremiumPlanId, period: Premium
   PERIOD_RANK[period] > PERIOD_RANK[held.period] || (period === held.period && TIER_RANK[plan] > TIER_RANK[held.plan]);
 
 /**
- * Is this plan on offer to this member? No paid plan: everything. A plan that was cancelled but is still running
- * (`renewing` false): everything except the exact plan they hold (buying it again would change nothing; the others start
- * a new subscription). A renewing plan: only the allowed switches (canSwitchTo).
+ * Is this plan on offer to this member? No paid plan (never had one, or it has ended): everything. A paid plan: only the
+ * allowed switches (canSwitchTo), whether it is renewing or was cancelled but still runs. A cancelled member gets the SAME
+ * options on purpose: moving to a cheaper plan only starts when the current one ends on iOS (the app would report a payment
+ * and wait for a plan that is not active yet) and drops the member's tier at once on Android. Everything is offered again once
+ * the plan has expired, because then there is no held plan. (`_renewing` is kept so callers need no change.)
  */
-export const isPlanOffered = (held: HeldPlan | null, renewing: boolean, plan: PremiumPlanId, period: PremiumPeriod): boolean => {
-  if (!held) return true;
-  if (!renewing) return !(plan === held.plan && period === held.period);
-  return canSwitchTo(held, plan, period);
-};
+export const isPlanOffered = (held: HeldPlan | null, _renewing: boolean, plan: PremiumPlanId, period: PremiumPeriod): boolean =>
+  !held ? true : canSwitchTo(held, plan, period);
 
 /** Nothing chosen yet: the higher tier is shown selected, on the monthly plan. */
 export const DEFAULT_PLAN_ID: PremiumPlanId = 'gold';
