@@ -274,3 +274,52 @@ describe('PremiumUpgrade: what the store says the account owns', () => {
     lacks(render(), 'We found your');
   });
 });
+
+describe('PremiumUpgrade: it shows what the store really has, by name and colour', () => {
+  const emptyPeriod = { offers: {}, canChoose: false, only: null } as PlanOffers;
+  const lone = (plan: PremiumPlanId): PeriodOffers => ({
+    byPeriod: { week: emptyPeriod, month: { offers: { [plan]: offer(plan, 'month') }, canChoose: false, only: plan } },
+    periods: ['month'], saving: {}, ready: true,
+  });
+
+  it('only Silver on offer: it is Silver (name, price, silver colours, "Continue with Silver"), never gold', () => {
+    platform.native = true;
+    platform.name = 'ios';
+    state.offers = lone('silver');
+    const html = render();
+    has(html, 'Silver', '$19.99', 'Continue with Silver', 'slate-');
+    lacks(html, 'Continue with Gold', 'Gold</', '$34.99', 'be reached');
+  });
+
+  it('only Gold on offer: it is Gold (name, price, gold colours, "Continue with Gold")', () => {
+    platform.native = true;
+    platform.name = 'ios';
+    state.offers = lone('gold');
+    const html = render();
+    has(html, 'Gold', '$34.99', 'Continue with Gold');
+    lacks(html, 'Continue with Silver', '$19.99', 'be reached');
+  });
+
+  it('both on offer: both, Gold selected first', () => {
+    platform.native = true;
+    platform.name = 'ios';
+    const html = render();
+    has(html, '$19.99', '$34.99', 'Continue with Gold');
+  });
+
+  it('on the apps with NO plan from the store: an honest message and Try again - never a leftover price, and no gold card', () => {
+    platform.native = true;
+    platform.name = 'ios';
+    state.offers = { byPeriod: { week: emptyPeriod, month: emptyPeriod }, periods: ['month'], saving: {}, ready: true };
+    const html = render();
+    has(html, 'Prices come from the App Store and can&#x27;t be reached right now.', 'Try again');
+    lacks(html, '$19.99', 'Monthly subscription', 'border-yellow-400/60');
+  });
+
+  it('the same on Android names Google Play', () => {
+    platform.native = true;
+    platform.name = 'android';
+    state.offers = { byPeriod: { week: emptyPeriod, month: emptyPeriod }, periods: ['month'], saving: {}, ready: true };
+    has(render(), 'Prices come from Google Play and can&#x27;t be reached right now.');
+  });
+});

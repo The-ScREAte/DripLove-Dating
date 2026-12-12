@@ -438,7 +438,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   // the same price without a trailing "/month", for lines that add their own period ("$9.99 a month")
   const displayPriceBare = displayPrice.replace(/\s*\/\s*(month|mo)\b.*$/i, '');
   // On the apps the store is the only source of a price: no plans and no store price means the store is not answering.
-  const storeHasNoPrice = (isIosNative || isAndroidNative) && allOffers.ready && !planOffers.canChoose && !planOffers.only && !displayPrice;
+  // (never a leftover price: a price that is not buyable right now must not be shown, so it does not depend on displayPrice)
+  const storeHasNoPrice = (isIosNative || isAndroidNative) && allOffers.ready && !planOffers.canChoose && !planOffers.only;
   const monthlyPrice = pricingConfig.monthlyPrice;
   const currency = pricingConfig.currency;
   const currencySymbol = pricingConfig.currencySymbol;
@@ -1003,6 +1004,25 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
               </div>
             ) : hasPlanCards ? (
               <PlanPicker offers={planOffers} selected={activePlan} onSelect={setChosenPlan} period={period} disabled={iapLoading || googleIapLoading} />
+            ) : storeHasNoPrice ? (
+              // On the apps a plan is only ever shown with the store's own name and price. With none to show: say so, never a
+              // leftover price in a colour that belongs to no plan.
+              <div role="status" className="rounded-xl border border-white/15 bg-white/[0.04] px-4 py-4 text-center">
+                <p className="text-[13px] leading-snug text-sky-300">
+                  {isIosNative
+                    ? t('premium.plans.storeUnavailableIos', "Prices come from the App Store and can't be reached right now.")
+                    : t('premium.plans.storeUnavailableAndroid', "Prices come from Google Play and can't be reached right now.")}
+                </p>
+                <button
+                  type="button"
+                  onClick={retryOffers}
+                  disabled={retrying}
+                  className="mt-3 inline-flex h-9 min-h-0 items-center justify-center gap-1.5 rounded-full border border-white/25 px-4 text-xs font-semibold text-white transition-opacity active:opacity-70 disabled:opacity-60"
+                >
+                  {retrying && <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                  {t('premium.current.tryAgain', 'Try again')}
+                </button>
+              </div>
             ) : (
               <div className="rounded-xl border border-yellow-400/60 bg-yellow-400/[0.06] px-4 py-3.5 text-center">
                 {headerTrialEligible ? (
@@ -1020,11 +1040,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
                 ) : (
                   <p className="text-xl font-bold text-white">{pricingConfig.loading ? '...' : displayPrice || '\u2014'}</p>
                 )}
-                <p className="mt-0.5 text-[11px] font-medium text-sky-300">
-                  {storeHasNoPrice
-                    ? (isIosNative ? t('premium.plans.storeUnavailableIos', "Prices come from the App Store and can't be reached right now.") : t('premium.plans.storeUnavailableAndroid', "Prices come from Google Play and can't be reached right now."))
-                    : t('premium.monthlySubscription')}
-                </p>
+                <p className="mt-0.5 text-[11px] font-medium text-sky-300">{t('premium.monthlySubscription')}</p>
               </div>
             )}
             {held && heldPlanCancelled && (isIosNative || isAndroidNative) && (

@@ -33,6 +33,10 @@ describe('readProductOwnership', () => {
     setWindow([{ transactions: [tx(GOLD_MONTH, null)] }]);
     expect(readProductOwnership(GOLD_MONTH)?.owned).toBe(false);
   });
+  it('an end date years away is a misread, not an active plan', () => {
+    setWindow([{ transactions: [tx(GOLD_MONTH, 5 * 365 * DAY)] }]);
+    expect(readProductOwnership(GOLD_MONTH)?.owned).toBe(false);
+  });
   it('only transactions of that product count, across several receipts', () => {
     setWindow([{ transactions: [tx(SILVER_MONTH, 3 * DAY)] }, { transactions: [tx(GOLD_MONTH, -DAY)] }]);
     expect(readProductOwnership(GOLD_MONTH)?.owned).toBe(false);

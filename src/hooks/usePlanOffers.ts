@@ -320,14 +320,25 @@ export function usePlanOffers(): PeriodOffers {
         setState((prev) => (prev.ready ? prev : NONE));
       }
     };
+    // Checked every half second for 30 s; if the store still has no plans by then, every 3 s for as long as the page is open
+    // (a plan that arrives later - the receipts finishing loading, the store answering at last - then appears by itself, as
+    // its own name and colour). Once there are plans on the page the checking stops.
+    let slowTimer = 0;
     const timer = window.setInterval(() => {
       tick();
-      if (tries >= 60) window.clearInterval(timer);
+      if (tries >= 60) {
+        window.clearInterval(timer);
+        if (!slowTimer && !cancelled && !storeListSettled) slowTimer = window.setInterval(() => {
+          if (storeListSettled) { window.clearInterval(slowTimer); return; }
+          tick();
+        }, 3000);
+      }
     }, 500);
     tick();
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      if (slowTimer) window.clearInterval(slowTimer);
     };
   }, []);
 

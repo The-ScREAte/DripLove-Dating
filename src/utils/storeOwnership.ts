@@ -29,6 +29,9 @@ export interface ProductOwnership {
   transactions: number;
 }
 
+/** None of our plans runs longer than a month: an end date further away than this is a misread, never an active plan. */
+const LONGEST_PLAN_MS = 45 * 24 * 60 * 60 * 1000;
+
 const endMs = (value: TransactionLike['expirationDate']): number | null => {
   if (value === null || value === undefined || value === '') return null;
   const ms = value instanceof Date ? value.getTime() : typeof value === 'number' ? value : Date.parse(String(value));
@@ -49,7 +52,7 @@ export function readProductOwnership(productId: string, now: number = Date.now()
       const end = endMs(transaction.expirationDate);
       if (end === null) continue;
       if (result.latestEndMs === null || end > result.latestEndMs) result.latestEndMs = end;
-      if (end > now) result.owned = true;
+      if (end > now && end <= now + LONGEST_PLAN_MS) result.owned = true;
     }
   }
   return result;
