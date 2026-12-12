@@ -15,6 +15,7 @@ import {
   type StorePlatform,
 } from '@/constants/premiumPlans';
 import { extractFreeTrialOfferInfo, selectPurchasableProduct, type FreeTrialOfferInfo } from '@/utils/iapOfferInfo';
+import { reloadStoreProducts } from '@/utils/storeProducts';
 
 /** What the store (or the web price list) is really selling for one tier on one billing period, in the member's currency. */
 export interface PlanOffer {
@@ -234,6 +235,16 @@ export function requestPlanOffersRefresh(): void {
   }
 }
 
+/**
+ * "Try again": asks the store for its products once more and returns what it now sells (null while it still sells nothing).
+ * The store itself skips any reload within 10 minutes of the last one; reloadStoreProducts lifts that for this call.
+ */
+export async function reloadPlanOffers(): Promise<PeriodOffers | null> {
+  await reloadStoreProducts();
+  const next = readPlanOffers();
+  return offerCount(next) > 0 ? next : null;
+}
+
 export function usePlanOffers(): PeriodOffers {
   // Never start from a half-loaded store list (that showed one plan alone, or one price, until the page was reopened).
   const [state, setState] = useState<PeriodOffers>(() => {
@@ -265,15 +276,9 @@ export function usePlanOffers(): PeriodOffers {
         void fetchWebPlanOffers().then((web) => { if (!cancelled && web) setState(web); });
         return;
       }
-      const store = (window as unknown as { CdvPurchase?: { store?: { update?: () => Promise<unknown> | void } } }).CdvPurchase?.store;
-      void Promise.resolve()
-        .then(() => store?.update?.())
-        .catch(() => undefined)
-        .then(() => {
-          if (cancelled) return;
-          const next = readPlanOffers();
-          if (offerCount(next) > 0) setState((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
-        });
+      void reloadPlanOffers().then((next) => {
+        if (!cancelled && next) setState((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+      });
     };
     window.addEventListener(REFRESH_EVENT, refresh);
     return () => {

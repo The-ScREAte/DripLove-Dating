@@ -18,7 +18,7 @@ import { useFreeTrialOffer } from '@/hooks/useFreeTrialOffer';
 import { usePlanOffers, requestPlanOffersRefresh, type PlanOffers } from '@/hooks/usePlanOffers';
 import CurrentPlanView from '@/components/premium/CurrentPlanView';
 import { openStoreSubscriptionManagement } from '@/utils/manageSubscription';
-import { isAlreadyOwnedError } from '@/utils/purchaseErrors';
+import { createAlreadyOwnedGuard, isAlreadyOwnedError } from '@/utils/purchaseErrors';
 import { readStoreOwnedPlans } from '@/utils/ownedProducts';
 import { countsAsConfirmed, shouldClosePremiumPage } from '@/utils/premiumPageClose';
 import { useMemberTier } from '@/hooks/useGoldMember';
@@ -133,7 +133,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   usePopupBusy('payment', loading || iapLoading || googleIapLoading || restoreLoading || showPaymentModal || showPaymentOptions);
 
   // Enhanced subscription status monitoring
-  const { subscriptionStatus, isPremium, loading: subscriptionLoading, refetch: refetchSubscription } = useEnhancedSubscription();
+  const { subscriptionStatus, isPremium, refetch: refetchSubscription } = useEnhancedSubscription();
   // Read inside the long-lived IAP store listener below via a ref, same pattern
   // as canBuyRef/googleCanBuyRef, since that effect only runs once on mount.
   // the 3-minute "still waiting" timers of the purchase buttons: all cleared when the page closes (a timer left behind
@@ -144,6 +144,10 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   const startedHereRef = useRef(false);
   // The restore button's action, for the places that are defined before it ("already owned" in a purchase).
   const restoreRef = useRef<() => void>(() => undefined);
+  // "Already owned" arrives twice (the error listener and the rejected order): one toast and one restore, never two.
+  const alreadyOwnedRef = useRef<() => void>(() => undefined);
+  const alreadyOwnedGuardRef = useRef(createAlreadyOwnedGuard());
+  const restoreRunningRef = useRef(false);
   React.useEffect(() => {
     const timers = purchaseTimersRef.current;
     return () => {
@@ -253,8 +257,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
         // The store says this account already has the plan: restore it rather than leave the button spinning
         setIapLoading(false);
         setGoogleIapLoading(false);
-        toast({ title: 'You already have this plan. Restoring it now.' });
-        restoreRef.current();
+        alreadyOwnedRef.current();
       }
     }
 
@@ -519,6 +522,9 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
       return;
     }
     
+    // A paid member only ever buys a plan they were shown as a switch: never the plain fallback plan (it could be a downgrade).
+    if (held && !activeOffer) return;
+
     // The store gave us no plans, so there is no price to show or to charge (a price on the apps only ever comes from the
     // App Store / Google Play): say what to do instead of opening a sheet that cannot charge.
     if (storeHasNoPrice) {
@@ -594,20 +600,20 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
         purchaseTimersRef.current.delete(timeoutId);
       };
       try {
-        await buyPlan(activePlan, period);
         startedHereRef.current = true;
+        await buyPlan(activePlan, period);
         stopTimer();
         // Paid: the purchase flow takes over and says when it is done (PURCHASE_SETTLED_EVENT). This only frees the button if
         // nothing ever does.
         armLoadingSafetyReset(() => setIapLoading(false));
       } catch (err: unknown) {
+        startedHereRef.current = false;
         stopTimer();
         setIapLoading(false);
 
         if (isAlreadyOwnedError(err)) {
           // The account already has this plan: restore it instead of apologising.
-          toast({ title: 'You already have this plan. Restoring it now.' });
-          restoreRef.current();
+          alreadyOwnedRef.current();
         } else if (!isCancellationError(err)) {
           toast({
             title: "Couldn't finish your purchase",
@@ -634,18 +640,18 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
         purchaseTimersRef.current.delete(timeoutId);
       };
       try {
-        await buyGooglePlan(activePlan, period);
         startedHereRef.current = true;
+        await buyGooglePlan(activePlan, period);
         stopTimer();
         armLoadingSafetyReset(() => setGoogleIapLoading(false));
       } catch (err: unknown) {
+        startedHereRef.current = false;
         stopTimer();
         setGoogleIapLoading(false);
 
         if (isAlreadyOwnedError(err)) {
           // The account already has this plan: restore it instead of apologising.
-          toast({ title: 'You already have this plan. Restoring it now.' });
-          restoreRef.current();
+          alreadyOwnedRef.current();
         } else if (!isCancellationError(err)) {
           toast({
             title: "Couldn't finish your purchase",
@@ -679,6 +685,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   };
 
   const handleRestorePurchases = async () => {
+    if (restoreRunningRef.current) return; // one restore at a time (a ref: a second tap or error in the same instant sees it at once)
+    restoreRunningRef.current = true;
     setRestoreLoading(true);
     try {
       // Start restore purchases
@@ -781,11 +789,17 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
         variant: 'destructive',
       });
     } finally {
+      restoreRunningRef.current = false;
       setRestoreLoading(false);
     }
   };
 
   restoreRef.current = () => { void handleRestorePurchases(); };
+  alreadyOwnedRef.current = () => {
+    if (!alreadyOwnedGuardRef.current(restoreRunningRef.current)) return;
+    toast({ title: 'You already have this plan. Restoring it now.' });
+    restoreRef.current();
+  };
 
   // English names in sentence case (other languages keep their translations). The free daily swipe
   // count is the real limit (50: discover_swipe on the server, FREE_DAILY_SWIPE_LIMIT in DripCheck) -
@@ -826,7 +840,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   // earlier hid the real offers from a member whose prices were still loading).
   // A paid member whose plan has not loaded yet: show the placeholder, not every plan (they might see a switch they cannot make).
   const planPending = paidNow && !memberTier.loaded;
-  const noSwitches = !subscriptionLoading && memberTier.loaded && allOffers.ready && paidNow && !showPaymentModal && (held ? visiblePeriods.length === 0 : true);
+  const noSwitches = memberTier.loaded && allOffers.ready && paidNow && !showPaymentModal && (held ? visiblePeriods.length === 0 : true);
   const purchaseBusy = iapLoading || googleIapLoading || restoreLoading || loading;
   const [purchaseConfirmed, setPurchaseConfirmed] = useState(false);
   React.useEffect(() => {

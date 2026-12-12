@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { countsAsConfirmed, shouldClosePremiumPage } from '../premiumPageClose';
-import { isAlreadyOwnedError } from '../purchaseErrors';
+import { createAlreadyOwnedGuard, isAlreadyOwnedError } from '../purchaseErrors';
 
 describe('the Premium page closing itself', () => {
   it('a confirmation event with no purchase started on this page does not count', () => {
@@ -36,5 +36,28 @@ describe('isAlreadyOwnedError', () => {
     expect(isAlreadyOwnedError({ message: 'User cancelled' })).toBe(false);
     expect(isAlreadyOwnedError(undefined)).toBe(false);
     expect(isAlreadyOwnedError(null)).toBe(false);
+  });
+});
+
+describe('createAlreadyOwnedGuard', () => {
+  it('"already owned" arriving twice in the same moment restores once', () => {
+    let t = 1_000;
+    const allow = createAlreadyOwnedGuard(10_000, () => t);
+    expect(allow(false)).toBe(true); // the error listener
+    expect(allow(false)).toBe(false); // the rejected order, a moment later
+    t += 9_999;
+    expect(allow(false)).toBe(false);
+  });
+  it('can run again once the window has passed', () => {
+    let t = 1_000;
+    const allow = createAlreadyOwnedGuard(10_000, () => t);
+    expect(allow(false)).toBe(true);
+    t += 10_000;
+    expect(allow(false)).toBe(true);
+  });
+  it('never while a restore is already running (and that does not use up the window)', () => {
+    const allow = createAlreadyOwnedGuard(10_000, () => 5);
+    expect(allow(true)).toBe(false);
+    expect(allow(false)).toBe(true);
   });
 });

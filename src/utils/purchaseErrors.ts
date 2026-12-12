@@ -13,3 +13,18 @@ const matches = (text: string): boolean => {
   const s = text.toLowerCase();
   return s.includes('already owned') || s.includes('already subscribed') || s.includes('item_already_owned');
 };
+
+/**
+ * "Already owned" reaches the page twice (the store plugin sends an order error to its error listener AND rejects order()), so
+ * the page asks this first: it says yes once, then no for `windowMs`, and never while a restore is already running.
+ */
+export function createAlreadyOwnedGuard(windowMs = 10_000, now: () => number = Date.now): (restoreRunning: boolean) => boolean {
+  let last: number | null = null;
+  return (restoreRunning) => {
+    if (restoreRunning) return false;
+    const t = now();
+    if (last !== null && t - last < windowMs) return false;
+    last = t;
+    return true;
+  };
+}
