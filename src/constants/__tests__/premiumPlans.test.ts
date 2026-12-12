@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PERIOD, DEFAULT_PLAN_ID, GOLD_PERKS, PREMIUM_PLANS, SAMPLE_PRICE_USD, allProductIds, formatMicros, monthlySavingPercent,
-  canSwitchTo, hasUpgradePath, isPlanOffered, perDayMicros, periodForProductId, planForProductId, planProductIds,
+  canSwitchTo, hasUpgradePath, profileCrown, isPlanOffered, perDayMicros, periodForProductId, planForProductId, planProductIds,
   type HeldPlan, type PremiumPeriod, type PremiumPlanId,
 } from '../premiumPlans';
 
@@ -145,5 +145,22 @@ describe('the Profile upgrade crown (hasUpgradePath)', () => {
 
   it('a member with no paid plan always has somewhere to go', () => {
     expect(hasUpgradePath(null)).toBe(true);
+  });
+});
+
+describe('profileCrown', () => {
+  it('a free member sees the normal upgrade crown', () => {
+    expect(profileCrown(false, true, null)).toBe('upgrade');
+    expect(profileCrown(false, false, null)).toBe('upgrade');
+  });
+  it('a paid member who can still move up sees the switch crown, even when the plan is cancelled or just past its end date (the server still says paid); Gold monthly sees none', () => {
+    expect(profileCrown(true, true, { plan: 'silver', period: 'week' })).toBe('switch');
+    expect(profileCrown(true, true, { plan: 'gold', period: 'week' })).toBe('switch');
+    expect(profileCrown(true, true, { plan: 'gold', period: 'month' })).toBeNull();
+  });
+  it('nothing while premium or the plan is still loading, and nothing for a legacy Premium member', () => {
+    expect(profileCrown(undefined, true, null)).toBeNull();
+    expect(profileCrown(true, false, null)).toBeNull();
+    expect(profileCrown(true, true, null)).toBeNull();
   });
 });

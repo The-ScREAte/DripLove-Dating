@@ -127,6 +127,16 @@ export const isPlanOffered = (held: HeldPlan | null, _renewing: boolean, plan: P
 export const hasUpgradePath = (held: HeldPlan | null): boolean =>
   !held || (['silver', 'gold'] as const).some((plan) => (['week', 'month'] as const).some((period) => canSwitchTo(held, plan, period)));
 
+/**
+ * Which crown the Profile page shows: 'upgrade' (the normal "Upgrade to Premium", for a free member), 'switch' (a paid member
+ * who can still move up a plan), or none (still loading, a legacy Premium member, or Gold monthly).
+ */
+export const profileCrown = (isPremium: boolean | undefined, tierLoaded: boolean, held: HeldPlan | null): 'upgrade' | 'switch' | null => {
+  if (isPremium === false) return 'upgrade';
+  if (isPremium !== true || !tierLoaded) return null;
+  return held && hasUpgradePath(held) ? 'switch' : null;
+};
+
 /** Nothing chosen yet: the higher tier is shown selected, on the monthly plan. */
 export const DEFAULT_PLAN_ID: PremiumPlanId = 'gold';
 export const DEFAULT_PERIOD: PremiumPeriod = 'month';
