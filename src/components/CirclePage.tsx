@@ -2386,7 +2386,6 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
 
   // Landing-page derived values (plain reads of state, no hooks, so they are safe below the
   // hooks block and above the early returns).
-  const verifiedNearYou = categories.find((c) => c.key === 'verified')?.count ?? 0;
   const lockedTile = lockedTileLabel ? categories.find((c) => c.label === lockedTileLabel) ?? null : null;
   const lockedTeaser = lockedTile ? teaserDisplay(appTotals[lockedTile.key] ?? null) : null;
 
@@ -2483,14 +2482,6 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
               <span>{t('circle.worldwideHint', 'Showing app-wide totals')}</span>
               <span className="ci-hint-cta">{t('circle.pickCountries', 'Choose your countries')}</span>
             </button>
-          </div>
-        )}
-        {verifiedNearYou > 0 && (
-          <div className="px-6 pt-1 pb-2">
-            <span className="ci-live" style={{ marginTop: 0 }}>
-              <span className="ci-live-dot" aria-hidden="true" />
-              {t('circle.verifiedNearYou', { count: formatCountCompact(verifiedNearYou), defaultValue: '{{count}} verified members near you' })}
-            </span>
           </div>
         )}
         {loading ? (

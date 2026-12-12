@@ -1793,7 +1793,6 @@
     "gamesCount": "{{count}} ألعاب",
     "title": "Circle Up",
     "subtitle": "اعثر على أشخاص يشاركونك عالمك.",
-    "verifiedNearYou": "{{count}} عضو موثّق بالقرب منك",
     "premiumTag": "بريميوم",
     "unlockTitle": "عضو في {{circle}}",
     "unlockTitleMany": "انضم إلى الكثير من الأعضاء في {{circle}}",

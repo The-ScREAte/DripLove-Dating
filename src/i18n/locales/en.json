@@ -1869,7 +1869,6 @@
     "gamesCount": "{{count}} games",
     "title": "Circle Up",
     "subtitle": "Find people who share your world.",
-    "verifiedNearYou": "{{count}} verified members near you",
     "premiumTag": "Premium",
     "unlockTitle": "members in {{circle}}",
     "unlockTitleMany": "Join lots of members in {{circle}}",

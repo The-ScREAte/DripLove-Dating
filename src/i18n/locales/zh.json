@@ -1773,7 +1773,6 @@
     "gamesCount": "{{count}} 个游戏",
     "title": "Circle Up",
     "subtitle": "找到与你同频的人。",
-    "verifiedNearYou": "附近有 {{count}} 位已认证成员",
     "premiumTag": "会员",
     "unlockTitle": "位成员在{{circle}}",
     "unlockTitleMany": "加入{{circle}}中的众多成员",

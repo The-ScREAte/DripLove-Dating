@@ -1336,7 +1336,6 @@
     "gamesCount": "{{count}} juegos",
     "title": "Circle Up",
     "subtitle": "Encuentra personas que comparten tu mundo.",
-    "verifiedNearYou": "{{count}} miembros verificados cerca de ti",
     "premiumTag": "Premium",
     "unlockTitle": "miembros en {{circle}}",
     "unlockTitleMany": "Únete a muchos miembros en {{circle}}",
