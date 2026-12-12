@@ -91,6 +91,39 @@ export const isAfricanCountry = (code: string | null | undefined): boolean => !!
 export const discountedWebPrice = (price: number, discount: number): number =>
   price > 0 && discount > 0 ? Math.round(Math.max(price / 2, price - discount) * 100) / 100 : price;
 
+/** The paid plan a member holds right now (tier and billing period). */
+export interface HeldPlan {
+  plan: PremiumPlanId;
+  period: PremiumPeriod;
+}
+
+const PERIOD_RANK: Record<PremiumPeriod, number> = { week: 0, month: 1 };
+const TIER_RANK: Record<PremiumPlanId, number> = { silver: 0, gold: 1 };
+
+/**
+ * Which plans a member who holds `held` may switch to while it renews: a LONGER period (any tier), or the SAME period at a
+ * HIGHER tier. Silver weekly -> Gold weekly, Silver monthly, Gold monthly; Gold weekly -> Silver monthly, Gold monthly;
+ * Silver monthly -> Gold monthly; Gold monthly -> nothing.
+ *
+ * App Store Connect must rank the subscription group exactly like this, highest first: Gold Monthly > Silver Monthly >
+ * Gold Weekly > Silver Weekly. Then every switch allowed here is an upgrade or a crossgrade, which Apple applies
+ * IMMEDIATELY (a downgrade would only start at the next renewal, and the member would be told "switched" while still on the
+ * old plan). On Android the same switches are an immediate replacement of the member's own purchase (see buyGooglePlan).
+ */
+export const canSwitchTo = (held: HeldPlan, plan: PremiumPlanId, period: PremiumPeriod): boolean =>
+  PERIOD_RANK[period] > PERIOD_RANK[held.period] || (period === held.period && TIER_RANK[plan] > TIER_RANK[held.plan]);
+
+/**
+ * Is this plan on offer to this member? No paid plan: everything. A plan that was cancelled but is still running
+ * (`renewing` false): everything except the exact plan they hold (buying it again would change nothing; the others start
+ * a new subscription). A renewing plan: only the allowed switches (canSwitchTo).
+ */
+export const isPlanOffered = (held: HeldPlan | null, renewing: boolean, plan: PremiumPlanId, period: PremiumPeriod): boolean => {
+  if (!held) return true;
+  if (!renewing) return !(plan === held.plan && period === held.period);
+  return canSwitchTo(held, plan, period);
+};
+
 /** Nothing chosen yet: the higher tier is shown selected, on the monthly plan. */
 export const DEFAULT_PLAN_ID: PremiumPlanId = 'gold';
 export const DEFAULT_PERIOD: PremiumPeriod = 'month';

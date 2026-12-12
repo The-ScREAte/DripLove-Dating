@@ -8,7 +8,6 @@ import { PURCHASE_RECHECK_EVENT, endPurchaseProgress, notifyPurchaseSettled, sho
 import { clearExpectedPlan, syncAppToNewPlan, waitForPremiumActivation, writeExpectedPlan } from '@/utils/premiumActivation';
 import {
   PENDING_TTL_MS,
-  classifyAnswer,
   confirmWithFreshReceipt,
   errorMessageOf,
   finalizeSettle,

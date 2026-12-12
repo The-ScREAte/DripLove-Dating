@@ -15,14 +15,14 @@ import { useToast } from '@/hooks/use-toast';
 import { useEnhancedSubscription } from '@/hooks/useEnhancedSubscription';
 import { usePricingConfig } from '@/hooks/usePricingConfig';
 import { useFreeTrialOffer } from '@/hooks/useFreeTrialOffer';
-import { usePlanOffers } from '@/hooks/usePlanOffers';
+import { usePlanOffers, type PlanOffers } from '@/hooks/usePlanOffers';
 import { useMemberTier } from '@/hooks/useGoldMember';
 import PlanPicker from '@/components/premium/PlanPicker';
 import PeriodToggle from '@/components/premium/PeriodToggle';
 import {
-  DEFAULT_PERIOD, DEFAULT_PLAN_ID, FREE_BOOST_MIN, FREE_HELLOS, FREE_SWIPES, FREE_UNDOS, GOLD_BOOST_MIN, GOLD_COUNTRIES, GOLD_HELLOS,
+  DEFAULT_PERIOD, DEFAULT_PLAN_ID, FREE_BOOST_MIN, PERIODS, PREMIUM_PLANS, isPlanOffered, FREE_HELLOS, FREE_SWIPES, FREE_UNDOS, GOLD_BOOST_MIN, GOLD_COUNTRIES, GOLD_HELLOS,
   SILVER_BOOST_MIN, SILVER_COUNTRIES, SILVER_HELLOS, SILVER_LIKERS, SILVER_SWIPES, SILVER_UNDOS, allProductIds, planForProductId,
-  type PremiumPeriod, type PremiumPlanId,
+  type HeldPlan, type PremiumPeriod, type PremiumPlanId,
 } from '@/constants/premiumPlans';
 import { convertCurrency } from '@/services/exchangeRateService';
 import { useTranslation } from 'react-i18next';
@@ -90,7 +90,7 @@ function getProductId(value: unknown): string | undefined {
 interface PremiumUpgradeProps {
   currentUser: ({ id?: string | null; email?: string | null } & Record<string, unknown>);
   onClose?: () => void;
-  /** Which plan starts selected. A Silver member is only ever offered Gold. */
+  /** Which plan starts selected (a paid member is only offered the plans they can switch to). */
   preselectedPlan?: 'silver' | 'gold';
   /** From a smart-suggestion push: who's waiting, without saying who (shown above the plans). */
   teaser?: { title: string; detail?: string | null };
@@ -351,21 +351,45 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   // Two tiers, Silver and Gold. The choice appears only when the store really sells both; otherwise the screen is the
   // single offer it always was (and buys whichever tier the store has).
   const allOffers = usePlanOffers();
-  // Weekly or monthly: the toggle only shows when the store (or the web price list) sells both.
-  const [chosenPeriod, setChosenPeriod] = useState<PremiumPeriod>(DEFAULT_PERIOD);
-  const period: PremiumPeriod = allOffers.periods.includes(chosenPeriod) ? chosenPeriod : allOffers.periods[0];
-  const planOffers = allOffers.byPeriod[period];
-  const [chosenPlan, setChosenPlan] = useState<PremiumPlanId>(preselectedPlan ?? DEFAULT_PLAN_ID);
-  // A Silver member is only ever offered Gold (the upgrade). Free members choose between the two.
+  // A paid member is only offered real switches (longer period, or the same period at a higher tier: see canSwitchTo);
+  // a Free member is offered everything. paid or not: the live member tier first (it follows the subscription row at once),
+  // this page's own copy until the tier is read.
   const memberTier = useMemberTier(currentUser?.id, isPremium);
-  // paid or not: the live member tier first (it follows the subscription row at once), this page's own copy until the tier is read
   const paidNow = memberTier.loaded ? memberTier.premium : !!isPremium;
-  const silverUpgrade = paidNow && memberTier.loaded && memberTier.silver && !!planOffers.offers.gold;
-  // a Silver member sees the Gold upsell, so their own renewal / end date is shown there too (the full-screen "You're on ..." view is only for Gold)
-  const silverPlanEnds = memberTier.expiresAt ?? subscriptionStatus?.expires_at ?? null;
-  const silverPlanDate = silverPlanEnds ? new Date(silverPlanEnds).toLocaleDateString() : null;
-  const silverPlanCancelled = (memberTier.status ?? subscriptionStatus?.status) === 'cancelled';
-  const activePlan: PremiumPlanId = silverUpgrade ? 'gold' : planOffers.canChoose ? chosenPlan : (planOffers.only ?? 'silver');
+  // (a legacy "Premium" member has no Silver / Gold plan to switch from: nothing to buy, as before)
+  const held: HeldPlan | null = paidNow && memberTier.loaded && (memberTier.gold || memberTier.silver)
+    ? { plan: memberTier.gold ? 'gold' : 'silver', period: memberTier.period }
+    : null;
+  const renewing = memberTier.status !== 'cancelled';
+  const heldPlanId = held?.plan;
+  const heldPeriod = held?.period;
+  const byPeriod = useMemo(() => {
+    const heldNow: HeldPlan | null = heldPlanId && heldPeriod ? { plan: heldPlanId, period: heldPeriod } : null;
+    const out = {} as Record<PremiumPeriod, PlanOffers>;
+    for (const p of PERIODS) {
+      const offers: PlanOffers['offers'] = {};
+      for (const plan of PREMIUM_PLANS) {
+        const offer = allOffers.byPeriod[p].offers[plan.id];
+        if (offer && isPlanOffered(heldNow, renewing, plan.id, p)) offers[plan.id] = offer;
+      }
+      const available = PREMIUM_PLANS.filter((plan) => offers[plan.id]).map((plan) => plan.id);
+      out[p] = { offers, canChoose: available.length === PREMIUM_PLANS.length, only: available.length === 1 ? available[0] : null };
+    }
+    return out;
+  }, [allOffers.byPeriod, heldPlanId, heldPeriod, renewing]);
+  // Weekly or monthly: the toggle only shows when more than one period still has something on offer.
+  const visiblePeriods: PremiumPeriod[] = held ? allOffers.periods.filter((p) => Object.keys(byPeriod[p].offers).length > 0) : allOffers.periods;
+  const [chosenPeriod, setChosenPeriod] = useState<PremiumPeriod>(DEFAULT_PERIOD);
+  const period: PremiumPeriod = visiblePeriods.includes(chosenPeriod) ? chosenPeriod : (visiblePeriods[0] ?? DEFAULT_PERIOD);
+  const planOffers = held ? byPeriod[period] : allOffers.byPeriod[period];
+  const [chosenPlan, setChosenPlan] = useState<PremiumPlanId>(preselectedPlan ?? DEFAULT_PLAN_ID);
+  // what the plan they hold does next, shown with it
+  const heldPlanEnds = memberTier.expiresAt ?? subscriptionStatus?.expires_at ?? null;
+  const heldPlanDate = heldPlanEnds ? new Date(heldPlanEnds).toLocaleDateString() : null;
+  const heldPlanCancelled = (memberTier.status ?? subscriptionStatus?.status) === 'cancelled';
+  const heldTierName = held ? t(`premium.plans.${held.plan}.name`, held.plan === 'gold' ? 'Gold' : 'Silver') : '';
+  const periodName = (p: PremiumPeriod) => (p === 'week' ? t('premium.period.week', 'Weekly') : t('premium.period.month', 'Monthly'));
+  const activePlan: PremiumPlanId = planOffers.canChoose ? chosenPlan : (planOffers.only ?? 'silver');
   // Both tiers, or the one tier the store is offering right now (the other is not purchasable at this moment, e.g. the account
   // already owns it): either way the plan is a proper plan card with its own name, price and colour, never a bare price.
   const hasPlanCards = planOffers.canChoose || !!planOffers.only;
@@ -765,7 +789,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   // A member who is already on the top plan has nothing to buy here (no "You're on ..." page): the page simply closes. It waits
   // while a purchase or a restore is still finishing, so it never closes under the "what's unlocked" page that follows one.
   // It also waits for the member's plan AND the prices: closing earlier hid the Gold upgrade from a Silver member whose prices were still loading.
-  const nothingToBuy = !subscriptionLoading && memberTier.loaded && allOffers.ready && paidNow && !showPaymentModal && !silverUpgrade;
+  const nothingToBuy = !subscriptionLoading && memberTier.loaded && allOffers.ready && paidNow && !showPaymentModal && (held ? visiblePeriods.length === 0 : true);
   const purchaseBusy = iapLoading || googleIapLoading || restoreLoading || loading;
   React.useEffect(() => {
     if (nothingToBuy && !purchaseBusy) onClose?.();
@@ -809,12 +833,12 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
                 <Crown className={`h-5 w-5 ${theme.icon}`} aria-hidden="true" />
                 <h1 className="text-lg font-bold tracking-tight text-white">{t('premium.upgradeButton')}</h1>
               </div>
-              <p className={silverUpgrade ? 'mt-0.5 text-xs text-white/55' : 'mx-auto mt-1 max-w-[280px] text-[13px] italic leading-snug text-pink-100/75'}>{silverUpgrade ? t('premium.upgradeGold.subtitle', "You're on Silver. Gold unlocks more.") : t('premium.heart', 'Invest in love, and love will find its way back to you.')}</p>
-              {silverUpgrade && silverPlanDate && (
+              <p className={held ? 'mt-0.5 text-xs text-white/55' : 'mx-auto mt-1 max-w-[280px] text-[13px] italic leading-snug text-pink-100/75'}>{held ? t('premium.switch.subtitle', { defaultValue: "You're on {{plan}} · {{period}}", plan: heldTierName, period: periodName(held.period) }) : t('premium.heart', 'Invest in love, and love will find its way back to you.')}</p>
+              {held && heldPlanDate && (
                 <p className="mt-0.5 text-[11px] text-white/40">
-                  {silverPlanCancelled
-                    ? t('premium.already.ends', { date: silverPlanDate, defaultValue: 'Ends on {{date}}' })
-                    : t('premium.already.renews', { date: silverPlanDate, defaultValue: 'Renews on {{date}}' })}
+                  {heldPlanCancelled
+                    ? t('premium.already.ends', { date: heldPlanDate, defaultValue: 'Ends on {{date}}' })
+                    : t('premium.already.renews', { date: heldPlanDate, defaultValue: 'Renews on {{date}}' })}
                 </p>
               )}
             </div>
@@ -840,8 +864,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
 
           {/* Plans: Silver and Gold (one card when the store sells a single product) */}
           <section aria-label={t('premium.plans.choose', 'Choose your plan')}>
-            {allOffers.periods.length > 1 && (
-              <PeriodToggle periods={allOffers.periods} selected={period} onSelect={setChosenPeriod} saving={allOffers.saving[activePlan] ?? null} tone={silverUpgrade ? 'gold' : activePlan} disabled={iapLoading || googleIapLoading} />
+            {visiblePeriods.length > 1 && (
+              <PeriodToggle periods={visiblePeriods} selected={period} onSelect={setChosenPeriod} saving={allOffers.saving[activePlan] ?? null} tone={activePlan} disabled={iapLoading || googleIapLoading} />
             )}
             {!allOffers.ready ? (
               // the price list is still being read: a quiet placeholder, never a half-built plan card
@@ -850,8 +874,6 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
                 <div className="h-[76px] animate-pulse rounded-xl bg-white/[0.06]" />
                 <div className="h-[76px] animate-pulse rounded-xl bg-white/[0.04]" />
               </div>
-            ) : silverUpgrade ? (
-              <PlanPicker offers={planOffers} selected="gold" onSelect={setChosenPlan} only="gold" period={period} disabled={iapLoading || googleIapLoading} />
             ) : hasPlanCards ? (
               <PlanPicker offers={planOffers} selected={activePlan} onSelect={setChosenPlan} period={period} disabled={iapLoading || googleIapLoading} />
             ) : (
@@ -891,8 +913,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
               {purchaseBusy ? <LoaderCircle className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" /> : <Crown className="mr-2 h-4 w-4" aria-hidden="true" />}
               {purchaseBusy ? 'Processing your purchase…' : headerTrialEligible
                 ? 'Start free trial'
-                : silverUpgrade
-                  ? t('premium.plans.upgradeToGold', 'Upgrade to Gold')
+                : held && hasPlanCards
+                  ? t('premium.plans.switchTo', { defaultValue: 'Switch to {{plan}} · {{period}}', plan: tierName, period: periodName(period) })
                   : hasPlanCards
                     ? t('premium.plans.continue', { defaultValue: 'Continue with {{plan}}', plan: tierName })
                     : t('premium.upgradeButton')}
@@ -909,7 +931,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
           <section className="prem-compare flex flex-col overflow-hidden rounded-xl border border-white/10 bg-white/[0.03]" aria-label={t('premium.plans.compare', "What's included")} aria-live="polite">
             <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,0.8fr)_minmax(0,1.1fr)] items-center gap-2 border-b border-white/10 bg-white/[0.04] px-4 py-1.5 text-[10px] font-semibold uppercase tracking-wider">
               <span className="text-white/50">{t('premium.plans.compare', "What's included")}</span>
-              <span className="text-white/50">{silverUpgrade ? t('premium.plans.silver.name', 'Silver') : t('premium.plans.free', 'Free')}</span>
+              <span className="text-white/50">{held ? heldTierName : t('premium.plans.free', 'Free')}</span>
               <span className={`flex items-center gap-1 ${theme.accent}`}>
                 <Crown className="h-3 w-3" aria-hidden="true" />
                 {tierName}
@@ -917,10 +939,10 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
             </div>
             <ul className="prem-compare-list flex flex-1 flex-col divide-y divide-white/[0.06]">
               {comparison.map((row) => {
-                const goldOnly = (planOffers.canChoose || silverUpgrade) && row.gold !== row.silver;
+                const goldOnly = (planOffers.canChoose || !!held) && row.gold !== row.silver;
                 // always the values of the plan that is actually sold (one plain card = that plan, usually Silver)
                 const shown = activePlan === 'gold' ? row.gold : row.silver;
-                const extra = goldOnly && activePlan === 'gold';
+                const extra = goldOnly && activePlan === 'gold' && held?.plan !== 'gold';
                 return (
                   <li
                     key={row.key}
@@ -930,10 +952,10 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
                       <row.icon className={`h-3.5 w-3.5 shrink-0 ${theme.icon}`} aria-hidden="true" />
                       <span className="prem-row-name font-medium leading-tight text-white">{row.name}</span>
                     </span>
-                    <span className="prem-row-free leading-tight text-white/45">{silverUpgrade ? row.silver : row.free}</span>
+                    <span className="prem-row-free leading-tight text-white/45">{held ? row[held.plan] : row.free}</span>
                     <span className={`prem-row-val font-semibold leading-tight ${theme.value}`}>
                       {shown}
-                      {goldOnly && activePlan === 'silver' && (
+                      {goldOnly && activePlan === 'silver' && held?.plan !== 'gold' && (
                         <span className="prem-goldhint mt-0.5 block text-[10px] font-medium text-slate-400">
                           {t('premium.plans.goldHint', { defaultValue: 'Gold: {{value}}', value: row.gold })}
                         </span>

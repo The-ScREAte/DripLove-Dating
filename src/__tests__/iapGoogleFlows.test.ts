@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { canSwitchTo } from '@/constants/premiumPlans';
 
 // Simulation of the Android (Google Play Billing) purchase flows in src/iap-google.ts against a fake
 // cordova-plugin-purchase store and a scripted Supabase client. No network, no native layer.
@@ -504,6 +505,54 @@ describe('5. plan switch replaces only the member\'s own subscription', () => {
     h.state.subRow = { ...ENTITLED_ROW, provider_transaction_id: 'tok-sw', payment_method: 'google' };
     await iap.buyGooglePlan('silver', 'month');
     expect(fake.offerOf('premium_monthly').order).toHaveBeenCalledWith(replacement('tok-sw'));
+  });
+
+  // Every switch the Premium page offers (canSwitchTo) replaces the member's OWN purchase, whatever the tier or period change.
+  const ANDROID_ID = {
+    silver: { week: 'premium_silver_weekly', month: 'premium_monthly' },
+    gold: { week: 'premium_gold_weekly', month: 'premium_gold' },
+  } as const;
+  const TIERS = ['silver', 'gold'] as const;
+  const PERIODS_ALL = ['week', 'month'] as const;
+  const allowedSwitches = TIERS.flatMap((hp) =>
+    PERIODS_ALL.flatMap((hper) =>
+      TIERS.flatMap((tp) =>
+        PERIODS_ALL.filter((tper) => canSwitchTo({ plan: hp, period: hper }, tp, tper)).map((tper) => [hp, hper, tp, tper] as const),
+      ),
+    ),
+  );
+
+  it('the table of switches is the one the owner agreed (6 in all)', () => {
+    expect(allowedSwitches.map((x) => x.join(' ')).sort()).toEqual([
+      'gold week gold month',
+      'gold week silver month',
+      'silver month gold month',
+      'silver week gold month',
+      'silver week gold week',
+      'silver week silver month',
+    ].sort());
+  });
+
+  it.each(allowedSwitches)('holding %s %s and switching to %s %s orders the new plan REPLACING only the member\'s own purchase', async (heldPlan, heldPeriod, plan, period) => {
+    const fake = createFakeStore();
+    const iap = await launch(fake);
+    fake.own(ANDROID_ID[heldPlan][heldPeriod], 'tok-mine', { acknowledged: true });
+    fake.own(heldPlan === 'gold' ? ANDROID_ID.silver.month : ANDROID_ID.gold.month, 'tok-someone-else', { acknowledged: true }); // another account's plan on this phone
+    h.state.subRow = { ...ENTITLED_ROW, provider_transaction_id: 'tok-mine', payment_method: 'google' };
+
+    await iap.buyGooglePlan(plan, period);
+
+    expect(fake.offerOf(ANDROID_ID[plan][period]).order).toHaveBeenCalledTimes(1);
+    expect(fake.offerOf(ANDROID_ID[plan][period]).order).toHaveBeenCalledWith(replacement('tok-mine'));
+  });
+
+  it('a member holding an older alias of Silver monthly (monthly) switching to Gold weekly is replaced too', async () => {
+    const fake = createFakeStore(['monthly', ...ANDROID_PRODUCTS]);
+    const iap = await launch(fake);
+    fake.own('monthly', 'tok-alias', { acknowledged: true });
+    h.state.subRow = { ...ENTITLED_ROW, provider_transaction_id: 'tok-alias', payment_method: 'google' };
+    await iap.buyGooglePlan('gold', 'week');
+    expect(fake.offerOf('premium_gold_weekly').order).toHaveBeenCalledWith(replacement('tok-alias'));
   });
 
   it('picks the owned subscription that is theirs when the phone holds two', async () => {

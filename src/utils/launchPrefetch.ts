@@ -79,7 +79,7 @@ export const fetchSubscriptionStatus = (userId: string, opts: { fresh?: boolean 
       (error) => ({ data: null, error }),
     ), opts.fresh);
 
-export type LatestSubscriptionRow = { plan_name: string; status: string; expires_at: string | null; payment_method: string | null; tier?: string | null; legacy_unlimited?: boolean | null };
+export type LatestSubscriptionRow = { plan_name: string; status: string; expires_at: string | null; payment_method: string | null; tier?: string | null; legacy_unlimited?: boolean | null; billing_period?: string | null };
 /** The member's newest user_subscriptions row (null when there is none). */
 export const fetchLatestSubscriptionRow = (userId: string, opts: { fresh?: boolean } = {}): Promise<{ data: LatestSubscriptionRow | null; error: unknown }> =>
   sharedRead(`plan-row:${userId}`, () =>

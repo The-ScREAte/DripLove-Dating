@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PERIOD, DEFAULT_PLAN_ID, GOLD_PERKS, PREMIUM_PLANS, SAMPLE_PRICE_USD, allProductIds, formatMicros, monthlySavingPercent,
-  perDayMicros, periodForProductId, planForProductId, planProductIds,
+  canSwitchTo, isPlanOffered, perDayMicros, periodForProductId, planForProductId, planProductIds,
+  type HeldPlan, type PremiumPeriod, type PremiumPlanId,
 } from '../premiumPlans';
 
 describe('premium tiers and billing periods', () => {
@@ -68,5 +69,60 @@ describe('premium tiers and billing periods', () => {
     expect(perDayMicros(0, 'week')).toBe(0);
     expect(formatMicros(34_990_000, 'USD', 'en-US')).toBe('$34.99');
     expect(formatMicros(11_990_000, 'NOT_A_CURRENCY')).toBe('11.99');
+  });
+});
+
+describe('which plans a member may switch to', () => {
+  const PLANS: Array<[PremiumPlanId, PremiumPeriod]> = [['silver', 'week'], ['gold', 'week'], ['silver', 'month'], ['gold', 'month']];
+  const key = (plan: PremiumPlanId, period: PremiumPeriod) => `${plan} ${period}`;
+  const offeredTo = (held: HeldPlan | null, renewing: boolean) => PLANS.filter(([plan, period]) => isPlanOffered(held, renewing, plan, period)).map(([plan, period]) => key(plan, period));
+
+  it('the agreed table, while the plan renews', () => {
+    expect(offeredTo({ plan: 'silver', period: 'week' }, true)).toEqual(['gold week', 'silver month', 'gold month']);
+    expect(offeredTo({ plan: 'gold', period: 'week' }, true)).toEqual(['silver month', 'gold month']);
+    expect(offeredTo({ plan: 'silver', period: 'month' }, true)).toEqual(['gold month']);
+    expect(offeredTo({ plan: 'gold', period: 'month' }, true)).toEqual([]);
+  });
+
+  it('rule 1: a longer period is allowed for any tier', () => {
+    expect(canSwitchTo({ plan: 'gold', period: 'week' }, 'silver', 'month')).toBe(true);
+    expect(canSwitchTo({ plan: 'silver', period: 'week' }, 'silver', 'month')).toBe(true);
+    expect(canSwitchTo({ plan: 'silver', period: 'week' }, 'gold', 'month')).toBe(true);
+  });
+
+  it('rule 2: the same period at a higher tier is allowed', () => {
+    expect(canSwitchTo({ plan: 'silver', period: 'week' }, 'gold', 'week')).toBe(true);
+    expect(canSwitchTo({ plan: 'silver', period: 'month' }, 'gold', 'month')).toBe(true);
+  });
+
+  it('rule 3: a shorter period is never allowed (a downgrade would only start at the next renewal)', () => {
+    expect(canSwitchTo({ plan: 'silver', period: 'month' }, 'gold', 'week')).toBe(false);
+    expect(canSwitchTo({ plan: 'gold', period: 'month' }, 'silver', 'week')).toBe(false);
+    expect(canSwitchTo({ plan: 'silver', period: 'month' }, 'silver', 'week')).toBe(false);
+  });
+
+  it('rule 4: the same plan, or the same period at a lower tier, is never allowed', () => {
+    for (const [plan, period] of PLANS) expect(canSwitchTo({ plan, period }, plan, period)).toBe(false);
+    expect(canSwitchTo({ plan: 'gold', period: 'week' }, 'silver', 'week')).toBe(false);
+    expect(canSwitchTo({ plan: 'gold', period: 'month' }, 'silver', 'month')).toBe(false);
+  });
+
+  it('no paid plan: everything is offered', () => {
+    expect(offeredTo(null, true)).toHaveLength(4);
+    expect(offeredTo(null, false)).toHaveLength(4);
+  });
+
+  it('cancelled but still running: everything except the exact plan held', () => {
+    expect(offeredTo({ plan: 'gold', period: 'month' }, false)).toEqual(['silver week', 'gold week', 'silver month']);
+    expect(offeredTo({ plan: 'silver', period: 'week' }, false)).toEqual(['gold week', 'silver month', 'gold month']);
+  });
+
+  it('every switch it allows ranks higher in the App Store group (Gold Monthly > Silver Monthly > Gold Weekly > Silver Weekly), so Apple applies it at once', () => {
+    const group = ['gold month', 'silver month', 'gold week', 'silver week']; // highest first
+    for (const [hp, hper] of PLANS) {
+      for (const [plan, period] of PLANS) {
+        if (canSwitchTo({ plan: hp, period: hper }, plan, period)) expect(group.indexOf(key(plan, period))).toBeLessThan(group.indexOf(key(hp, hper)));
+      }
+    }
   });
 });

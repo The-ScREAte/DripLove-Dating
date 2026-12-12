@@ -3,7 +3,6 @@ import { Capacitor } from '@capacitor/core';
 import { selectPurchasableProduct } from '@/utils/iapOfferInfo';
 import { toast } from '@/hooks/use-toast';
 import { isTransientInvokeError, withTransientRetry } from '@/utils/iapRetry';
-import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
 import { PURCHASE_RECHECK_EVENT, endPurchaseProgress, notifyPurchaseSettled, showPurchaseProgress, showPurchaseUnlocked } from '@/utils/purchaseFlow';
 import { clearExpectedPlan, writeExpectedPlan } from '@/utils/premiumActivation';
 import { DEFAULT_PERIOD, DEFAULT_PLAN_ID, allProductIds, periodForProductId, planForProductId, planProductIds, type PremiumPeriod, type PremiumPlanId } from '@/constants/premiumPlans';
