@@ -1,3 +1,4 @@
+import { NAV_BOTTOM_MARGIN } from '@/components/navInset';
 import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { hideLaunchSplash } from '@/utils/launchSplash';
 import { isCountriesPickerRequested, requestCountriesPicker } from '@/utils/countriesPickerRequest';
@@ -2053,7 +2054,8 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
               // On a phone with a home bar / gesture area the pill used to sit a whole inset (+ gap) above the
               // screen edge, so it looked much higher than on the web. Now it hangs low, just clearing the OS
               // home indicator (which lives in the bottom ~14px): inset - 14px, never less than the web gap.
-              marginBottom: 'max(clamp(6px, 2vw, 12px), calc(env(safe-area-inset-bottom, 0px) - 14px))',
+              // (a solid 3-button bar / tablet taskbar lifts the pill clear of it: see navInset.ts)
+              marginBottom: NAV_BOTTOM_MARGIN,
               // Bigger side margins than the old flat mx-3 (12px) - that made
               // the bar stretch nearly edge-to-edge, which is what read as
               // "too wide" even after the internal item spacing was tightened.
