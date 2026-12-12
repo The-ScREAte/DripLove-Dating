@@ -951,6 +951,16 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
                     ? (isIosNative ? t('premium.plans.storeUnavailableIos', "Prices come from the App Store and can't be reached right now.") : t('premium.plans.storeUnavailableAndroid', "Prices come from Google Play and can't be reached right now."))
                     : t('premium.monthlySubscription')}
                 </p>
+                {storeHasNoPrice && (
+                  <button
+                    type="button"
+                    onClick={retryOffers}
+                    disabled={retrying}
+                    className="mt-2 inline-flex h-9 min-h-0 items-center justify-center rounded-full border border-white/20 px-4 text-xs font-semibold text-white/90 transition-opacity active:opacity-70 disabled:opacity-60"
+                  >
+                    {retrying ? t('premium.current.trying', 'Trying…') : t('premium.current.tryAgain', 'Try again')}
+                  </button>
+                )}
               </div>
             )}
           </section>
