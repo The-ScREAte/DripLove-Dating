@@ -27,6 +27,10 @@ import {
 import { convertCurrency } from '@/services/exchangeRateService';
 import { useTranslation } from 'react-i18next';
 import { Capacitor } from '@capacitor/core';
+import { PURCHASE_SETTLED_EVENT } from '@/utils/purchaseFlow';
+
+/** How long the button may stay on "Processing..." after the store took the payment, if the purchase flow never reports back. */
+const PURCHASE_LOADING_SAFETY_MS = 75_000;
  
 type TimeoutHandle = ReturnType<typeof setTimeout>
 
@@ -243,8 +247,11 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
     const onSettled = () => {
       if (!pageOpen) return;
       setGoogleIapLoading(false);
+      setIapLoading(false);
     };
     window.addEventListener('driplove:google-iap-settled', onSettled);
+    // Both stores say so when a purchase attempt is over (confirmed or not yet): the button must not stay on "Processing...".
+    window.addEventListener(PURCHASE_SETTLED_EVENT, onSettled);
 
     const store = getCdvStore();
     if (store && store.when && typeof store.when === 'function') {
@@ -279,6 +286,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
     return () => {
       pageOpen = false;
       window.removeEventListener('driplove:google-iap-settled', onSettled);
+      window.removeEventListener(PURCHASE_SETTLED_EVENT, onSettled);
       productUpdateTimeouts.forEach(clearTimeout);
       if (loadingTimeout) {
         clearTimeout(loadingTimeout);
@@ -508,6 +516,16 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
     setShowPaymentOptions(true);
   };
 
+  // After the store took the payment, the purchase flow (src/iap.ts / iap-google.ts) reports when it is over. If it never does,
+  // the button is freed after this long - not the 3 minutes a stuck "Processing..." used to last.
+  const armLoadingSafetyReset = useCallback((reset: () => void) => {
+    const timeoutId = setTimeout(() => {
+      purchaseTimersRef.current.delete(timeoutId);
+      reset();
+    }, PURCHASE_LOADING_SAFETY_MS);
+    purchaseTimersRef.current.add(timeoutId);
+  }, []);
+
   const handlePaymentTypeSelection = useCallback(async (type: 'subscription' | 'one-time' | 'iap' | 'google_iap') => {
     if (type === 'iap') {
       if (!canBuy) {
@@ -532,7 +550,9 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
       try {
         await buyPlan(activePlan, period);
         stopTimer();
-        // Success: let the purchase flow complete
+        // Paid: the purchase flow takes over and says when it is done (PURCHASE_SETTLED_EVENT). This only frees the button if
+        // nothing ever does.
+        armLoadingSafetyReset(() => setIapLoading(false));
       } catch (err: unknown) {
         stopTimer();
         setIapLoading(false);
@@ -565,7 +585,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
       try {
         await buyGooglePlan(activePlan, period);
         stopTimer();
-        // Success: let the purchase flow complete
+        armLoadingSafetyReset(() => setGoogleIapLoading(false));
       } catch (err: unknown) {
         stopTimer();
         setGoogleIapLoading(false);
@@ -588,7 +608,7 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
       setShowPaymentOptions(false);
       setShowPaymentModal(true);
     }
-  }, [canBuy, canBuyGoogle, toast, activePlan, period, activeOffer, paystackGhsAmount, paystackChargedGhsAmount]);
+  }, [canBuy, canBuyGoogle, toast, activePlan, period, activeOffer, paystackGhsAmount, paystackChargedGhsAmount, armLoadingSafetyReset]);
 
   const handlePaymentSuccess = () => {
     // Removed: Premium activated toast
@@ -744,7 +764,8 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   // rendering the payment options again.
   // A member who is already on the top plan has nothing to buy here (no "You're on ..." page): the page simply closes. It waits
   // while a purchase or a restore is still finishing, so it never closes under the "what's unlocked" page that follows one.
-  const nothingToBuy = !subscriptionLoading && paidNow && !showPaymentModal && !silverUpgrade;
+  // It also waits for the member's plan AND the prices: closing earlier hid the Gold upgrade from a Silver member whose prices were still loading.
+  const nothingToBuy = !subscriptionLoading && memberTier.loaded && allOffers.ready && paidNow && !showPaymentModal && !silverUpgrade;
   const purchaseBusy = iapLoading || googleIapLoading || restoreLoading || loading;
   React.useEffect(() => {
     if (nothingToBuy && !purchaseBusy) onClose?.();

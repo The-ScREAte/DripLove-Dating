@@ -89,8 +89,14 @@ function deferred<T>() {
 }
 
 // Validator answers, shaped like supabase.functions.invoke results.
+// (no transaction_id: the answer is not about a specific transaction. A real server echoes the one it was asked about; the tests of
+// answers about a DIFFERENT transaction pass `okFor`.)
 const ok = () => ({
-  data: { valid: true, active: true, expires_at: '2027-01-10T10:00:00.000Z', transaction_id: 'apple-tx' },
+  data: { valid: true, active: true, expires_at: '2027-01-10T10:00:00.000Z' },
+  error: null,
+});
+const okFor = (transactionId: string) => ({
+  data: { valid: true, active: true, expires_at: '2027-01-10T10:00:00.000Z', transaction_id: transactionId },
   error: null,
 });
 const http = (status: number, body: unknown) => ({
@@ -155,6 +161,10 @@ function makeFakeStore() {
   const control = {
     orderResult: async (_productId: string): Promise<OrderResult> => undefined,
     restore: async (): Promise<unknown> => undefined,
+    /** The receipt iOS has written to the device (adapter.bridge.loadReceipts); undefined = none readable. */
+    disk: APP_RECEIPT as string | undefined,
+    /** What adapter.refreshReceipt() brings back from Apple; undefined = nothing. */
+    refreshed: undefined as string | undefined,
   };
 
   const store: Record<string, any> = {
@@ -214,6 +224,13 @@ function makeFakeStore() {
     store.products.push(product);
   }
   store.get = vi.fn((id: string) => products.get(id));
+  const refreshReceipt = vi.fn(async () => (control.refreshed ? { appStoreReceipt: control.refreshed } : undefined));
+  store.getAdapter = vi.fn(() => ({
+    bridge: {
+      loadReceipts: (done: (r: unknown) => void, fail: () => void) => (control.disk ? done({ appStoreReceipt: control.disk }) : fail()),
+    },
+    refreshReceipt,
+  }));
 
   const newTx = (productId: string, transactionId = `20000000${++txSeq}`): FakeTx => {
     const tx: FakeTx = {
@@ -236,7 +253,7 @@ function makeFakeStore() {
     approvedHandlers.forEach((cb) => cb(tx));
   };
 
-  return { store, receipt, control, orders, products, newTx, virtualAppTx, approve };
+  return { store, receipt, control, orders, products, newTx, virtualAppTx, approve, refreshReceipt };
 }
 
 type IapModule = typeof import('@/iap');
@@ -248,7 +265,14 @@ async function launchApp(): Promise<App> {
   vi.resetModules();
   const fake = makeFakeStore();
   const redirects: string[] = [];
+  const listeners = new Map<string, Array<(e: unknown) => void>>();
   const win: Record<string, any> = {
+    addEventListener: (type: string, cb: (e: unknown) => void) => listeners.set(type, [...(listeners.get(type) ?? []), cb]),
+    removeEventListener: (type: string, cb: (e: unknown) => void) => listeners.set(type, (listeners.get(type) ?? []).filter((x) => x !== cb)),
+    dispatchEvent: (e: { type: string }) => {
+      (listeners.get(e.type) ?? []).forEach((cb) => cb(e));
+      return true;
+    },
     location: {
       pathname: '/premium',
       hostname: 'localhost',
@@ -353,6 +377,7 @@ describe('1. buying each plan', () => {
             user_id: USER_ID,
             purchaseToken: tx.transactionId,
             transactionId: tx.transactionId,
+            match_transaction: true, // the server must find THIS purchase in the receipt
           },
         },
       ],
@@ -432,25 +457,24 @@ describe('2. cancel', () => {
 });
 
 describe('3. transient validator failure', () => {
-  it('503 {transient:true}: retried briefly, transaction kept unfinished; a later redelivery finishes once and redirects once', async () => {
+  it('503 {transient:true}: never finished, the member is told calmly (not "couldn\'t confirm"); when the server is back the next pass confirms once', async () => {
     h.invoke.mockImplementation(async () => unavailable503());
     const tx = await buyAndApprove(app, 'gold', 'month');
     await advance(1500);
     await advance(5000);
 
-    expect(validatorCalls()).toHaveLength(3); // first try + the 2 brief retries
+    expect(validatorCalls().length).toBeGreaterThanOrEqual(3); // first try + the 2 brief retries
     expect(tx.finish).not.toHaveBeenCalled();
     expect(app.redirects).toEqual([]);
     expect(pendingFlag()).toBe('1');
-    expect(toastTitles()).toContain('Your purchase is safe');
+    expect(toastTitles()).toContain('Your payment went through');
+    expect(toastTitles().filter((title) => title === 'Your payment went through')).toHaveLength(1);
+    expect(toastTitles().join('|')).not.toMatch(/Couldn't confirm/);
 
-    // Our server is back; the plugin re-reports the unfinished transaction on its next receipt refresh.
+    // Our server is back: the next scheduled pass confirms it, with no tap on Restore.
     h.invoke.mockImplementation(async () => ok());
     await advance(60_000);
-    app.approve(tx);
-    await settle();
 
-    expect(validatorCalls()).toHaveLength(4);
     expect(tx.finish).toHaveBeenCalledTimes(1);
     expect(app.redirects).toEqual([SUCCESS_URL]);
     expect(pendingFlag()).toBeNull();
@@ -480,7 +504,7 @@ describe('3. transient validator failure', () => {
     expect(tx.finish).not.toHaveBeenCalled();
     expect(app.redirects).toEqual([]);
     expect(pendingFlag()).toBe('1');
-    expect(toastTitles()).toContain('Your purchase is safe');
+    expect(toastTitles()).toContain('Your payment went through');
 
     // The member closes the app and opens it again a few minutes later; StoreKit redelivers the unfinished transaction.
     vi.setSystemTime(Date.now() + 3 * 60_000);
@@ -498,20 +522,37 @@ describe('3. transient validator failure', () => {
   });
 });
 
-describe('4. definitive validator failure', () => {
-  it('400: one call (no retry), transaction finished, no redirect, pending cleared', async () => {
+describe('4. validator answers that are not a confirmation', () => {
+  it('400 "Invalid receipt" (an old server that has not been redeployed): NOT finished, pending kept, no scary message, retried', async () => {
     h.invoke.mockImplementation(async () => invalid400());
     const tx = await buyAndApprove(app, 'silver', 'week');
     await advance(10_000);
 
-    expect(validatorCalls()).toHaveLength(1);
-    expect(tx.finish).toHaveBeenCalledTimes(1);
+    expect(validatorCalls().length).toBeGreaterThanOrEqual(2); // asked again after the first pass
+    expect(tx.finish).not.toHaveBeenCalled();
     expect(app.redirects).toEqual([]);
+    expect(pendingFlag()).toBe('1');
+    expect(toastTitles().join('|')).not.toMatch(/Couldn't confirm/);
+
+    // The server (or the receipt) catches up: the same transaction is confirmed by a later pass.
+    h.invoke.mockImplementation(async () => ok());
+    await advance(60_000);
+    expect(tx.finish).toHaveBeenCalledTimes(1);
+    expect(app.redirects).toEqual([SUCCESS_URL]);
     expect(pendingFlag()).toBeNull();
-    expect(toastTitles()).toContain("Couldn't confirm your purchase yet");
   });
 
-  it('subscription linked to another account: finished, no redirect, pending cleared, real reason shown', async () => {
+  it('"pending" answers are treated like "not yet", never like a failure', async () => {
+    h.invoke.mockImplementation(async () => ({ data: { valid: false, active: false, pending: true, code: 'TRANSACTION_NOT_IN_RECEIPT' }, error: null }));
+    const tx = await buyAndApprove(app, 'gold', 'month');
+    await advance(10_000);
+
+    expect(tx.finish).not.toHaveBeenCalled();
+    expect(pendingFlag()).toBe('1');
+    expect(toastTitles().join('|')).not.toMatch(/Couldn't confirm/);
+  });
+
+  it('subscription linked to another account: finished once, no redirect, pending cleared, real reason shown', async () => {
     h.invoke.mockImplementation(async () => linkedElsewhere());
     const tx = await buyAndApprove(app, 'gold', 'month');
 
@@ -628,6 +669,7 @@ describe('7. restore', () => {
 
   it('nothing to restore (no App Store receipt): not-found message, no validation, restored transactions finished', async () => {
     app.receipt.nativeData.appStoreReceipt = undefined;
+    app.control.disk = undefined; // and none on the device either
     const old = app.newTx(IOS.silver.week);
     app.control.restore = async () => {
       app.approve(old);
@@ -752,7 +794,7 @@ describe('9. late success after the client timeout', () => {
     h.invoke.mockImplementation(() => answer.promise);
     const tx = await buyAndApprove(app, 'gold', 'week');
     await advance(60_000 + 1500 + 60_000 + 5000 + 60_000); // all three client waits time out
-    expect(toastTitles()).toContain('Your purchase is safe');
+    expect(toastTitles()).toContain('Your payment went through');
     expect(tx.finish).not.toHaveBeenCalled();
 
     app.approve(tx); // the plugin re-reports the unfinished transaction while the server is still working
@@ -763,5 +805,156 @@ describe('9. late success after the client timeout', () => {
     expect(validatorCalls()).toHaveLength(1);
     expect(tx.finish).toHaveBeenCalledTimes(1);
     expect(app.redirects).toEqual([SUCCESS_URL]);
+  });
+});
+
+describe('10. the receipt that is sent is fresh, and a purchase is never lost', () => {
+  const pending400 = () => invalid400();
+
+  it('a stale receipt cached at launch is not sent: the one on the device is, with the transaction to match', async () => {
+    app.control.disk = 'FRESH_RECEIPT_FROM_DEVICE';
+    const tx = await buyAndApprove(app, 'gold', 'month');
+
+    expect(validatorCalls()).toHaveLength(1);
+    expect(validatorCalls()[0][1]).toMatchObject({
+      body: { productId: IOS.gold.month, transactionId: tx.transactionId, receiptData: 'FRESH_RECEIPT_FROM_DEVICE', match_transaction: true },
+    });
+    expect(tx.finish).toHaveBeenCalledTimes(1);
+    expect(app.redirects).toEqual([SUCCESS_URL]);
+  });
+
+  it('the app was just opened and the plugin has no receipt yet: the device\'s is read, the purchase still confirms first time', async () => {
+    app.receipt.nativeData.appStoreReceipt = undefined;
+    app.control.disk = 'RECEIPT_ON_DEVICE';
+    const tx = await buyAndApprove(app, 'silver', 'week');
+
+    expect(validatorCalls()).toHaveLength(1);
+    expect(validatorCalls()[0][1]).toMatchObject({ body: { receiptData: 'RECEIPT_ON_DEVICE' } });
+    expect(tx.finish).toHaveBeenCalledTimes(1);
+    expect(app.redirects).toEqual([SUCCESS_URL]);
+  });
+
+  it('the receipt on the device does not hold the purchase yet: Apple is asked for a new one, and that one confirms', async () => {
+    app.control.disk = 'OLD_RECEIPT';
+    app.control.refreshed = 'NEW_RECEIPT_FROM_APPLE';
+    h.invoke.mockImplementation(async (_name: string, options?: { body?: { receiptData?: string } }) => (options?.body?.receiptData === 'NEW_RECEIPT_FROM_APPLE' ? ok() : pending400()));
+    const tx = await buyAndApprove(app, 'gold', 'week');
+
+    expect(app.refreshReceipt).toHaveBeenCalledTimes(1);
+    expect(validatorCalls().map(([, o]) => (o as { body: { receiptData?: string } }).body.receiptData)).toEqual(['OLD_RECEIPT', 'NEW_RECEIPT_FROM_APPLE']);
+    expect(tx.finish).toHaveBeenCalledTimes(1);
+    expect(app.redirects).toEqual([SUCCESS_URL]);
+    expect(toastTitles().join('|')).not.toMatch(/Couldn't confirm/);
+  });
+
+  it('an answer about a DIFFERENT, older transaction (the old server picking the newest in a stale receipt) does not confirm this purchase', async () => {
+    h.invoke.mockImplementation(async () => okFor('1999999999'));
+    const tx = await buyAndApprove(app, 'gold', 'month');
+    await advance(10_000);
+
+    expect(tx.finish).not.toHaveBeenCalled();
+    expect(app.redirects).toEqual([]);
+    expect(pendingFlag()).toBe('1');
+
+    h.invoke.mockImplementation(async () => okFor(tx.transactionId));
+    await advance(60_000);
+    expect(tx.finish).toHaveBeenCalledTimes(1);
+    expect(app.redirects).toEqual([SUCCESS_URL]);
+  });
+
+  it('the NEW validator matches the exact purchase itself (it returns `tier`): an answer carrying the newest period of the same subscription still confirms', async () => {
+    h.invoke.mockImplementation(async () => ({
+      data: { valid: true, active: true, expires_at: '2027-01-10T10:00:00.000Z', transaction_id: '1999999999', tier: 'gold', period: 'month' },
+      error: null,
+    }));
+    const tx = await buyAndApprove(app, 'gold', 'month');
+    await advance(1_000);
+
+    expect(tx.finish).toHaveBeenCalledTimes(1);
+    expect(app.redirects).toEqual([SUCCESS_URL]);
+  });
+
+  it('a request that throws is "not yet": the transaction stays unfinished and a later pass confirms it', async () => {
+    h.invoke.mockImplementation(async () => {
+      throw new Error('boom');
+    });
+    const tx = await buyAndApprove(app, 'silver', 'month');
+    await advance(10_000);
+    expect(tx.finish).not.toHaveBeenCalled();
+    expect(app.redirects).toEqual([]);
+
+    h.invoke.mockImplementation(async () => ok());
+    await advance(60_000);
+    expect(tx.finish).toHaveBeenCalledTimes(1);
+    expect(app.redirects).toEqual([SUCCESS_URL]);
+  });
+
+  it('closed and opened again an hour later: confirmed quietly (no page, no redirect) and only then finished', async () => {
+    h.invoke.mockImplementation(async () => pending400());
+    const tx = await buyAndApprove(app, 'gold', 'month');
+    await advance(10_000);
+    expect(tx.finish).not.toHaveBeenCalled();
+
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+    h.invoke.mockImplementation(async () => ok());
+    const relaunched = await launchApp();
+    const redelivered = relaunched.newTx(IOS.gold.month, tx.transactionId);
+    relaunched.approve(redelivered);
+    await settle();
+
+    expect(redelivered.finish).toHaveBeenCalledTimes(1);
+    expect(relaunched.redirects).toEqual([]);
+    expect(pendingFlag()).toBeNull();
+  });
+
+  it('closed and opened again an hour later, server still says "not yet": left unfinished, nothing said', async () => {
+    h.invoke.mockImplementation(async () => pending400());
+    const tx = await buyAndApprove(app, 'gold', 'month');
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+    const relaunched = await launchApp();
+    const redelivered = relaunched.newTx(IOS.gold.month, tx.transactionId);
+    relaunched.approve(redelivered);
+    await advance(10_000);
+
+    expect(redelivered.finish).not.toHaveBeenCalled();
+    expect(pendingFlag()).toBe('1');
+    expect(toastTitles().join('|')).not.toMatch(/Couldn't confirm/);
+  });
+
+  it('another account signed in on this phone: the purchase of the first account is neither confirmed nor finished', async () => {
+    h.invoke.mockImplementation(async () => pending400());
+    const tx = await buyAndApprove(app, 'gold', 'month');
+    await advance(1000);
+
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    h.user = { id: 'another-member-0000' };
+    h.invoke.mockClear();
+    const relaunched = await launchApp();
+    const redelivered = relaunched.newTx(IOS.gold.month, tx.transactionId);
+    relaunched.approve(redelivered);
+    await advance(10_000);
+
+    expect(validatorCalls()).toHaveLength(0);
+    expect(redelivered.finish).not.toHaveBeenCalled();
+    expect(relaunched.redirects).toEqual([]);
+  });
+
+  it('after the whole waiting window the member can ask again, and the same transaction is confirmed (button / app back in front)', async () => {
+    h.invoke.mockImplementation(async () => pending400());
+    const tx = await buyAndApprove(app, 'gold', 'week');
+    await advance(240_000); // every scheduled pass has run
+    expect(tx.finish).not.toHaveBeenCalled();
+    expect(toastTitles()).toContain('Your payment went through');
+    const callsBefore = validatorCalls().length;
+
+    h.invoke.mockImplementation(async () => ok());
+    const { requestPurchaseRecheck } = await import('@/utils/purchaseFlow');
+    requestPurchaseRecheck();
+    await settle();
+
+    expect(validatorCalls().length).toBeGreaterThan(callsBefore);
+    expect(tx.finish).toHaveBeenCalledTimes(1);
+    expect(app.redirects).toEqual([SUCCESS_URL]);
+    expect(pendingFlag()).toBeNull();
   });
 });

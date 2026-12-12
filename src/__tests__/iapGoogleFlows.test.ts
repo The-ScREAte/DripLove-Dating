@@ -213,7 +213,14 @@ async function launch(fake: Fake | null = createFakeStore(), opts: { keepStorage
       redirects.push(v);
     },
   };
+  const listeners = new Map<string, Array<(e: unknown) => void>>();
   win = {
+    addEventListener: (type: string, cb: (e: unknown) => void) => listeners.set(type, [...(listeners.get(type) ?? []), cb]),
+    removeEventListener: (type: string, cb: (e: unknown) => void) => listeners.set(type, (listeners.get(type) ?? []).filter((x) => x !== cb)),
+    dispatchEvent: (e: { type: string }) => {
+      (listeners.get(e.type) ?? []).forEach((cb) => cb(e));
+      return true;
+    },
     cordova: { platformId: 'android' },
     location,
     CdvPurchase: fake
@@ -360,7 +367,7 @@ describe('3. validator transient failure', () => {
     const fake = createFakeStore();
     const iap = await launch(fake);
     await iap.buyGooglePlan('gold', 'month');
-    h.state.answers = [http503(), http503(), http503()];
+    h.state.answers = [http503(), http503(), http503(), http503(), http503(), http503()];
 
     const t = fake.tx('premium_gold', 'tok-gold');
     fake.approve(t);
@@ -371,8 +378,16 @@ describe('3. validator transient failure', () => {
     expect(h.invoke).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(5000);
     await settle();
-
     expect(h.invoke).toHaveBeenCalledTimes(3); // first try + 2 retries
+    // not settled: one more look after a moment (3 s), again with its own brief retries
+    await vi.advanceTimersByTimeAsync(3000);
+    await settle();
+    await vi.advanceTimersByTimeAsync(1500);
+    await settle();
+    await vi.advanceTimersByTimeAsync(5000);
+    await settle();
+
+    expect(h.invoke).toHaveBeenCalledTimes(6);
     expect(t.finish).not.toHaveBeenCalled();
     expect(redirects).toEqual([]);
     expect(h.toast).toHaveBeenCalledTimes(1);
@@ -382,7 +397,7 @@ describe('3. validator transient failure', () => {
     // The plugin redelivers the still-unacknowledged purchase (receipt refresh); the server is back.
     fake.approve(t);
     await settle();
-    expect(h.invoke).toHaveBeenCalledTimes(4);
+    expect(h.invoke).toHaveBeenCalledTimes(7);
     expect(t.finish).toHaveBeenCalledTimes(1);
     expect(redirects).toEqual([SUCCESS_URL]);
   });
@@ -673,7 +688,11 @@ describe('7. restore', () => {
     const iap = await launch(fake);
     const gold = fake.own('premium_gold', 'tok-gold');
     h.state.defaultAnswer = http503();
-    const result = await iap.restoreGooglePurchases();
+    const pending = iap.restoreGooglePurchases();
+    await settle();
+    await vi.advanceTimersByTimeAsync(10_000); // the brief transient retries
+    await settle();
+    const result = await pending;
     expect(result.restored).toBe(false);
     expect(result.message).toContain("couldn't reach our server");
     expect(gold.finish).not.toHaveBeenCalled();
@@ -769,5 +788,72 @@ describe('9. no product available', () => {
   it('no store at all: "Store not initialized"', async () => {
     const iap = await launch(null);
     await expect(iap.buyGooglePlan('gold', 'month')).rejects.toThrow('Store not initialized');
+  });
+});
+
+describe('10. "not yet" is never a failure, and the purchase is never lost', () => {
+  const notYet = (): Answer => ok({ valid: false, active: false, pending: true, code: 'PURCHASE_NOT_VISIBLE_YET' });
+
+  it('Google\'s side lags a few seconds: the second look 3 s later confirms, finished once, one redirect, nothing scary said', async () => {
+    const fake = createFakeStore();
+    const iap = await launch(fake);
+    await iap.buyGooglePlan('gold', 'week');
+    h.state.answers = [notYet(), ok()];
+    const t = fake.tx('premium_gold_weekly', 'tok-lag');
+    fake.approve(t);
+    await settle();
+    expect(h.invoke).toHaveBeenCalledTimes(1);
+    expect(t.finish).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(3000);
+    await settle();
+
+    expect(h.invoke).toHaveBeenCalledTimes(2);
+    expect(t.finish).toHaveBeenCalledTimes(1);
+    expect(redirects).toEqual([SUCCESS_URL]);
+    expect(h.toast).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem('driplove_iap_expected_plan') ?? 'null')).toMatchObject({ plan: 'gold', period: 'week' });
+  });
+
+  it('still "not yet" after both looks: never acknowledged, one calm message (not "couldn\'t confirm"), and "check again" confirms it', async () => {
+    const fake = createFakeStore();
+    const iap = await launch(fake);
+    await iap.buyGooglePlan('silver', 'month');
+    h.state.answers = [notYet(), notYet()];
+    const t = fake.tx('premium_monthly', 'tok-slow');
+    fake.approve(t);
+    await settle();
+    await vi.advanceTimersByTimeAsync(3000);
+    await settle();
+
+    expect(h.invoke).toHaveBeenCalledTimes(2);
+    expect(t.finish).not.toHaveBeenCalled();
+    expect(redirects).toEqual([]);
+    expect(localStorage.getItem('driplove_google_iap_pending')).toBe('1');
+    expect(h.toast.mock.calls.map((c) => c[0].title)).toEqual(['Your payment went through']);
+
+    win.dispatchEvent(new Event('driplove:purchase-recheck')); // "Check access again" on the progress page
+    await settle();
+
+    expect(h.invoke).toHaveBeenCalledTimes(3);
+    expect(t.finish).toHaveBeenCalledTimes(1);
+    expect(redirects).toEqual([SUCCESS_URL]);
+    expect(localStorage.getItem('driplove_google_iap_pending')).toBeNull();
+  });
+
+  it('a purchase settled by a re-check is not asked about again by the next re-check', async () => {
+    const fake = createFakeStore();
+    const iap = await launch(fake);
+    await iap.buyGooglePlan('silver', 'month');
+    h.state.answers = [notYet(), notYet(), ok()];
+    fake.approve(fake.tx('premium_monthly', 'tok-once'));
+    await settle();
+    await vi.advanceTimersByTimeAsync(3000);
+    await settle();
+    win.dispatchEvent(new Event('driplove:purchase-recheck'));
+    await settle();
+    win.dispatchEvent(new Event('driplove:purchase-recheck'));
+    await settle();
+    expect(h.invoke).toHaveBeenCalledTimes(3);
   });
 });

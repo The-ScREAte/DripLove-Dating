@@ -4,8 +4,9 @@ import { selectPurchasableProduct } from '@/utils/iapOfferInfo';
 import { toast } from '@/hooks/use-toast';
 import { isTransientInvokeError, withTransientRetry } from '@/utils/iapRetry';
 import { isEntitledToPremium } from '@/utils/subscriptionEntitlement';
-import { endPurchaseProgress, showPurchaseProgress, showPurchaseUnlocked } from '@/utils/purchaseFlow';
-import { DEFAULT_PERIOD, DEFAULT_PLAN_ID, allProductIds, planForProductId, planProductIds, type PremiumPeriod, type PremiumPlanId } from '@/constants/premiumPlans';
+import { PURCHASE_RECHECK_EVENT, endPurchaseProgress, notifyPurchaseSettled, showPurchaseProgress, showPurchaseUnlocked } from '@/utils/purchaseFlow';
+import { clearExpectedPlan, writeExpectedPlan } from '@/utils/premiumActivation';
+import { DEFAULT_PERIOD, DEFAULT_PLAN_ID, allProductIds, periodForProductId, planForProductId, planProductIds, type PremiumPeriod, type PremiumPlanId } from '@/constants/premiumPlans';
 
 type GoogleValidation = { valid?: boolean; active?: boolean; definitive?: boolean; error?: string } | null | undefined;
 
@@ -46,6 +47,25 @@ function reportGoogleValidationFailure(validationError: unknown, validation: Goo
     });
   }
 }
+
+// A purchase Google has but our server has not confirmed yet is never called a failure: the progress page says "Updating your
+// access..." and the purchase stays unacknowledged. Only when there is no page to say so does the member get this one message.
+function reportGooglePurchasePending(validationError: unknown): void {
+  if (!!validationError && isTransientInvokeError(validationError)) {
+    toast({
+      title: 'Your purchase is safe',
+      description: "We couldn't reach our server. Premium will switch on by itself once you're back online, or tap \"Restore\" on the Premium screen.",
+    });
+    return;
+  }
+  toast({
+    title: 'Your payment went through',
+    description: "Premium is switching on. Don't pay again - if it isn't on in a minute, tap Restore on the Premium screen.",
+  });
+}
+
+/** One more look at an answer that is not settled, after the server has had a moment (Google's side can lag a purchase by seconds). */
+const GOOGLE_RECHECK_DELAY_MS = 3000;
 
 const noopLog = (..._args: unknown[]) => {};
 
@@ -212,7 +232,10 @@ function clearPaymentCompleted() {
   }
 }
 
-// True while a checkout started here less than 15 minutes ago (survives the WebView reloading behind the Google Play UI).
+// True while a checkout started here less than 15 minutes ago (survives the WebView reloading behind the Google Play UI). This only
+// decides whether the member is shown the progress page: validating an unacknowledged purchase does NOT depend on it. The
+// approved handler below validates every unacknowledged purchase silently on every launch, for as long as Google keeps it
+// (Google refunds a purchase left unacknowledged after 3 days), so a purchase never waits on this window.
 function hasRecentPendingPurchase(): boolean {
   try {
     const pending = localStorage.getItem('driplove_google_iap_pending') === '1';
@@ -235,6 +258,8 @@ function googlePurchaseTokenOf(t: any): string | null {
 // The plugin can report the same purchase as approved more than once (every receipt refresh): each token is validated,
 // and acknowledged, by one run at a time.
 const googleTokensInFlight = new Set<string>();
+/** Approved purchases our server has not confirmed yet, by token: asked about again on "Check access again". */
+const googleAwaiting = new Map<string, { t: Parameters<typeof validateApprovedGooglePurchase>[0]; productId: string }>();
 
 /**
  * Validates one approved, not yet acknowledged Google Play purchase with our server, and acknowledges (finishes) it only
@@ -250,9 +275,10 @@ async function validateApprovedGooglePurchase(t: any, productId: string, interac
   }
   if (googleTokensInFlight.has(purchaseToken)) return;
   googleTokensInFlight.add(purchaseToken);
+  let progressOpen = false;
   if (interactive) {
     window.googleIapValidationInProgress = true;
-    showPurchaseProgress(planForProductId(productId) ?? null); // progress at once, before our server is asked
+    progressOpen = showPurchaseProgress(planForProductId(productId) ?? null); // progress at once, before our server is asked
   }
   let shouldFinish = false;
 
@@ -280,7 +306,7 @@ async function validateApprovedGooglePurchase(t: any, productId: string, interac
 
     const transactionId = (typeof t?.transactionId === 'string' && t.transactionId) || purchaseToken;
     noopLog('[Google IAP] Calling server validator (approved):', { productId, interactive });
-    const { data: validation, error: validationError } = await withTransientRetry(() => supabase.functions.invoke('google-iap-validator', {
+    const ask = () => withTransientRetry(() => supabase.functions.invoke('google-iap-validator', {
       body: {
         receiptData: purchaseToken,
         productId,
@@ -289,13 +315,32 @@ async function validateApprovedGooglePurchase(t: any, productId: string, interac
         user_id: userId,
       },
     }));
+    let { data: validation, error: validationError } = await ask();
+    // Not settled and not "linked elsewhere": look once more after a moment before saying anything about it.
+    if (!mayFinishAfterValidation(validationError, validation) && !isAlreadyLinked(validation)) {
+      await new Promise((resolve) => setTimeout(resolve, GOOGLE_RECHECK_DELAY_MS));
+      ({ data: validation, error: validationError } = await ask());
+    }
     shouldFinish = mayFinishAfterValidation(validationError, validation);
 
     if (validationError || !validation?.valid || !validation?.active) {
-      console.error('[Google IAP] Server validation failed (approved):', validationError || validation);
-      if (interactive) { endPurchaseProgress(); reportGoogleValidationFailure(validationError, validation); }
+      console.warn('[Google IAP] Server validation not confirmed (approved):', validationError || validation);
+      if (isAlreadyLinked(validation)) {
+        googleAwaiting.delete(purchaseToken);
+        if (interactive) { endPurchaseProgress(); reportGoogleValidationFailure(validationError, validation); }
+      } else if (!shouldFinish) {
+        // Left unacknowledged and remembered: the progress page stays up ("Updating your access...") and a re-check
+        // (button, next launch) asks again. Google refunds an unacknowledged purchase only after 3 days.
+        googleAwaiting.set(purchaseToken, { t, productId });
+        if (interactive && !progressOpen) reportGooglePurchasePending(validationError);
+      } else if (interactive) {
+        // Google said definitively that this is not a subscription of ours: nothing will ever confirm it.
+        endPurchaseProgress();
+        reportGoogleValidationFailure(validationError, validation);
+      }
       return;
     }
+    googleAwaiting.delete(purchaseToken);
 
     clearGoogleIapPending();
     try { localStorage.removeItem('driplove_iap_user_id'); } catch {}
@@ -308,9 +353,7 @@ async function validateApprovedGooglePurchase(t: any, productId: string, interac
       window.googleIapRedirecting = true;
       markPaymentCompleted();
       const boughtPlan = planForProductId(productId);
-      if (boughtPlan) {
-        try { localStorage.setItem('driplove_iap_expected_plan', JSON.stringify({ plan: boughtPlan, at: Date.now() })); } catch { /* ignore */ }
-      }
+      if (boughtPlan) writeExpectedPlan(boughtPlan, periodForProductId(productId));
       showPurchaseUnlocked(boughtPlan ?? null);
     }
   } catch (err) {
@@ -329,18 +372,35 @@ async function validateApprovedGooglePurchase(t: any, productId: string, interac
     }
     if (shouldFinish && typeof t?.finish === 'function') t.finish();
     // Ended without the redirect (not confirmed yet, linked elsewhere...): tell the Premium page so its button is free again.
-    if (interactive && !window.googleIapRedirecting) {
+    if (!interactive || !window.googleIapRedirecting) {
       try {
         window.dispatchEvent(new Event('driplove:google-iap-settled'));
       } catch {
         // no window events here (tests / very old WebView): the button simply stays as it was
       }
+      notifyPurchaseSettled();
     }
   }
 }
 
+let googleRecheckListenerAdded = false;
+
 export function initGoogleIAP() {
   return new Promise<void>((resolve, reject) => {
+    // "Check access again" (progress page) and the app coming back to the front: ask about purchases still unconfirmed.
+    if (!googleRecheckListenerAdded && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      googleRecheckListenerAdded = true;
+      window.addEventListener(PURCHASE_RECHECK_EVENT, () => {
+        googleAwaiting.forEach(({ t, productId }) => { void validateApprovedGooglePurchase(t, productId, true); });
+      });
+      if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState !== 'visible') return;
+          googleAwaiting.forEach(({ t, productId }) => { void validateApprovedGooglePurchase(t, productId, false); });
+        });
+      }
+    }
+
     // Only initialize on Android
     if (!isAndroid()) {
       resolve();
@@ -678,13 +738,13 @@ export const buyGooglePlan = async (plan: PremiumPlanId = DEFAULT_PLAN_ID, perio
     if (offer && typeof offer.order === 'function') {
       noopLog('[Google IAP] Ordering via offer:', product.id, replaceOwned ? '(replacing the owned plan)' : '');
       throwIfOrderFailed(await offer.order(replaceOwned));
-        showPurchaseProgress(plan); // paid: progress now, not after our server answers
+        startPurchaseProgress(plan, period); // paid: progress now, not after our server answers
     } else if (product.getOffer && typeof product.getOffer === 'function') {
       const productOffer = product.getOffer();
       if (productOffer && typeof productOffer.order === 'function') {
         noopLog('[Google IAP] Ordering via product.getOffer():', product.id);
         throwIfOrderFailed(await productOffer.order(replaceOwned));
-        showPurchaseProgress(plan); // paid: progress now, not after our server answers
+        startPurchaseProgress(plan, period); // paid: progress now, not after our server answers
       } else {
         throw new Error('Product offer not available');
       }
@@ -692,7 +752,7 @@ export const buyGooglePlan = async (plan: PremiumPlanId = DEFAULT_PLAN_ID, perio
       // Fallback to store.order
       noopLog('[Google IAP] Ordering via store.order:', product.id);
       throwIfOrderFailed(await store.order(product));
-        showPurchaseProgress(plan); // paid: progress now, not after our server answers
+        startPurchaseProgress(plan, period); // paid: progress now, not after our server answers
     } else {
       console.error('[Google IAP] No valid purchase method found');
       throw new Error('Unable to initiate purchase');
@@ -701,6 +761,7 @@ export const buyGooglePlan = async (plan: PremiumPlanId = DEFAULT_PLAN_ID, perio
     console.error('[Google IAP] Order failed:', error?.message || error);
     window.googleIapPurchaseInitiated = false;
     clearGoogleIapPending();
+    clearExpectedPlan();
     throw error;
   }
 };
@@ -708,6 +769,12 @@ export const buyGooglePlan = async (plan: PremiumPlanId = DEFAULT_PLAN_ID, perio
 // The plugin's order() does not throw on failure: it RESOLVES with an error object {isError, code, message}
 // (cancellation included). Turn that into a thrown Error that keeps the plugin's code and message, so callers'
 // catch blocks run and a cancellation stays recognisable ("cancel" in the message, as isCancellationError expects).
+// Paid: remember what was bought (tier and billing period; the progress page waits for exactly this plan) and show progress.
+function startPurchaseProgress(plan: PremiumPlanId, period: PremiumPeriod): void {
+  writeExpectedPlan(plan, period);
+  showPurchaseProgress(plan);
+}
+
 function throwIfOrderFailed(result: unknown): void {
   if (!result || typeof result !== 'object' || (result as { isError?: unknown }).isError !== true) return;
   const { code, message } = result as { code?: unknown; message?: unknown };
@@ -818,7 +885,7 @@ export function restoreGooglePurchases(): Promise<{ restored: boolean; message: 
           }
 
           noopLog('[Google IAP] Validating restored purchase for product:', id);
-          const { data: validation, error: valError } = await supabase.functions.invoke('google-iap-validator', {
+          const { data: validation, error: valError } = await withTransientRetry(() => supabase.functions.invoke('google-iap-validator', {
             body: {
               receiptData: purchaseToken,
               productId: id,
@@ -826,7 +893,7 @@ export function restoreGooglePurchases(): Promise<{ restored: boolean; message: 
               purchaseToken,
               transactionId: transaction?.transactionId,
             },
-          });
+          }));
 
           // A purchase not yet acknowledged is acknowledged here, once the answer is settled (never on a transient failure).
           if (transaction && transaction.isAcknowledged !== true && typeof transaction.finish === 'function' && mayFinishAfterValidation(valError, validation)) {
@@ -834,6 +901,7 @@ export function restoreGooglePurchases(): Promise<{ restored: boolean; message: 
           }
 
           if (!valError && validation?.valid && validation?.active) {
+            googleAwaiting.clear();
             clearGoogleIapPending();
             try { localStorage.removeItem('driplove_iap_user_id'); } catch {}
             return { restored: true, message: 'Your Premium is back.' };

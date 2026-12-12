@@ -4,7 +4,18 @@ const openPremiumUnlocked = vi.fn();
 const closePopup = vi.fn();
 vi.mock('@/popups', () => ({ openPremiumUnlocked: (tier: string) => openPremiumUnlocked(tier), closePopup: (id: string, outcome: string) => closePopup(id, outcome) }));
 
-import { clearPurchaseCompletedFlags, endPurchaseProgress, showPurchaseProgress, showPurchaseUnlocked } from '@/utils/purchaseFlow';
+import {
+  PREMIUM_CONFIRMED_EVENT,
+  PURCHASE_RECHECK_EVENT,
+  PURCHASE_SETTLED_EVENT,
+  clearPurchaseCompletedFlags,
+  endPurchaseProgress,
+  getPurchaseConfirmedAt,
+  notifyPurchaseSettled,
+  requestPurchaseRecheck,
+  showPurchaseProgress,
+  showPurchaseUnlocked,
+} from '@/utils/purchaseFlow';
 
 const memoryStorage = () => {
   const m = new Map<string, string>();
@@ -88,5 +99,48 @@ describe('purchase flow', () => {
     expect(localStorage.getItem('driplove_google_iap_completed')).toBeNull();
     expect(localStorage.getItem('driplove_iap_expected_plan')).toBeNull();
     expect(win.googleIapRedirecting).toBe(false);
+  });
+  describe('events and confirmation time', () => {
+    const events: string[] = [];
+    beforeEach(() => {
+      events.length = 0;
+      win.dispatchEvent = (e: { type: string }) => { events.push(e.type); return true; };
+    });
+
+    it('progress page: reports whether it opened, so the caller knows if it has to say it with a message', () => {
+      openPremiumUnlocked.mockReturnValue(true);
+      expect(showPurchaseProgress('gold')).toBe(true);
+      openPremiumUnlocked.mockReturnValue(false);
+      expect(showPurchaseProgress('gold')).toBe(false);
+      openPremiumUnlocked.mockImplementation(() => { throw new Error('boom'); });
+      expect(showPurchaseProgress('gold')).toBe(false);
+    });
+
+    it('the server confirmation is announced BEFORE the page opens, and its time is remembered', () => {
+      openPremiumUnlocked.mockImplementation(() => { events.push('opened'); return true; });
+      const before = Date.now();
+      showPurchaseUnlocked('gold');
+      expect(events).toEqual([PREMIUM_CONFIRMED_EVENT, 'opened']);
+      expect(getPurchaseConfirmedAt()).toBeGreaterThanOrEqual(before);
+    });
+
+    it('a new progress page forgets the earlier confirmation (it must not skip the wait for the next purchase)', () => {
+      openPremiumUnlocked.mockReturnValue(true);
+      showPurchaseUnlocked('silver');
+      expect(getPurchaseConfirmedAt()).toBeGreaterThan(0);
+      showPurchaseProgress('gold');
+      expect(getPurchaseConfirmedAt()).toBe(0);
+    });
+
+    it('"settled" and "check again" are plain window events', () => {
+      notifyPurchaseSettled();
+      requestPurchaseRecheck();
+      expect(events).toEqual([PURCHASE_SETTLED_EVENT, PURCHASE_RECHECK_EVENT]);
+    });
+
+    it('no window events available: nothing throws', () => {
+      delete win.dispatchEvent;
+      expect(() => { notifyPurchaseSettled(); requestPurchaseRecheck(); }).not.toThrow();
+    });
   });
 });
