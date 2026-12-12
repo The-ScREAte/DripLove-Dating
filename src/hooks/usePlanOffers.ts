@@ -15,7 +15,6 @@ import {
   type StorePlatform,
 } from '@/constants/premiumPlans';
 import { extractFreeTrialOfferInfo, selectPurchasableProduct, type FreeTrialOfferInfo } from '@/utils/iapOfferInfo';
-import { reloadStoreProducts } from '@/utils/storeProducts';
 
 /** What the store (or the web price list) is really selling for one tier on one billing period, in the member's currency. */
 export interface PlanOffer {
@@ -235,16 +234,6 @@ export function requestPlanOffersRefresh(): void {
   }
 }
 
-/** Asks the store for its products again and returns what it now sells (null while it still sells nothing). */
-async function reloadAndRead(): Promise<PeriodOffers | null> {
-  await reloadStoreProducts();
-  const next = readPlanOffers();
-  return offerCount(next) > 0 ? next : null;
-}
-
-/** When the store answered with nothing (or not at all) at app start, ask again after these many ms: it is often only a slow first connection. */
-const EMPTY_STORE_RETRY_MS = [1500, 6000, 15000];
-
 export function usePlanOffers(): PeriodOffers {
   // Never start from a half-loaded store list (that showed one plan alone, or one price, until the page was reopened).
   const [state, setState] = useState<PeriodOffers>(() => {
@@ -276,9 +265,15 @@ export function usePlanOffers(): PeriodOffers {
         void fetchWebPlanOffers().then((web) => { if (!cancelled && web) setState(web); });
         return;
       }
-      void reloadAndRead().then((next) => {
-        if (!cancelled && next) setState((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
-      });
+      const store = (window as unknown as { CdvPurchase?: { store?: { update?: () => Promise<unknown> | void } } }).CdvPurchase?.store;
+      void Promise.resolve()
+        .then(() => store?.update?.())
+        .catch(() => undefined)
+        .then(() => {
+          if (cancelled) return;
+          const next = readPlanOffers();
+          if (offerCount(next) > 0) setState((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+        });
     };
     window.addEventListener(REFRESH_EVENT, refresh);
     return () => {
@@ -293,7 +288,6 @@ export function usePlanOffers(): PeriodOffers {
     let firstSeenAt = 0;
     let settling = false;
     let cancelled = false;
-    const retryTimers: number[] = [];
     const tick = () => {
       const next = readPlanOffers();
       tries += 1;
@@ -319,18 +313,6 @@ export function usePlanOffers(): PeriodOffers {
         // The app store has no plans for us. On the apps a price only ever comes from the store itself (App Store Connect /
         // Google Play), never from our database or the code: show no prices and let the page say the store is unavailable.
         setState((prev) => (prev.ready ? prev : NONE));
-        // A store that did not answer at app start (slow first connection, sandbox hiccup) is asked again a few times, so
-        // the prices appear on their own instead of staying "can't be reached" until the app is restarted.
-        for (const ms of EMPTY_STORE_RETRY_MS) {
-          retryTimers.push(window.setTimeout(() => {
-            if (cancelled || storeListSettled) return;
-            void reloadAndRead().then((found) => {
-              if (cancelled || !found) return;
-              storeListSettled = true;
-              setState((prev) => (JSON.stringify(prev) === JSON.stringify(found) ? prev : found));
-            });
-          }, ms));
-        }
       }
     };
     const timer = window.setInterval(() => {
@@ -341,7 +323,6 @@ export function usePlanOffers(): PeriodOffers {
     return () => {
       cancelled = true;
       window.clearInterval(timer);
-      retryTimers.forEach((id) => window.clearTimeout(id));
     };
   }, []);
 
