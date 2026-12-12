@@ -3,6 +3,7 @@
 // has PENDING is never granted (and never acknowledged), a paid one is granted and then acknowledged by the server, and a
 // purchase already live on another account is refused.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { md5Hex } from '../../_shared/google-account-match';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const NOW = Date.now();
@@ -13,7 +14,7 @@ const state = {
   handler: null as null | ((req: Request) => Promise<Response>),
   upserts: [] as Record<string, any>[],
   linkedError: false,
-  google: { state: 'ACTIVE', expiryMs: NOW + 7 * DAY, autoRenew: true, ack: 'PENDING' as 'PENDING' | 'ACKNOWLEDGED', paymentState: 1 as number | undefined },
+  google: { state: 'ACTIVE', expiryMs: NOW + 7 * DAY, autoRenew: true, ack: 'PENDING' as 'PENDING' | 'ACKNOWLEDGED', paymentState: 1 as number | undefined, accountId: undefined as string | undefined },
   acks: [] as string[],
 };
 
@@ -21,7 +22,7 @@ function makeDb() {
   const q = (table: string) => {
     const b: any = {};
     b.select = () => b; b.eq = () => b; b.in = () => b; b.limit = () => b;
-    b.single = async () => (table === 'payment_config' ? { data: { premium_price_monthly: 56, currency: 'GHS' }, error: null } : { data: null, error: null });
+    b.single = async () => (table === 'payment_config' ? { data: { premium_price_monthly: 56, currency: 'GHS' }, error: null } : table === 'profiles' ? { data: { id: USER, country_code: 'GH' }, error: null } : { data: null, error: null });
     b.maybeSingle = async () => ({ data: null, error: null });
     b.upsert = async (row: Record<string, any>) => {
       if (table === 'user_subscriptions') state.upserts.push(row);
@@ -58,6 +59,7 @@ const googleFetch = async (url: string, init?: RequestInit) => {
     return new Response(JSON.stringify({
       subscriptionState: `SUBSCRIPTION_STATE_${state.google.state}`,
       acknowledgementState: `ACKNOWLEDGEMENT_STATE_${state.google.ack}`,
+      ...(state.google.accountId ? { externalAccountIdentifiers: { obfuscatedExternalAccountId: state.google.accountId } } : {}),
       startTime: new Date(NOW - DAY).toISOString(),
       lineItems: [{ productId: 'premium_gold', expiryTime: new Date(state.google.expiryMs).toISOString(), autoRenewingPlan: { autoRenewEnabled: state.google.autoRenew } }],
     }), { status: 200 });
@@ -75,17 +77,18 @@ async function load() {
   return state.handler!;
 }
 
-const validate = async (h: (r: Request) => Promise<Response>) => {
+const validate = async (h: (r: Request) => Promise<Response>, opts: { signedIn?: boolean } = {}) => {
+  const signedIn = opts.signedIn !== false;
   const res = await h(new Request('https://x.test/v', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', Authorization: 'Bearer good' },
-    body: JSON.stringify({ productId: 'premium_gold', purchaseToken: TOKEN, transactionId: 'GPA.1' }),
+    headers: { 'content-type': 'application/json', ...(signedIn ? { Authorization: 'Bearer good' } : {}) },
+    body: JSON.stringify({ productId: 'premium_gold', purchaseToken: TOKEN, transactionId: 'GPA.1', ...(signedIn ? {} : { user_id: USER }) }),
   }));
   return { status: res.status, json: await res.json() as Record<string, any> };
 };
 
 beforeEach(() => {
-  Object.assign(state, { upserts: [], linkedError: false, acks: [], google: { state: 'ACTIVE', expiryMs: NOW + 7 * DAY, autoRenew: true, ack: 'PENDING', paymentState: 1 } });
+  Object.assign(state, { upserts: [], linkedError: false, acks: [], google: { state: 'ACTIVE', expiryMs: NOW + 7 * DAY, autoRenew: true, ack: 'PENDING', paymentState: 1, accountId: undefined } });
   vi.stubGlobal('fetch', vi.fn(googleFetch));
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -137,5 +140,53 @@ describe('google-iap-validator: only a paid purchase is granted', () => {
     expect(r.json.valid).toBe(false);
     expect(r.json.error).toContain('already linked');
     expect(state.acks).toHaveLength(0);
+  });
+});
+
+describe('google-iap-validator: the status written follows Google\'s own state', () => {
+  it('CANCELED but still running is written as cancelled (so the page says "Ends on")', async () => {
+    state.google.state = 'CANCELED';
+    state.google.autoRenew = false;
+    state.google.expiryMs = NOW + 10 * DAY;
+    const r = await validate(await load());
+    expect(r.json).toMatchObject({ valid: true, active: true });
+    expect(state.upserts[0]).toMatchObject({ status: 'cancelled', auto_renew: false });
+  });
+  it('a grace period is written as payment_pending', async () => {
+    state.google.state = 'IN_GRACE_PERIOD';
+    await validate(await load());
+    expect(state.upserts[0]).toMatchObject({ status: 'payment_pending' });
+  });
+  it('ACTIVE stays active', async () => {
+    await validate(await load());
+    expect(state.upserts[0]).toMatchObject({ status: 'active' });
+  });
+});
+
+describe('google-iap-validator: activation without a sign-in must be for the account Google has on the purchase', () => {
+  it('a purchase that names another account is refused until the member signs in', async () => {
+    state.google.accountId = '99999999-9999-4999-8999-999999999999';
+    const r = await validate(await load(), { signedIn: false });
+    expect(r.json).toMatchObject({ valid: false, active: false, error: 'Please sign in again to activate this purchase.' });
+    expect(state.upserts).toHaveLength(0);
+    expect(state.acks).toHaveLength(0);
+  });
+  it('a purchase that names this account (as is, or as the plugin\'s MD5 forms) is activated', async () => {
+    for (const id of [USER, USER.toUpperCase(), md5Hex(USER)]) {
+      state.upserts.length = 0;
+      state.google.accountId = id;
+      const r = await validate(await load(), { signedIn: false });
+      expect(r.json).toMatchObject({ valid: true, active: true });
+      expect(state.upserts).toHaveLength(1);
+    }
+  });
+  it('a purchase with no account on it is activated as before', async () => {
+    const r = await validate(await load(), { signedIn: false });
+    expect(r.json).toMatchObject({ valid: true, active: true });
+  });
+  it('a signed-in member is never second-guessed by it (the sign-in proves who they are)', async () => {
+    state.google.accountId = '99999999-9999-4999-8999-999999999999';
+    const r = await validate(await load());
+    expect(r.json).toMatchObject({ valid: true, active: true });
   });
 });

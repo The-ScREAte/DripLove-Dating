@@ -10,7 +10,9 @@ const DAY = 24 * 60 * 60 * 1000;
 
 const state = {
   handler: null as null | ((req: Request) => Promise<Response>),
-  updates: [] as { table: string; row: Record<string, any>; filters: Record<string, unknown> }[],
+  updates: [] as { table: string; row: Record<string, any>; filters: Record<string, unknown>; matched: boolean }[],
+  // the member's one user_subscriptions row (an Apple subscription unless a test says otherwise)
+  sub: { user_id: USER, payment_method: 'apple', original_transaction_id: '2000000200000001', provider_transaction_id: '2000000200000002', status: 'active', plan_name: 'premium' } as Record<string, any>,
   upserts: [] as { table: string; row: Record<string, any> }[],
   rpcCalls: [] as string[],
   log: new Set<string>(),
@@ -24,7 +26,7 @@ function makeDb() {
     const b: any = { filters: {} as Record<string, unknown>, op: 'select', row: null as any };
     b.select = () => b;
     b.eq = (k: string, v: unknown) => { b.filters[k] = v; return b; };
-    b.or = () => b;
+    b.or = (expr: string) => { b.orExpr = expr; return b; };
     b.lte = () => b;
     b.in = () => b;
     b.limit = () => b;
@@ -39,13 +41,21 @@ function makeDb() {
         if (!state.hasLogTable) return { data: null, error: { message: 'no table' } };
         return { data: state.log.has(`${b.filters.provider}:${b.filters.notification_id}`) ? { notification_id: 'x' } : null, error: null };
       }
-      if (table === 'user_subscriptions') return { data: { user_id: USER }, error: null };
+      if (table === 'user_subscriptions') return { data: { user_id: USER }, error: null }; // (found by the original id the row still carries)
       return { data: null, error: null };
     };
     b.single = async () => ({ data: null, error: null });
     b.then = (resolve: (v: unknown) => void) => {
       if (b.op === 'update') {
-        state.updates.push({ table, row: b.row, filters: b.filters });
+        // does the update reach the member's row? every eq() must hold, and the or() must name one of its ids
+        const eqOk = Object.entries(b.filters).every(([k, v]) => state.sub[k] === v);
+        const orOk = !b.orExpr || String(b.orExpr).split(',').some((part: string) => {
+          const [col, , val] = part.split('.');
+          return state.sub[col] === val;
+        });
+        const matched = table === 'user_subscriptions' && eqOk && orOk;
+        state.updates.push({ table, row: b.row, filters: b.filters, matched });
+        if (matched) Object.assign(state.sub, b.row);
         return resolve({ error: state.updateError });
       }
       return resolve({ data: [], error: null });
@@ -93,7 +103,8 @@ const post = async (h: (r: Request) => Promise<Response>, signedPayload = 'OUTER
 const written = () => state.updates.length + state.upserts.length;
 
 beforeEach(() => {
-  Object.assign(state, { updates: [], upserts: [], rpcCalls: [], log: new Set(), hasLogTable: true, updateError: null, claims: {} });
+  Object.assign(state, { updates: [], upserts: [], rpcCalls: [], log: new Set(), hasLogTable: true, updateError: null, claims: {},
+    sub: { user_id: USER, payment_method: 'apple', original_transaction_id: '2000000200000001', provider_transaction_id: '2000000200000002', status: 'active', plan_name: 'premium' } });
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -213,5 +224,43 @@ describe('the same notification twice changes nothing', () => {
     const r = await post(await load());
     expect(r.status).toBe(200);
     expect(state.updates).toHaveLength(1);
+  });
+});
+
+describe('a notification only touches the member\'s row while it is still THIS Apple subscription', () => {
+  const googlePaid = () => ({ user_id: USER, payment_method: 'google', original_transaction_id: '2000000200000001', provider_transaction_id: 'google-purchase-token', status: 'active', plan_name: 'premium' });
+
+  it('an old Apple refund does not remove Premium from a member who now pays through Google', async () => {
+    state.sub = googlePaid();
+    notify('REFUND');
+    const r = await post(await load());
+    expect(r.status).toBe(200);
+    expect(state.updates.filter((u) => u.matched)).toEqual([]);
+    expect(state.sub).toMatchObject({ payment_method: 'google', status: 'active', plan_name: 'premium' });
+  });
+  it('a refund for a different Apple subscription (another originalTransactionId) does not touch the row either', async () => {
+    notify('REFUND', { tx: { originalTransactionId: '9999999999999999' } });
+    await post(await load());
+    expect(state.updates.filter((u) => u.matched)).toEqual([]);
+    expect(state.sub).toMatchObject({ status: 'active', plan_name: 'premium' });
+  });
+  it('the same goes for turning auto-renew off', async () => {
+    state.sub = googlePaid();
+    notify('DID_CHANGE_RENEWAL_STATUS', { subtype: 'AUTO_RENEW_DISABLED', renewal: { autoRenewStatus: 0 } });
+    await post(await load());
+    expect(state.sub).toMatchObject({ payment_method: 'google', status: 'active' });
+  });
+  it('the real refund for this very subscription still removes Premium', async () => {
+    notify('REFUND');
+    await post(await load());
+    expect(state.sub).toMatchObject({ status: 'refunded', plan_name: 'free' });
+  });
+  it('a failed auto-renew update or a failed grace-period update asks Apple to deliver it again', async () => {
+    state.updateError = { message: 'db down' };
+    notify('DID_CHANGE_RENEWAL_STATUS', { subtype: 'AUTO_RENEW_DISABLED', renewal: { autoRenewStatus: 0 } });
+    expect((await post(await load())).status).toBe(500);
+    notify('DID_FAIL_TO_RENEW', { subtype: 'GRACE_PERIOD', renewal: { gracePeriodExpiresDate: NOW + 6 * DAY } });
+    expect((await post(await load())).status).toBe(500);
+    expect(state.log.size).toBe(0);
   });
 });

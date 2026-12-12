@@ -384,8 +384,14 @@ serve(async (req) => {
       console.warn('[GOOGLE-WEBHOOK] Neither RTDN_PUSH_AUDIENCE nor RTDN_PUSH_SECRET is set - push sender is not authenticated')
     }
     
-    const body = await req.text()
-    const notification = JSON.parse(body)
+    // A body that is not a Pub/Sub message at all can never succeed on a retry: acknowledge it. (Real failures below return 500.)
+    let notification: any
+    try {
+      notification = JSON.parse(await req.text())
+    } catch {
+      console.warn('[GOOGLE-WEBHOOK] Body is not JSON - acknowledged')
+      return json(200, { message: 'Malformed body, acknowledged' })
+    }
     
     console.log('[GOOGLE-WEBHOOK] Notification:', JSON.stringify(notification, null, 2))
     
@@ -400,8 +406,13 @@ serve(async (req) => {
     }
     
     // Decode base64 data
-    const decodedData = atob(messageData)
-    const rtdnData = JSON.parse(decodedData)
+    let rtdnData: any
+    try {
+      rtdnData = JSON.parse(atob(messageData))
+    } catch {
+      console.warn('[GOOGLE-WEBHOOK] Message data is not a notification - acknowledged')
+      return json(200, { message: 'Malformed message, acknowledged' })
+    }
     
     console.log('[GOOGLE-WEBHOOK] Decoded RTDN:', JSON.stringify(rtdnData, null, 2))
     
@@ -859,10 +870,10 @@ serve(async (req) => {
     
   } catch (err) {
     console.error('💥 [GOOGLE-WEBHOOK] Error:', err)
-    // Return 200 even on error to prevent infinite retries
-    // Log the error for investigation but don't block Google
-    return json(200, { 
-      error: 'Internal error occurred but acknowledged',
+    // An unexpected failure is NOT acknowledged: Pub/Sub delivers it again (the notification log stops anything being applied
+    // twice, and a notification is only logged after it has been fully processed).
+    return json(500, {
+      error: 'Internal error, retry',
       details: String(err)
     })
   }

@@ -45,6 +45,11 @@ function json(status: number, body: unknown) {
   })
 }
 
+// A notification is about ONE Apple subscription. The member's row keeps the old Apple ids after they move to Google (or to a
+// different Apple subscription), so a write must only touch the row while it still IS this Apple subscription.
+const thisAppleSubscription = (originalTransactionId: string) =>
+  `original_transaction_id.eq.${originalTransactionId},provider_transaction_id.eq.${originalTransactionId}`
+
 interface ResponseBodyV2DecodedPayload {
   notificationType: string
   subtype?: string
@@ -413,9 +418,12 @@ serve(async (req) => {
             updated_at: new Date().toISOString(),
           })
           .eq('user_id', userId)
+          .eq('payment_method', 'apple')
+          .or(thisAppleSubscription(originalTransactionId))
 
         if (updateError) {
           console.error('[APPLE-WEBHOOK] Error updating renewal status:', updateError)
+          return json(500, { error: 'Update failed' }) // let Apple deliver it again
         }
 
         return json(200, { message: 'Renewal status updated', user_id: userId })
@@ -448,6 +456,7 @@ serve(async (req) => {
 
           if (graceError) {
             console.error('[APPLE-WEBHOOK] Error extending grace period:', graceError)
+            return json(500, { error: 'Update failed' }) // let Apple deliver it again
           } else {
             console.log(`[APPLE-WEBHOOK] 🕒 Grace period active for user ${userId} until ${graceExpiresAt.toISOString()}`)
           }
@@ -471,7 +480,7 @@ serve(async (req) => {
           })
           .eq('user_id', userId)
           .eq('payment_method', 'apple')
-          .or(`original_transaction_id.eq.${originalTransactionId},provider_transaction_id.eq.${originalTransactionId}`)
+          .or(thisAppleSubscription(originalTransactionId))
           .lte('expires_at', new Date().toISOString())
         if (expireError) {
           console.error('[APPLE-WEBHOOK] Error ending expired subscription:', expireError)
@@ -494,6 +503,8 @@ serve(async (req) => {
             updated_at: new Date().toISOString(),
           })
           .eq('user_id', userId)
+          .eq('payment_method', 'apple')
+          .or(thisAppleSubscription(originalTransactionId))
 
         if (updateError) {
           console.error('[APPLE-WEBHOOK] Error processing refund:', updateError)

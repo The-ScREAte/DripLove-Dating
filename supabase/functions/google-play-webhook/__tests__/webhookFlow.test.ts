@@ -200,3 +200,25 @@ describe('the same notification twice changes nothing', () => {
     expect(state.updates).toHaveLength(writes);
   });
 });
+
+describe('failures are not swallowed', () => {
+  it('a body that is not JSON at all is acknowledged (a retry can never make it valid)', async () => {
+    const res = await (await load())(new Request('https://x.test/hook', { method: 'POST', body: 'not json' }));
+    expect(res.status).toBe(200);
+  });
+  it('a crash in the middle of handling a notification is answered 500', async () => {
+    state.rpcResult = true;
+    const h = await load();
+    state.subscription = { id: 's1', user_id: USER, status: 'active', plan_name: 'premium', expires_at: new Date(NOW + DAY).toISOString(), auto_renew: true, payment_attempts: 0, provider_transaction_id: TOKEN };
+    // make the database blow up for good: Google answers, then the write throws
+    const original = state.updateError;
+    Object.defineProperty(state, 'updateError', { configurable: true, get() { throw new Error('database exploded'); } });
+    try {
+      const r = await push(h, sub(TYPE.IN_GRACE_PERIOD));
+      expect(r.status).toBe(500);
+      expect(state.log.size).toBe(0);
+    } finally {
+      Object.defineProperty(state, 'updateError', { configurable: true, writable: true, value: original });
+    }
+  });
+});

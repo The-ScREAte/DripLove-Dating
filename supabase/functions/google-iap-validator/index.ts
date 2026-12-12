@@ -9,6 +9,7 @@ import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { acknowledgeGoogleSubscription, isCancelledFreeTrial } from '../_shared/google-trial.ts'
 import { entitlementFromGoogleState, isPendingGooglePurchase, normalizeGoogleState } from '../_shared/google-subscription-state.ts'
+import { googleAccountIdOf, purchaseBelongsToMember } from '../_shared/google-account-match.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
@@ -536,6 +537,11 @@ serve(async (req: Request) => {
         console.warn('🚫 [GOOGLE-IAP-VALIDATOR] Unauthenticated activation refused: account already has a live subscription')
         return json(200, { valid: false, active: false, error: 'Please sign in again to activate this purchase.' })
       }
+      // Google can say which account made the purchase: a user id sent by the app (not proven by a sign-in) must be that one.
+      if (!purchaseBelongsToMember(googleAccountIdOf(googleJson), userId)) {
+        console.warn('🚫 [GOOGLE-IAP-VALIDATOR] Unauthenticated activation refused: the purchase belongs to another account at Google')
+        return json(200, { valid: false, active: false, error: 'Please sign in again to activate this purchase.' })
+      }
     }
 
     // 6️⃣ Update Supabase subscription ONLY after Google confirms active
@@ -545,7 +551,8 @@ serve(async (req: Request) => {
         user_id: userId,
         plan_name: 'premium',
         ...(await tierColumnFields(supabaseClient, tierForProduct(billedProductId), periodForProduct(billedProductId))),
-        status: 'active',
+        // Google's own state: cancelled but still running -> 'cancelled' (the page says "Ends on"), a billing retry -> 'payment_pending'
+        status: entitlement?.status ?? 'active',
         starts_at: startsAt,
         expires_at: expiresAt,
         next_billing_date: expiresAt,
