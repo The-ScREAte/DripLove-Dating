@@ -224,6 +224,16 @@ const STORE_SETTLE_GRACE_MS = 3000;
 // Set once the store's list has settled in this session, so reopening the page shows it at once (no placeholder every time).
 let storeListSettled = false;
 
+/** Asks every mounted price list to read the store (or the web price list) again, e.g. a "Try again" button. */
+const REFRESH_EVENT = 'driplove:plan-offers-refresh';
+export function requestPlanOffersRefresh(): void {
+  try {
+    window.dispatchEvent(new Event(REFRESH_EVENT));
+  } catch {
+    // no window events here: nothing to refresh
+  }
+}
+
 export function usePlanOffers(): PeriodOffers {
   // Never start from a half-loaded store list (that showed one plan alone, or one price, until the page was reopened).
   const [state, setState] = useState<PeriodOffers>(() => {
@@ -242,6 +252,33 @@ export function usePlanOffers(): PeriodOffers {
     });
     return () => {
       cancelled = true;
+    };
+  }, []);
+
+  // "Try again": ask the store for its products once more, then show whatever it has now.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+    let cancelled = false;
+    const refresh = () => {
+      if (!platformNow()) {
+        webOffersByUser.clear();
+        void fetchWebPlanOffers().then((web) => { if (!cancelled && web) setState(web); });
+        return;
+      }
+      const store = (window as unknown as { CdvPurchase?: { store?: { update?: () => Promise<unknown> | void } } }).CdvPurchase?.store;
+      void Promise.resolve()
+        .then(() => store?.update?.())
+        .catch(() => undefined)
+        .then(() => {
+          if (cancelled) return;
+          const next = readPlanOffers();
+          if (offerCount(next) > 0) setState((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+        });
+    };
+    window.addEventListener(REFRESH_EVENT, refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(REFRESH_EVENT, refresh);
     };
   }, []);
 

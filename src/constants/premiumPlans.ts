@@ -127,6 +127,30 @@ export const isPlanOffered = (held: HeldPlan | null, _renewing: boolean, plan: P
 export const hasUpgradePath = (held: HeldPlan | null): boolean =>
   !held || (['silver', 'gold'] as const).some((plan) => (['week', 'month'] as const).some((period) => canSwitchTo(held, plan, period)));
 
+/**
+ * Has this plan already ended (its end date is in the past)? Used to decide what to OFFER: a member whose plan has ended is
+ * offered everything again, including the plan they had. Entitlement is a separate question: the server and the app keep
+ * treating a member as paid for a short grace period after the end date (so a late renewal never flickers), and that stays as is.
+ * No end date (or one that cannot be read) is not "ended".
+ */
+export const planHasEnded = (expiresAt: string | null | undefined, now: number = Date.now()): boolean => {
+  if (!expiresAt) return false;
+  const end = new Date(expiresAt).getTime();
+  return Number.isFinite(end) && end <= now;
+};
+
+/**
+ * Which crown the Profile page shows: 'upgrade' (the normal "Upgrade to Premium": a free member, or one whose plan has ended -
+ * even inside the entitlement grace), 'switch' (a paid member who can still move up a plan), or none (still loading, a legacy
+ * Premium member, or Gold monthly).
+ */
+export const profileCrown = (isPremium: boolean | undefined, tierLoaded: boolean, held: HeldPlan | null, expiresAt: string | null | undefined, now: number = Date.now()): 'upgrade' | 'switch' | null => {
+  if (isPremium === false) return 'upgrade';
+  if (isPremium !== true || !tierLoaded) return null;
+  if (planHasEnded(expiresAt, now)) return 'upgrade';
+  return held && hasUpgradePath(held) ? 'switch' : null;
+};
+
 /** Nothing chosen yet: the higher tier is shown selected, on the monthly plan. */
 export const DEFAULT_PLAN_ID: PremiumPlanId = 'gold';
 export const DEFAULT_PERIOD: PremiumPeriod = 'month';

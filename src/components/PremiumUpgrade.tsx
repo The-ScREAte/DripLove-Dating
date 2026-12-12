@@ -15,19 +15,21 @@ import { useToast } from '@/hooks/use-toast';
 import { useEnhancedSubscription } from '@/hooks/useEnhancedSubscription';
 import { usePricingConfig } from '@/hooks/usePricingConfig';
 import { useFreeTrialOffer } from '@/hooks/useFreeTrialOffer';
-import { usePlanOffers, type PlanOffers } from '@/hooks/usePlanOffers';
+import { usePlanOffers, requestPlanOffersRefresh, type PlanOffers } from '@/hooks/usePlanOffers';
+import CurrentPlanView from '@/components/premium/CurrentPlanView';
+import { openStoreSubscriptionManagement } from '@/utils/manageSubscription';
 import { useMemberTier } from '@/hooks/useGoldMember';
 import PlanPicker from '@/components/premium/PlanPicker';
 import PeriodToggle from '@/components/premium/PeriodToggle';
 import {
-  DEFAULT_PERIOD, DEFAULT_PLAN_ID, FREE_BOOST_MIN, PERIODS, PREMIUM_PLANS, isPlanOffered, FREE_HELLOS, FREE_SWIPES, FREE_UNDOS, GOLD_BOOST_MIN, GOLD_COUNTRIES, GOLD_HELLOS,
+  DEFAULT_PERIOD, DEFAULT_PLAN_ID, FREE_BOOST_MIN, PERIODS, PREMIUM_PLANS, hasUpgradePath, isPlanOffered, planHasEnded, FREE_HELLOS, FREE_SWIPES, FREE_UNDOS, GOLD_BOOST_MIN, GOLD_COUNTRIES, GOLD_HELLOS,
   SILVER_BOOST_MIN, SILVER_COUNTRIES, SILVER_HELLOS, SILVER_LIKERS, SILVER_SWIPES, SILVER_UNDOS, allProductIds, planForProductId,
   type HeldPlan, type PremiumPeriod, type PremiumPlanId,
 } from '@/constants/premiumPlans';
 import { convertCurrency } from '@/services/exchangeRateService';
 import { useTranslation } from 'react-i18next';
 import { Capacitor } from '@capacitor/core';
-import { PURCHASE_SETTLED_EVENT } from '@/utils/purchaseFlow';
+import { PREMIUM_CONFIRMED_EVENT, PURCHASE_SETTLED_EVENT } from '@/utils/purchaseFlow';
 
 /** How long the button may stay on "Processing..." after the store took the payment, if the purchase flow never reports back. */
 const PURCHASE_LOADING_SAFETY_MS = 75_000;
@@ -355,7 +357,10 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   // a Free member is offered everything. paid or not: the live member tier first (it follows the subscription row at once),
   // this page's own copy until the tier is read.
   const memberTier = useMemberTier(currentUser?.id, isPremium);
-  const paidNow = memberTier.loaded ? memberTier.premium : !!isPremium;
+  // A plan whose end date has passed is ENDED here, even inside the short grace the server and the app keep for entitlement
+  // (so a late renewal never flickers): the member is offered everything again, including the plan they had.
+  const planEnded = memberTier.loaded && planHasEnded(memberTier.expiresAt);
+  const paidNow = planEnded ? false : memberTier.loaded ? memberTier.premium : !!isPremium;
   // (a legacy "Premium" member has no Silver / Gold plan to switch from: nothing to buy, as before)
   const held: HeldPlan | null = paidNow && memberTier.loaded && (memberTier.gold || memberTier.silver)
     ? { plan: memberTier.gold ? 'gold' : 'silver', period: memberTier.period }
@@ -786,17 +791,63 @@ const PremiumUpgrade = ({ currentUser, onClose, preselectedPlan, teaser }: Premi
   // this, a user could sit on the purchase screen and tap an option again
   // during that window. Once premium is confirmed, show that instead of ever
   // rendering the payment options again.
-  // A member who is already on the top plan has nothing to buy here (no "You're on ..." page): the page simply closes. It waits
-  // while a purchase or a restore is still finishing, so it never closes under the "what's unlocked" page that follows one.
-  // It also waits for the member's plan AND the prices: closing earlier hid the Gold upgrade from a Silver member whose prices were still loading.
+  // A paid member with nothing to switch to is never thrown out of a page they opened: they see where they are and why there is
+  // nothing to buy (CurrentPlanView). The page closes by itself only in the one case that hands over to the "what's unlocked"
+  // page: a purchase confirmed while this page was open. It waits for the member's plan AND the prices (closing or deciding
+  // earlier hid the real offers from a member whose prices were still loading).
   // A paid member whose plan has not loaded yet: show the placeholder, not every plan (they might see a switch they cannot make).
   const planPending = paidNow && !memberTier.loaded;
-  const nothingToBuy = !subscriptionLoading && memberTier.loaded && allOffers.ready && paidNow && !showPaymentModal && (held ? visiblePeriods.length === 0 : true);
+  const noSwitches = !subscriptionLoading && memberTier.loaded && allOffers.ready && paidNow && !showPaymentModal && (held ? visiblePeriods.length === 0 : true);
   const purchaseBusy = iapLoading || googleIapLoading || restoreLoading || loading;
+  const [purchaseConfirmed, setPurchaseConfirmed] = useState(false);
   React.useEffect(() => {
-    if (nothingToBuy && !purchaseBusy) onClose?.();
-  }, [nothingToBuy, purchaseBusy, onClose]);
-  if (nothingToBuy && !purchaseBusy) return null;
+    const onConfirmed = () => setPurchaseConfirmed(true);
+    window.addEventListener?.(PREMIUM_CONFIRMED_EVENT, onConfirmed);
+    return () => window.removeEventListener?.(PREMIUM_CONFIRMED_EVENT, onConfirmed);
+  }, []);
+  const closeAfterPurchase = noSwitches && purchaseConfirmed && !purchaseBusy;
+  React.useEffect(() => {
+    if (closeAfterPurchase) onClose?.();
+  }, [closeAfterPurchase, onClose]);
+  const currentPlanKind = held ? (hasUpgradePath(held) ? 'unavailable' : 'highest') : 'legacy';
+  // Once per page: which of the four plans the store really offered when there was nothing to switch to (so "I can't change
+  // my plan" can be understood from the log).
+  const warnedNoSwitches = useRef(false);
+  React.useEffect(() => {
+    if (!noSwitches || purchaseConfirmed || warnedNoSwitches.current) return;
+    warnedNoSwitches.current = true;
+    const purchasable: Record<string, boolean> = {};
+    for (const p of PERIODS) for (const plan of PREMIUM_PLANS) purchasable[`${plan.id} ${p}`] = !!allOffers.byPeriod[p].offers[plan.id];
+    console.warn('[Premium] Nothing to switch to.', { state: currentPlanKind, held: heldPlanId ? `${heldPlanId} ${heldPeriod}` : null, status: memberTier.status, expiresAt: memberTier.expiresAt, storeHasPurchasable: purchasable });
+  }, [noSwitches, purchaseConfirmed, currentPlanKind, heldPlanId, heldPeriod, memberTier.status, memberTier.expiresAt, allOffers.byPeriod]);
+  const [retrying, setRetrying] = useState(false);
+  const retryTimer = useRef<TimeoutHandle | null>(null);
+  React.useEffect(() => () => { if (retryTimer.current) clearTimeout(retryTimer.current); }, []);
+  const retryOffers = () => {
+    setRetrying(true);
+    requestPlanOffersRefresh();
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    retryTimer.current = setTimeout(() => setRetrying(false), 2500);
+  };
+  if (closeAfterPurchase) return null;
+  if (noSwitches && !purchaseBusy) {
+    return (
+      <CurrentPlanView
+        kind={currentPlanKind}
+        tier={held?.plan}
+        tierName={held ? heldTierName : undefined}
+        periodName={held ? periodName(held.period) : undefined}
+        dateLine={heldPlanDate ? (heldPlanCancelled
+          ? t('premium.already.ends', { date: heldPlanDate, defaultValue: 'Ends on {{date}}' })
+          : t('premium.already.renews', { date: heldPlanDate, defaultValue: 'Renews on {{date}}' })) : null}
+        storeName={isIosNative ? t('premium.current.appStore', 'the App Store') : isAndroidNative ? t('premium.current.googlePlay', 'Google Play') : t('premium.current.theStore', 'the store')}
+        retrying={retrying}
+        onRetry={retryOffers}
+        onManage={isIosNative || isAndroidNative ? () => { void openStoreSubscriptionManagement(); } : null}
+        onClose={() => (onClose ? onClose() : window.history.back())}
+      />
+    );
+  }
 
   return (
   <div
