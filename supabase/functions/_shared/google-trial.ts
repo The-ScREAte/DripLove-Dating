@@ -36,6 +36,33 @@ export async function revokeGoogleSubscription(
   }
 }
 
+/**
+ * Acknowledges a purchase at Google (the server does it right after granting Premium, so a purchase is never left to be
+ * refunded after 3 days just because the app was closed). Acknowledging twice is harmless. Never throws; false = not done.
+ */
+export async function acknowledgeGoogleSubscription(
+  accessToken: string,
+  packageName: string,
+  subscriptionId: string,
+  purchaseToken: string,
+): Promise<boolean> {
+  const url =
+    `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(packageName)}` +
+    `/purchases/subscriptions/${encodeURIComponent(subscriptionId)}/tokens/${encodeURIComponent(purchaseToken)}:acknowledge`
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: '{}',
+    })
+    if (!response.ok) console.warn(`[GOOGLE-ACK] Acknowledge failed: ${response.status} ${await response.text()}`)
+    return response.ok
+  } catch (err) {
+    console.warn('[GOOGLE-ACK] Acknowledge threw:', err)
+    return false
+  }
+}
+
 /** user_subscriptions fields for a free trial that was cancelled: Premium off now. */
 export const cancelledTrialFields = () => {
   const now = new Date().toISOString()

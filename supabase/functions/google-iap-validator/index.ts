@@ -7,7 +7,8 @@ import { ALL_PRODUCT_IDS, amountForProduct, periodForProduct, planPricesFromConf
 import { tierColumnFields } from '../_shared/tier-column.ts'
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
-import { isCancelledFreeTrial } from '../_shared/google-trial.ts'
+import { acknowledgeGoogleSubscription, isCancelledFreeTrial } from '../_shared/google-trial.ts'
+import { entitlementFromGoogleState, isPendingGooglePurchase, normalizeGoogleState } from '../_shared/google-subscription-state.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
@@ -429,15 +430,40 @@ serve(async (req: Request) => {
       return json(200, { valid: false, active: false, error: 'Invalid Google response' })
     }
 
+    // Google's own state of this purchase (v2 only). A purchase that is still PENDING (Google is waiting for the payment) is
+    // NEVER granted - and never acknowledged: it stays as it is until Google reports it paid. A hold / pause / expiry is not Premium either.
+    const subscriptionState = source === 'v2' ? normalizeGoogleState(googleJson?.subscriptionState) : 'UNKNOWN'
+    if (isPendingGooglePurchase(subscriptionState, paymentState)) {
+      console.log('⏳ [GOOGLE-IAP-VALIDATOR] Purchase is still pending at Google - not granting:', { subscriptionState, paymentState })
+      return json(200, {
+        valid: false,
+        active: false,
+        pending: true,
+        error: 'Your payment is still pending. Premium starts as soon as Google Play confirms it.',
+        transaction_id: transactionId || purchaseToken,
+        purchaseToken,
+      })
+    }
+    const entitlement = entitlementFromGoogleState(subscriptionState, expiryTimeMillis, Date.now())
+
     const now = Date.now()
-    const isActive = expiryTimeMillis > now
+    const isActive = expiryTimeMillis > now && !(entitlement && !entitlement.entitled)
     const expiresAt = new Date(expiryTimeMillis).toISOString()
     const startsAt = startTimeMillis && Number.isFinite(startTimeMillis)
       ? new Date(startTimeMillis).toISOString()
       : new Date().toISOString()
 
+    // Google refunds a purchase that is not acknowledged within 3 days, and the app may be closed before it can do it: once
+    // Premium is granted the server acknowledges too (harmless when the app already did; skipped when Google says it is done).
+    const alreadyAcknowledged = googleJson?.acknowledgementState === 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED' || googleJson?.acknowledgementState === 1
+    const acknowledgeNow = async () => {
+      if (alreadyAcknowledged || !verifiedSubscriptionId) return
+      const done = await acknowledgeGoogleSubscription(accessToken, packageName, verifiedSubscriptionId, purchaseToken)
+      console.log('[GOOGLE-IAP-VALIDATOR] Server acknowledge:', done)
+    }
+
     if (!isActive) {
-      console.log('ℹ️ [GOOGLE-IAP-VALIDATOR] Subscription not active per Google:', { expiresAt, source })
+      console.log('ℹ️ [GOOGLE-IAP-VALIDATOR] Subscription not active per Google:', { expiresAt, source, subscriptionState })
       return json(200, {
         valid: true,
         active: false,
@@ -472,6 +498,7 @@ serve(async (req: Request) => {
 
     if (existingSub && new Date(existingSub.expires_at) >= new Date(expiresAt)) {
       console.log('ℹ️ [GOOGLE-IAP-VALIDATOR] Purchase already processed, skipping update')
+      await acknowledgeNow()
       return json(200, {
         valid: true,
         active: true,
@@ -529,7 +556,7 @@ serve(async (req: Request) => {
         // paymentState 0 (pending) or 2 (free trial) means no real charge has
         // happened yet - flag it so the admin/promoter dashboards show
         // "Pending (Trial)" instead of counting this as a paid Premium user.
-        is_trial: paymentState === 0 || paymentState === 2,
+        is_trial: paymentState === 2,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'user_id' })
 
@@ -554,6 +581,7 @@ serve(async (req: Request) => {
     }
 
     console.log('✅ [GOOGLE-IAP-VALIDATOR] Subscription activated for user:', userId)
+    await acknowledgeNow()
 
     // 7️⃣ Record payment and process referral commission for Google IAP - but
     // only for a transaction that actually charged the user. paymentState 2

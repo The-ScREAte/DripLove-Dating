@@ -22,9 +22,15 @@ import { tierColumnFields } from '../_shared/tier-column.ts'
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { verifyAppleSignedPayload } from '../_shared/apple-jws-verify.ts'
+import { appleNotificationRejection } from '../_shared/apple-notification-guards.ts'
+import { markNotificationProcessed, wasNotificationProcessed } from '../_shared/notification-log.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+// The app this webhook is for (notifications for any other bundle are ignored) and, optionally, the one environment to accept
+// ('Production' once Sandbox testing is over; unset accepts both).
+const APPLE_BUNDLE_ID = Deno.env.get('APPLE_BUNDLE_ID') || 'com.driplove.dating'
+const APPLE_ALLOWED_ENVIRONMENT = Deno.env.get('APPLE_WEBHOOK_ENVIRONMENT') || null
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -56,6 +62,7 @@ interface JWSTransactionDecodedPayload {
   transactionId: string
   originalTransactionId: string
   productId: string
+  bundleId?: string
   purchaseDate?: number
   expiresDate?: number
   environment?: 'Sandbox' | 'Production'
@@ -196,15 +203,34 @@ serve(async (req) => {
       return json(200, { message: 'No transaction info' })
     }
 
+    // The same notification twice changes nothing: Apple redelivers on any non-2xx (and sometimes anyway).
+    if (await wasNotificationProcessed(supabase, 'apple', outer.notificationUUID)) {
+      console.log('[APPLE-WEBHOOK] Notification already processed, skipping:', outer.notificationUUID)
+      return json(200, { message: 'Duplicate notification, already processed' })
+    }
+
     // 2) Verify + decode the nested transaction (and renewal, if present) info.
     // These are separately-signed JWS strings, not just base64 JSON, so they
-    // go through the same real verification as the outer envelope.
-    const transactionInfo = await verifyAppleSignedPayload<JWSTransactionDecodedPayload>(
-      outer.data.signedTransactionInfo,
-    )
-    const renewalInfo = outer.data.signedRenewalInfo
-      ? await verifyAppleSignedPayload<JWSRenewalInfoDecodedPayload>(outer.data.signedRenewalInfo)
-      : null
+    // go through the same real verification as the outer envelope. One that fails is as forged as a bad envelope: it is
+    // acknowledged and ignored (a retry can never make it valid).
+    let transactionInfo: JWSTransactionDecodedPayload
+    let renewalInfo: JWSRenewalInfoDecodedPayload | null
+    try {
+      transactionInfo = await verifyAppleSignedPayload<JWSTransactionDecodedPayload>(outer.data.signedTransactionInfo)
+      renewalInfo = outer.data.signedRenewalInfo
+        ? await verifyAppleSignedPayload<JWSRenewalInfoDecodedPayload>(outer.data.signedRenewalInfo)
+        : null
+    } catch (err) {
+      console.error('[APPLE-WEBHOOK] ❌ nested transaction/renewal info failed signature verification:', err)
+      return json(200, { message: 'Signature verification failed, acknowledged' })
+    }
+
+    // Verified is not the same as ours: it must be for this app, and its environment must be consistent.
+    const rejection = appleNotificationRejection(outer, transactionInfo, APPLE_BUNDLE_ID, APPLE_ALLOWED_ENVIRONMENT)
+    if (rejection) {
+      console.warn('[APPLE-WEBHOOK] Notification ignored:', rejection)
+      return json(200, { message: 'Notification not for this app or environment, acknowledged' })
+    }
 
     const originalTransactionId = transactionInfo.originalTransactionId
     const transactionId = transactionInfo.transactionId
@@ -264,6 +290,7 @@ serve(async (req) => {
       return json(200, { message: 'No user found' })
     }
 
+    const response = await (async (): Promise<Response> => {
     switch (notificationType) {
       case 'SUBSCRIBED':
       case 'DID_RENEW':
@@ -432,6 +459,24 @@ serve(async (req) => {
       case 'GRACE_PERIOD_EXPIRED':
       case 'EXPIRED': {
         console.log(`[APPLE-WEBHOOK] ❌ Subscription expired for user ${userId}`)
+        // Ends THIS subscription now (the sweep below only gets to it 30+ minutes after its end date). Only when the row still
+        // carries this Apple subscription and its end date has passed: a renewal that already landed is never undone.
+        const { error: expireError } = await supabase
+          .from('user_subscriptions')
+          .update({
+            status: notificationType === 'GRACE_PERIOD_EXPIRED' ? 'payment_failed' : 'expired',
+            plan_name: 'free',
+            auto_renew: false,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('user_id', userId)
+          .eq('payment_method', 'apple')
+          .or(`original_transaction_id.eq.${originalTransactionId},provider_transaction_id.eq.${originalTransactionId}`)
+          .lte('expires_at', new Date().toISOString())
+        if (expireError) {
+          console.error('[APPLE-WEBHOOK] Error ending expired subscription:', expireError)
+          return json(500, { error: 'Update failed' })
+        }
         await supabase.rpc('handle_subscription_expiry')
         return json(200, { message: 'Subscription expired', user_id: userId })
       }
@@ -452,6 +497,8 @@ serve(async (req) => {
 
         if (updateError) {
           console.error('[APPLE-WEBHOOK] Error processing refund:', updateError)
+          // a refund must never be lost: let Apple deliver it again
+          return json(500, { error: 'Update failed' })
         }
 
         return json(200, { message: 'Refund processed', user_id: userId })
@@ -461,6 +508,11 @@ serve(async (req) => {
         console.log(`[APPLE-WEBHOOK] Unhandled notification type: ${notificationType} (subtype: ${subtype})`)
         return json(200, { message: 'Notification acknowledged' })
     }
+    })()
+
+    // Applied (or deliberately ignored): remember it, so a redelivery is skipped. A failure (5xx) is NOT remembered, so Apple's retry runs.
+    if (response.status === 200) await markNotificationProcessed(supabase, 'apple', outer.notificationUUID)
+    return response
   } catch (err) {
     console.error('[APPLE-WEBHOOK] 💥 Error:', err)
     return json(500, { error: 'Internal error', details: String(err) })

@@ -9,6 +9,9 @@ import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { timingSafeEqual } from '../_shared/caller-auth.ts'
 import { cancelledTrialFields, isCancelledFreeTrial, revokeGoogleSubscription } from '../_shared/google-trial.ts'
+import { entitlementFromGoogleState, normalizeGoogleState, type GoogleSubscriptionState } from '../_shared/google-subscription-state.ts'
+import { isAuthenticPubSubPush } from '../_shared/pubsub-push-auth.ts'
+import { markNotificationProcessed, wasNotificationProcessed } from '../_shared/notification-log.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
@@ -146,6 +149,8 @@ interface GoogleSubscriptionData {
   linkedPurchaseToken?: string
   /** Google ended this token because a newer purchase replaced it (plan switch): its end is not the member's end. */
   replaced?: boolean
+  /** Google's own subscriptionState (v2 only; 'UNKNOWN' on the older v3 answer). */
+  subscriptionState: GoogleSubscriptionState
 }
 
 async function verifyWithGoogleAPI(
@@ -192,6 +197,7 @@ async function verifyWithGoogleAPI(
         productId,
         linkedPurchaseToken: typeof linked === 'string' && linked ? linked : undefined,
         replaced: !!data.canceledStateContext?.replacementCancellation || v3?.cancelReason === 2,
+        subscriptionState: normalizeGoogleState(data.subscriptionState),
       }
     }
     console.warn(`[GOOGLE-WEBHOOK] v2 endpoint: ${response.status}`)
@@ -219,6 +225,7 @@ async function verifyWithGoogleAPI(
           subscriptionId: subId,
           linkedPurchaseToken: typeof data.linkedPurchaseToken === 'string' && data.linkedPurchaseToken ? data.linkedPurchaseToken : undefined,
           replaced: data.cancelReason === 2,
+          subscriptionState: 'UNKNOWN',
         }
       }
     } catch (err) {
@@ -353,20 +360,28 @@ serve(async (req) => {
   try {
     console.log('🔍 [GOOGLE-WEBHOOK] Webhook received')
 
-    // Authenticate the Pub/Sub push. This endpoint has verify_jwt = false, so
-    // without a shared secret anyone could post a forged notification. Configure
-    // RTDN_PUSH_SECRET and put the same value on the Pub/Sub push endpoint URL as
-    // ?token=<secret>. (Until it is set, the fail-safe below still guarantees a
-    // forged notification can never grant or extend premium.)
+    // Authenticate the Pub/Sub push. This endpoint has verify_jwt = false, so without authentication anyone could post a
+    // forged notification. Two ways, either is enough:
+    //  - OIDC (preferred): the push subscription's authentication sends a Google-signed token. Set RTDN_PUSH_AUDIENCE to the
+    //    audience configured on the subscription (and RTDN_PUSH_SERVICE_ACCOUNT to its service-account email).
+    //  - A shared secret: RTDN_PUSH_SECRET, put on the push endpoint URL as ?token=<secret>.
+    // When neither is configured the push is not authenticated (warned below); the fail-safe further down still guarantees a
+    // forged notification can never grant or extend premium, because every grant is re-read from Google itself.
     const rtdnSecret = Deno.env.get('RTDN_PUSH_SECRET')
-    if (rtdnSecret) {
+    const pushAudience = Deno.env.get('RTDN_PUSH_AUDIENCE')
+    if (rtdnSecret || pushAudience) {
       const provided = new URL(req.url).searchParams.get('token') ?? req.headers.get('x-rtdn-secret') ?? ''
-      if (!timingSafeEqual(provided, rtdnSecret)) {
-        console.warn('[GOOGLE-WEBHOOK] Rejected push with missing/invalid secret')
+      const secretOk = !!rtdnSecret && timingSafeEqual(provided, rtdnSecret)
+      const oidcOk = !secretOk && !!pushAudience && await isAuthenticPubSubPush(req.headers.get('authorization'), {
+        audience: pushAudience,
+        serviceAccountEmail: Deno.env.get('RTDN_PUSH_SERVICE_ACCOUNT'),
+      })
+      if (!secretOk && !oidcOk) {
+        console.warn('[GOOGLE-WEBHOOK] Rejected push: no valid secret or Google OIDC token')
         return json(401, { error: 'Unauthorized' })
       }
     } else {
-      console.warn('[GOOGLE-WEBHOOK] RTDN_PUSH_SECRET is not set - push sender is not authenticated')
+      console.warn('[GOOGLE-WEBHOOK] Neither RTDN_PUSH_AUDIENCE nor RTDN_PUSH_SECRET is set - push sender is not authenticated')
     }
     
     const body = await req.text()
@@ -391,6 +406,34 @@ serve(async (req) => {
     console.log('[GOOGLE-WEBHOOK] Decoded RTDN:', JSON.stringify(rtdnData, null, 2))
     
     const supabase = createClient(SUPABASE_URL!, SUPABASE_SERVICE_ROLE_KEY!)
+
+    // The same Pub/Sub message twice changes nothing (Pub/Sub delivers at least once).
+    const pubsubMessageId: string | null = typeof notification.message?.messageId === 'string' ? notification.message.messageId : null
+    if (await wasNotificationProcessed(supabase, 'google', pubsubMessageId)) {
+      console.log('[GOOGLE-WEBHOOK] Message already processed, skipping:', pubsubMessageId)
+      return json(200, { message: 'Duplicate notification, already processed' })
+    }
+
+    // A refunded / charged-back purchase (Google "voided purchases"): Premium ends NOW, whatever the subscription's end date was.
+    const voided = rtdnData.voidedPurchaseNotification
+    if (voided) {
+      if (rtdnData.packageName !== GOOGLE_PACKAGE_NAME) return json(200, { message: 'Package name mismatch, acknowledged' })
+      // productType 1 = subscription, 2 = one-time product (we sell none)
+      if (voided.productType !== undefined && Number(voided.productType) !== 1) return json(200, { message: 'Not a subscription, acknowledged' })
+      const voidedSub = typeof voided.purchaseToken === 'string' ? await findUserByPurchaseToken(supabase, voided.purchaseToken) : null
+      if (!voidedSub) return json(200, { message: 'Voided purchase not found, acknowledged' })
+      const { data: voidedOk, error: voidedError } = await supabase.rpc('handle_payment_failure', {
+        p_user_id: voidedSub.user_id,
+        p_reason: 'Google Play purchase voided (refund or chargeback)',
+      })
+      if (voidedError || voidedOk === false) {
+        console.error('[GOOGLE-WEBHOOK] Error handling voided purchase:', voidedError)
+        return json(500, { error: 'Failed to handle voided purchase' })
+      }
+      console.log('[GOOGLE-WEBHOOK] ✅ Voided purchase: Premium removed for', voidedSub.user_id)
+      await markNotificationProcessed(supabase, 'google', pubsubMessageId)
+      return json(200, { success: true, message: 'Voided purchase processed' })
+    }
     
     // Extract subscription notification
     const subscriptionNotification = rtdnData.subscriptionNotification
@@ -676,12 +719,12 @@ serve(async (req) => {
         }
         
         // Immediate downgrade for revoked subscriptions (refund/chargeback)
-        const { error: revokeError } = await supabase.rpc('handle_payment_failure', {
+        const { data: revokeOk, error: revokeError } = await supabase.rpc('handle_payment_failure', {
           p_user_id: subscription.user_id,
           p_reason: 'Google Play subscription revoked (refund or chargeback)'
         })
         
-        if (revokeError) {
+        if (revokeError || revokeOk === false) {
           console.error('[GOOGLE-WEBHOOK] Error handling revocation:', revokeError)
           return json(500, { error: 'Failed to handle revocation' })
         }
@@ -774,6 +817,38 @@ serve(async (req) => {
         console.log(`[GOOGLE-WEBHOOK] Unhandled notification type: ${notificationType} (${notificationTypeName})`)
     }
     
+    // Google's own subscriptionState has the last word on EVERY notification (never the notification type alone): the answer
+    // above was read fresh from subscriptionsv2.get. ACTIVE / IN_GRACE_PERIOD keep Premium on, CANCELED keeps it until the
+    // expiry time, ON_HOLD / PAUSED / EXPIRED take it off. A token Google replaced (plan switch) is not the member's end, and
+    // a cancelled free trial / a revocation already ended Premium above.
+    if (subscription && googleData && !googleData.replaced
+        && notificationType !== NOTIFICATION_TYPES.SUBSCRIPTION_REVOKED
+        && !(accessToken && isCancelledFreeTrial(googleData))) {
+      const entitlement = entitlementFromGoogleState(googleData.subscriptionState, googleData.expiryTimeMillis, Date.now())
+      if (entitlement) {
+        const entitledNow = entitlement.entitled
+        const stateFields: Record<string, unknown> = entitledNow
+          ? {
+              status: entitlement.status,
+              plan_name: 'premium',
+              ...planFields,
+              auto_renew: googleData.autoRenewing,
+              ...(googleData.expiryTimeMillis > Date.now()
+                ? { expires_at: new Date(googleData.expiryTimeMillis).toISOString(), next_billing_date: new Date(googleData.expiryTimeMillis).toISOString() }
+                : {}),
+            }
+          : { status: entitlement.status, plan_name: 'free', auto_renew: false }
+        const { error: stateError } = await updateSubscriptionByToken(supabase, purchaseToken, stateFields)
+        if (stateError) {
+          console.error('[GOOGLE-WEBHOOK] Error applying Google subscriptionState:', stateError)
+          return json(500, { error: 'Failed to apply subscription state, retry' })
+        }
+        console.log(`[GOOGLE-WEBHOOK] State ${googleData.subscriptionState} -> ${entitlement.status} (entitled: ${entitledNow})`)
+      }
+    }
+
+    await markNotificationProcessed(supabase, 'google', pubsubMessageId)
+
     // Always return 200 to acknowledge receipt - prevents Google from retrying
     return json(200, { 
       success: true,
