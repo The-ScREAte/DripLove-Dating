@@ -123,6 +123,10 @@ export const canSwitchTo = (held: HeldPlan, plan: PremiumPlanId, period: Premium
 export const isPlanOffered = (held: HeldPlan | null, _renewing: boolean, plan: PremiumPlanId, period: PremiumPeriod): boolean =>
   !held ? true : canSwitchTo(held, plan, period);
 
+/** Does this member still have a plan to upgrade to (the Profile page shows its crown only while this is true)? Gold monthly: no. */
+export const hasUpgradePath = (held: HeldPlan | null): boolean =>
+  !held || (['silver', 'gold'] as const).some((plan) => (['week', 'month'] as const).some((period) => canSwitchTo(held, plan, period)));
+
 /** Nothing chosen yet: the higher tier is shown selected, on the monthly plan. */
 export const DEFAULT_PLAN_ID: PremiumPlanId = 'gold';
 export const DEFAULT_PERIOD: PremiumPeriod = 'month';

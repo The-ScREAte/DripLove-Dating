@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PERIOD, DEFAULT_PLAN_ID, GOLD_PERKS, PREMIUM_PLANS, SAMPLE_PRICE_USD, allProductIds, formatMicros, monthlySavingPercent,
-  canSwitchTo, isPlanOffered, perDayMicros, periodForProductId, planForProductId, planProductIds,
+  canSwitchTo, hasUpgradePath, isPlanOffered, perDayMicros, periodForProductId, planForProductId, planProductIds,
   type HeldPlan, type PremiumPeriod, type PremiumPlanId,
 } from '../premiumPlans';
 
@@ -132,5 +132,18 @@ describe('which plans a member may switch to', () => {
         if (canSwitchTo({ plan: hp, period: hper }, plan, period)) expect(group.indexOf(key(plan, period))).toBeLessThan(group.indexOf(key(hp, hper)));
       }
     }
+  });
+});
+
+describe('the Profile upgrade crown (hasUpgradePath)', () => {
+  it('stays for every plan that still has something above it, and goes only on Gold monthly', () => {
+    expect(hasUpgradePath({ plan: 'silver', period: 'week' })).toBe(true);
+    expect(hasUpgradePath({ plan: 'silver', period: 'month' })).toBe(true);
+    expect(hasUpgradePath({ plan: 'gold', period: 'week' })).toBe(true); // Gold weekly can still go to Gold monthly
+    expect(hasUpgradePath({ plan: 'gold', period: 'month' })).toBe(false);
+  });
+
+  it('a member with no paid plan always has somewhere to go', () => {
+    expect(hasUpgradePath(null)).toBe(true);
   });
 });

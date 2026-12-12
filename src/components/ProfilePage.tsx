@@ -49,6 +49,7 @@ import ReportButton from './ReportButton';
 
 import { calculateProfileCompletion } from '@/utils/profileCompletion';
 import { openPremiumUpgrade, useIsPopupActive } from '@/popups';
+import { hasUpgradePath } from '@/constants/premiumPlans';
 import { useMemberTier } from '@/hooks/useGoldMember';
 import CollapsibleSection from './ui/CollapsibleSection';
 import { SECTION_ACCENTS } from './profile/sectionAccents';
@@ -1229,13 +1230,14 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
               {/* Only render the upsell once premium is positively known to be
                   false - `undefined` means "still resolving", and showing the
                   crown then made subscribers briefly think they weren't. */}
-              {/* A Silver member gets a Gold crown: one tap to the Gold upgrade */}
-              {isPremium === true && profileTier.silver && (
+              {/* A paid member keeps the crown for as long as there is a plan to move up to (Silver weekly/monthly, Gold weekly):
+                  one tap opens the Premium page, which lists only the switches they can make. Gold monthly has none, so no crown. */}
+              {isPremium === true && profileTier.loaded && (profileTier.silver || profileTier.gold) && hasUpgradePath({ plan: profileTier.gold ? 'gold' : 'silver', period: profileTier.period }) && (
                 <Button variant="premium" size="iconSm"
                   onClick={() => openPremiumUpgrade({ plan: 'gold' })}
                   style={{ width: 36, height: 36, minWidth: 36, minHeight: 36, padding: 0, boxShadow: 'none' }}
                   className="rounded-full shadow-sm"
-                  aria-label={t('premium.plans.upgradeToGold', 'Upgrade to Gold')}
+                  aria-label={profileTier.gold ? t('premium.plans.upgradeYourPlan', 'Upgrade your plan') : t('premium.plans.upgradeToGold', 'Upgrade to Gold')}
                 >
                   <Crown className="w-4 h-4" />
                 </Button>
