@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-import { supabase } from '@/integrations/supabase/client';
+import { useAvatarImage } from '@/hooks/useAvatarImage';
 
 interface MatchExpirationAvatarProps {
   userId: string;
@@ -28,7 +28,8 @@ const MatchExpirationAvatar = ({
   size = 'md', 
   className 
 }: MatchExpirationAvatarProps) => {
-  const [profileImage, setProfileImage] = useState<string | null>(null);
+  // The same small picture, cache and batched query the chat rows use (this used to ask for the full-size photo, one query per avatar).
+  const profileImage = useAvatarImage(userId);
   const [daysLeft, setDaysLeft] = useState<number>(EXPIRATION_DAYS);
   const [progress, setProgress] = useState<number>(0); // 0 to 1
 
@@ -50,12 +51,6 @@ const MatchExpirationAvatar = ({
     md: 4,
     lg: 5,
   };
-
-  useEffect(() => {
-    if (userId) {
-      fetchProfileImage();
-    }
-  }, [userId]);
 
   useEffect(() => {
     if (hasMessages) {
@@ -95,28 +90,6 @@ const MatchExpirationAvatar = ({
 
     return () => clearInterval(interval);
   }, [matchCreatedAt, hasMessages]);
-
-  const fetchProfileImage = async () => {
-    if (!userId) return;
-    
-    try {
-      const { data: images, error } = await supabase
-        .from('user_images')
-        .select('image_url, is_approved')
-        .eq('user_id', userId)
-        .eq('is_approved', true)
-        .order('image_order', { ascending: true })
-        .limit(1);
-
-      if (error) return;
-
-      if (images && images.length > 0) {
-        setProfileImage(images[0].image_url);
-      }
-    } catch (error) {
-      // Silent fail
-    }
-  };
 
   const getInitials = () => {
     return `${firstName?.charAt(0) || ''}${lastName?.charAt(0) || ''}`.toUpperCase();

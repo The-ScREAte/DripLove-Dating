@@ -1,11 +1,8 @@
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-import { supabase } from '@/integrations/supabase/client';
-import { preloadImageToBlob } from '@/utils/imageCache';
+import { useAvatarImage } from '@/hooks/useAvatarImage';
 import { getPlatformSync } from '@/utils/platformUtils';
-import { cacheAvatar, getCachedAvatar } from '@/cache/chatCache';
-import { thumbnailUrlFor, isThumbnailKnownMissing, markThumbnailMissing } from '@/utils/photoThumbnails';
 
 interface ChatUserAvatarProps {
   userId: string;
@@ -17,8 +14,6 @@ interface ChatUserAvatarProps {
 }
 
 const ChatUserAvatar = ({ userId, firstName = '', lastName = '', onClick, size = 'md', className }: ChatUserAvatarProps) => {
-  const [profileImage, setProfileImage] = useState<string | null>(null);
-  
   // ⭐ Memoize platform detection (prevents 100+ calls in chat lists)
   const platform = useMemo(() => getPlatformSync(), []);
 
@@ -37,62 +32,8 @@ const ChatUserAvatar = ({ userId, firstName = '', lastName = '', onClick, size =
     return url; // iOS/Web OK
   }, [platform]);
 
-  useEffect(() => {
-    if (!userId) return;
-
-    // ⭐ 1. Check global cache first (instant load across all routes)
-    const cachedBlobUrl = getCachedAvatar(userId);
-    if (cachedBlobUrl) {
-      setProfileImage(cachedBlobUrl);
-      return;
-    }
-
-    // ⭐ 2. Fetch and preload image as blob URL
-    const loadImage = async () => {
-      try {
-        const { data: images, error } = await supabase
-          .from('user_images')
-          .select('image_url, is_approved')
-          .eq('user_id', userId)
-          .eq('is_approved', true)
-          .order('image_order', { ascending: true })
-          .limit(1);
-
-        if (error) {
-          // Only log actual errors, not missing table errors
-          if (!error.message.includes('does not exist') && !error.message.includes('relation')) {
-            console.error('Error loading avatar:', error);
-          }
-          return;
-        }
-
-        if (images && images.length > 0) {
-          const imageUrl = images[0].image_url;
-
-          // ⭐ Convert to blob URL → FASTEST on Android. An avatar is tiny, so
-          // fetch the photo's small thumbnail; photos uploaded before
-          // thumbnails existed fall back to the full image.
-          const thumbUrl = thumbnailUrlFor(imageUrl);
-          let blobUrl = '';
-          if (thumbUrl && !isThumbnailKnownMissing(thumbUrl)) {
-            const fromThumb = await preloadImageToBlob(thumbUrl);
-            if (fromThumb.startsWith('blob:')) blobUrl = fromThumb;
-            else markThumbnailMissing(thumbUrl);
-          }
-          if (!blobUrl) blobUrl = await preloadImageToBlob(imageUrl);
-
-          if (blobUrl) {
-            cacheAvatar(userId, blobUrl); // Store in global cache
-            setProfileImage(blobUrl);
-          }
-        }
-      } catch (error) {
-        // Silent fail for image loading
-      }
-    };
-
-    loadImage();
-  }, [userId]);
+  // The member's small picture: shared cache, one batched query for every avatar on screen, thumbnail first.
+  const profileImage = useAvatarImage(userId);
 
   const getInitials = () => {
     return `${firstName?.charAt(0) || ''}${lastName?.charAt(0) || ''}`.toUpperCase();

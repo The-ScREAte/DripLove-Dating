@@ -157,7 +157,10 @@ export default defineConfig(({ mode }) => ({
       compress: {
         drop_console: mode === 'production', // Remove ALL console.* in production
         drop_debugger: true,
-        pure_funcs: mode === 'production' ? ['console.log', 'console.info', 'console.debug', 'console.warn', 'console.error', 'console.trace'] : [],
+        // The native apps (capacitor mode) are what ships to phones: their ~580 console.* calls (440 of them console.error, each
+        // one joining its arguments into a string before main.tsx filters it) are removed at build time, exactly as in the web
+        // production build. pure_funcs (not drop_console) keeps any side effect inside a call's arguments.
+        pure_funcs: mode === 'production' || mode === 'capacitor' ? ['console.log', 'console.info', 'console.debug', 'console.warn', 'console.error', 'console.trace'] : [],
         passes: 3, // More compression passes for smaller output
         // The terser `unsafe_*` options were removed on purpose: they can change
         // behaviour (comparison operand order with NaN/valueOf, floating-point
