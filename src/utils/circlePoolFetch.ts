@@ -462,3 +462,141 @@ export const isCircleProfileEligible = async (
   }
   return true;
 };
+
+// ---------------------------------------------------------------------------------------------------------------
+// Circle on the server deck ("v2"): get_circle_ranked
+// ---------------------------------------------------------------------------------------------------------------
+// One call gives the viewer's ranked people (same scores as the Discover deck, home / unlocked-country rules and every
+// hard rule applied on the server) plus today's Drip Pick. Only the people a row can actually show get a photo lookup
+// (ONE batched query), and people without an approved photo are left out, exactly like the pool above. Anything that
+// goes wrong - function missing, error, slow (> 3 s) - answers null and Circle builds its rows the old way.
+
+export interface CircleRankedPerson extends CircleProfile {
+  slot: string;
+  rank: number;
+  reason: string | null;
+}
+export interface CircleRankedData {
+  /** Today's mutual pick while it is open (shown above both rows), else null. */
+  dripPick: CircleProfile | null;
+  dripPickExpiresAt: string | null;
+  /** Rank order, best first; everyone has a photo. */
+  candidates: CircleRankedPerson[];
+}
+
+const CIRCLE_RANKED_TTL_MS = 60_000;
+const CIRCLE_RANKED_TIMEOUT_MS = 3000;
+/** Only the best-ranked people are looked up for photos: two rows of 4 never need more. */
+const CIRCLE_RANKED_PHOTO_LOOKUP = 24;
+const CIRCLE_RANKED_NO_PICK_TTL_MS = 5_000;
+let circleRankedCache: { userId: string; at: number; ttl: number; promise: Promise<CircleRankedData | null> } | null = null;
+export const resetCircleRankedCache = (): void => { circleRankedCache = null; };
+
+type RawRanked = {
+  profile_id?: string;
+  slot?: string;
+  rank?: number;
+  reason?: string | null;
+  profile?: (Record<string, unknown> & { id?: string }) | null;
+};
+
+const toCircleProfile = (raw: Record<string, unknown>, firstImage: string): CircleProfile =>
+  ({ ...(raw as unknown as Omit<CircleProfile, 'firstImage'>), favorites: parseFavorites(raw.favorites), firstImage });
+
+const loadCircleRanked = async (userId: string): Promise<CircleRankedData | null> => {
+  try {
+    const call = (supabase as unknown as { rpc: (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }> })
+      .rpc('get_circle_ranked', { p_limit: 40 });
+    const { data, error } = await Promise.race([
+      Promise.resolve(call),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('circle ranked timeout')), CIRCLE_RANKED_TIMEOUT_MS)),
+    ]);
+    if (error || !data || typeof data !== 'object') return null;
+    const body = data as { drip_pick?: { expires_at?: string; profile?: Record<string, unknown> & { id?: string } } | null; candidates?: RawRanked[] };
+    const raw = (Array.isArray(body.candidates) ? body.candidates : [])
+      .filter((c): c is RawRanked & { profile: Record<string, unknown> & { id: string } } => !!c?.profile && typeof c.profile.id === 'string' && c.profile.id !== userId)
+      .slice(0, CIRCLE_RANKED_PHOTO_LOOKUP);
+    const dripRaw = body.drip_pick?.profile && typeof body.drip_pick.profile.id === 'string' ? body.drip_pick.profile : null;
+
+    const ids = Array.from(new Set([...raw.map((c) => c.profile.id), ...(dripRaw?.id ? [dripRaw.id] : [])]));
+    const firstImageByUser: Record<string, string> = {};
+    if (ids.length > 0) {
+      const { data: imageRows } = await supabase
+        .from('user_images')
+        .select('user_id, image_url, image_order')
+        .in('user_id', ids)
+        .eq('is_approved', true)
+        .neq('image_order', -1)
+        .order('image_order', { ascending: true });
+      (imageRows || []).forEach((row) => { if (!firstImageByUser[row.user_id]) firstImageByUser[row.user_id] = row.image_url; });
+    }
+
+    const seen = new Set<string>();
+    const candidates: CircleRankedPerson[] = [];
+    for (const c of raw) {
+      const id = c.profile.id;
+      if (seen.has(id) || !firstImageByUser[id]) continue;
+      seen.add(id);
+      candidates.push({
+        ...toCircleProfile(c.profile, firstImageByUser[id]),
+        slot: typeof c.slot === 'string' ? c.slot : 'best_fit',
+        rank: typeof c.rank === 'number' ? c.rank : 0,
+        reason: typeof c.reason === 'string' && c.reason.trim() ? c.reason.trim() : null,
+      });
+    }
+    const dripPick = dripRaw && firstImageByUser[dripRaw.id as string] ? toCircleProfile(dripRaw, firstImageByUser[dripRaw.id as string]) : null;
+    return { dripPick, dripPickExpiresAt: body.drip_pick?.expires_at ?? null, candidates };
+  } catch {
+    return null;
+  }
+};
+
+/** Cached for a minute, so Recommended, Similar and the Drip Pick card share ONE call (and one photo lookup). */
+export const fetchCircleRankedV2 = (userId: string, opts: { fresh?: boolean } = {}): Promise<CircleRankedData | null> => {
+  if (!userId) return Promise.resolve(null);
+  if (!opts.fresh && circleRankedCache && circleRankedCache.userId === userId && Date.now() - circleRankedCache.at < circleRankedCache.ttl) {
+    return circleRankedCache.promise;
+  }
+  const promise = loadCircleRanked(userId);
+  // Long enough for Recommended + Similar (built together) to share one call; an answer WITHOUT a Drip Pick is kept only
+  // a few seconds, so a pick made since is never hidden for a minute.
+  circleRankedCache = { userId, at: Date.now(), ttl: CIRCLE_RANKED_NO_PICK_TTL_MS, promise };
+  void promise.then((r) => {
+    if (!circleRankedCache || circleRankedCache.promise !== promise) return;
+    if (r === null) circleRankedCache = null; // a failed attempt is not kept: the next ask tries again
+    else if (r.dripPick) circleRankedCache.ttl = CIRCLE_RANKED_TTL_MS;
+  });
+  return promise;
+};
+
+/**
+ * Today's Drip Pick, asked on its own (get_my_drip_pick: tiny, never cached) so the card shows when Circle opens and on
+ * every return to the tab - not only when a ranked answer happened to carry it. null = no open pick, or the call failed
+ * (callers then fall back to the ranked answer's pick, if any).
+ */
+export const fetchMyDripPick = async (): Promise<{ pick: CircleProfile; expiresAt: string | null } | null> => {
+  try {
+    const call = (supabase as unknown as { rpc: (fn: string) => PromiseLike<{ data: unknown; error: unknown }> }).rpc('get_my_drip_pick');
+    const { data, error } = await Promise.race([
+      Promise.resolve(call),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('drip pick timeout')), CIRCLE_RANKED_TIMEOUT_MS)),
+    ]);
+    if (error || !data || typeof data !== 'object') return null;
+    const d = data as { expires_at?: string | null; state?: string; profile?: Record<string, unknown> & { id?: string } };
+    if ((d.state && d.state !== 'open') || !d.profile || typeof d.profile.id !== 'string') return null;
+    const id = d.profile.id;
+    const { data: imageRows } = await supabase
+      .from('user_images')
+      .select('image_url, image_order')
+      .eq('user_id', id)
+      .eq('is_approved', true)
+      .neq('image_order', -1)
+      .order('image_order', { ascending: true })
+      .limit(1);
+    const first = imageRows?.[0]?.image_url;
+    if (!first) return null;
+    return { pick: toCircleProfile(d.profile, first), expiresAt: d.expires_at ?? null };
+  } catch {
+    return null;
+  }
+};

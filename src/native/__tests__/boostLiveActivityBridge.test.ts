@@ -66,7 +66,7 @@ afterEach(() => {
 describe('boostLiveActivityBridge', () => {
   it('starts the native countdown with the boost id and end time', () => {
     current = setup();
-    const endsAt = NOW + 15 * 60_000;
+    const endsAt = NOW + 30 * 60_000;
     current.fireStarted({ boostId: 'b1', endsAt, kind: 'free' });
     expect(current.plugin.start).toHaveBeenCalledTimes(1);
     expect(current.plugin.start).toHaveBeenCalledWith({
@@ -76,15 +76,15 @@ describe('boostLiveActivityBridge', () => {
       title: 'Boost is on',
       subtitle: "You're boosted",
       endedTitle: 'Boost ended',
-      endedSubtitle: 'You were seen first for 15 min',
+      endedSubtitle: 'You were seen first for 30 min',
     });
   });
 
   it('derives the start time from the boost length for a boost found already running', () => {
     current = setup();
-    const endsAt = NOW + 5 * 60_000; // premium (15 min) with 5 min left -> started 10 min ago
+    const endsAt = NOW + 5 * 60_000; // premium (30 min) with 5 min left -> started 25 min ago
     current.fireStarted({ boostId: 'p1', endsAt, kind: 'premium' });
-    expect(current.plugin.start).toHaveBeenCalledWith(expect.objectContaining({ boostId: 'p1', endsAt, startedAt: NOW - 10 * 60_000 }));
+    expect(current.plugin.start).toHaveBeenCalledWith(expect.objectContaining({ boostId: 'p1', endsAt, startedAt: NOW - 25 * 60_000 }));
   });
 
   it('removes the native countdown at once when the boost is stopped early (sign out etc.)', () => {
@@ -99,7 +99,7 @@ describe('boostLiveActivityBridge', () => {
   it('shows "Boost ended" when the boost runs its full time', () => {
     current = setup();
     current.fireStarted({ boostId: 'b1', endsAt: NOW + 60_000, kind: 'premium' });
-    expect(current.plugin.start).toHaveBeenCalledWith(expect.objectContaining({ endedSubtitle: 'You were seen first for 15 min' }));
+    expect(current.plugin.start).toHaveBeenCalledWith(expect.objectContaining({ endedSubtitle: 'You were seen first for 30 min' }));
     current.plugin.end.mockClear();
     clock = NOW + 60_000 + 800;
     current.fireEnded();

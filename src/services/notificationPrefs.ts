@@ -14,7 +14,28 @@ import { supabase } from '@/integrations/supabase/client';
 
 export const NOTIFICATION_KEYS = ['messages', 'matches', 'likes', 'suggestions', 'boost', 'streak', 'games', 'news'] as const;
 export type NotificationKey = (typeof NOTIFICATION_KEYS)[number];
-export type NotificationPrefs = Record<NotificationKey, boolean>;
+
+/**
+ * Two more choices live in the same store but are NOT among the eight and never count towards the "at least two" rule:
+ *  - offers: "Offers and news" - Premium offers and DripLove news as pushes. An explicit opt-in (Apple 4.5.4): OFF until the
+ *    member switches it on, so an unknown value means off.
+ *  - discreet: discreet mode - every push reads "DripLove" / "You have a new notification". Off until switched on.
+ * They are written to the server through the same RPC (a server that does not know them yet leaves them on the phone).
+ */
+export const EXTRA_PREF_KEYS = ['offers', 'discreet'] as const;
+export type ExtraPrefKey = (typeof EXTRA_PREF_KEYS)[number];
+export const PREF_KEYS = [...NOTIFICATION_KEYS, ...EXTRA_PREF_KEYS] as const;
+export type PrefKey = NotificationKey | ExtraPrefKey;
+export type NotificationPrefs = Record<NotificationKey, boolean> & Partial<Record<ExtraPrefKey, boolean>>;
+
+/** The consent text shown beside the Offers and news switch (Apple 4.5.4): it says what it is and that it can be switched off. */
+export const OFFERS_CONSENT_TEXT = 'Get Premium offers and DripLove news as notifications. You can switch this off any time.';
+
+/** Is this switch on? The eight are on unless switched off; offers and discreet are off unless switched on. */
+export const prefValue = (prefs: NotificationPrefs, key: PrefKey): boolean => ((EXTRA_PREF_KEYS as readonly string[]).includes(key) ? prefs[key] === true : prefs[key] !== false);
+
+/** Does this switch count towards the "at least two" rule? Only the eight do. */
+export const isCountedKey = (key: PrefKey): key is NotificationKey => (NOTIFICATION_KEYS as readonly string[]).includes(key);
 
 /** At least this many of the eight must stay on (the server sends its own number as min_enabled). */
 export const DEFAULT_MIN_ENABLED = 2;
@@ -49,6 +70,16 @@ export function notificationGroupFor({ category, kind, type }: NotificationClass
   if (c === 'recommendation' || k === 'recommended' || k === 'similar' || k === 'smart_suggestion') return 'suggestions';
   if (c === 'broadcast' || c === 'engagement') return 'news';
   return null;
+}
+
+/**
+ * Is this a Premium offer? Those follow the Offers and news opt-in, not one of the eight. (The server decides every push;
+ * this only lets the in-app banner honour the same opt-in.)
+ */
+export function isOfferNotification({ category, kind, type }: NotificationClass): boolean {
+  const c = norm(category);
+  const k = norm(kind) || norm(type);
+  return k === 'offer' || k.startsWith('offer_') || k.startsWith('premium_offer') || c === 'offer' || c === 'offers' || c === 'promotion';
 }
 
 /**
@@ -88,6 +119,7 @@ export function lockedKeys(prefs: NotificationPrefs, minEnabled: number = DEFAUL
   return enabledCount(prefs) <= minEnabled ? NOTIFICATION_KEYS.filter((key) => prefs[key] !== false) : [];
 }
 
+// (the eight, all on. offers and discreet are simply absent until chosen: absent means off)
 const allOn = (): NotificationPrefs => ({ messages: true, matches: true, likes: true, suggestions: true, boost: true, streak: true, games: true, news: true });
 
 /** What the server sent -> prefs + the minimum. A missing key is on. Anything that is not an object is "not available". */
@@ -96,7 +128,7 @@ export function parseNotificationPrefs(raw: unknown): { prefs: NotificationPrefs
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const obj = value as Record<string, unknown>;
   const prefs = allOn();
-  for (const key of NOTIFICATION_KEYS) if (typeof obj[key] === 'boolean') prefs[key] = obj[key] as boolean;
+  for (const key of PREF_KEYS) if (typeof obj[key] === 'boolean') prefs[key] = obj[key] as boolean;
   const min = typeof obj.min_enabled === 'number' && obj.min_enabled >= 1 && obj.min_enabled <= NOTIFICATION_KEYS.length ? Math.floor(obj.min_enabled) : DEFAULT_MIN_ENABLED;
   return { prefs, minEnabled: min };
 }
@@ -158,7 +190,7 @@ const FAILED_RETRY_MS = 60_000;
 
 let boundUser: string | null = null;
 /** Switches changed on this phone that the server has not confirmed yet. */
-const dirty = new Set<NotificationKey>();
+const dirty = new Set<PrefKey>();
 /** Has the phone got a choice of its own for 'suggestions'? (If not, the profiles column provides the first one.) */
 let suggestionsKnown = false;
 /** The profiles column is read for that starting value at most ONCE per member (never on every load). */
@@ -166,8 +198,8 @@ let suggestionsSeedTried = false;
 
 // Taps that have been shown but not yet confirmed by the server, per switch. An answer for an earlier tap must never
 // flip a switch the member has already tapped again.
-const pending: Partial<Record<NotificationKey, number>> = {};
-const desired: Partial<Record<NotificationKey, boolean>> = {};
+const pending: Partial<Record<PrefKey, number>> = {};
+const desired: Partial<Record<PrefKey, boolean>> = {};
 
 const publish = (next: NotificationPrefsSnapshot) => {
   snapshot = next;
@@ -194,8 +226,8 @@ export const subscribeNotificationPrefs = (listener: () => void): (() => void) =
 const STORAGE_PREFIX = 'dl_notification_prefs_v1:';
 interface Stored {
   v: 1;
-  prefs: Partial<Record<NotificationKey, boolean>>;
-  dirty: NotificationKey[];
+  prefs: Partial<Record<PrefKey, boolean>>;
+  dirty: PrefKey[];
 }
 
 const storage = (): Storage | null => {
@@ -212,9 +244,9 @@ function readStored(userId: string): Stored | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<Stored> | null;
     if (!parsed || parsed.v !== 1 || !parsed.prefs || typeof parsed.prefs !== 'object') return null;
-    const prefs: Partial<Record<NotificationKey, boolean>> = {};
-    for (const key of NOTIFICATION_KEYS) if (typeof parsed.prefs[key] === 'boolean') prefs[key] = parsed.prefs[key];
-    const dirtyKeys = Array.isArray(parsed.dirty) ? parsed.dirty.filter((k): k is NotificationKey => (NOTIFICATION_KEYS as readonly string[]).includes(k)) : [];
+    const prefs: Partial<Record<PrefKey, boolean>> = {};
+    for (const key of PREF_KEYS) if (typeof parsed.prefs[key] === 'boolean') prefs[key] = parsed.prefs[key];
+    const dirtyKeys = Array.isArray(parsed.dirty) ? parsed.dirty.filter((k): k is PrefKey => (PREF_KEYS as readonly string[]).includes(k)) : [];
     return { v: 1, prefs, dirty: dirtyKeys };
   } catch {
     return null; // blocked storage, corrupt entry: start from the defaults
@@ -238,6 +270,49 @@ export function initialNotificationPrefs(userId?: string | null): NotificationPr
   return stored ? { ...allOn(), ...stored.prefs } : allOn();
 }
 
+// ---- discreet mode chosen in onboarding, before the account exists ---------------------------------------------------
+
+const PENDING_DISCREET_KEY = 'dl_pending_discreet_v1';
+const PENDING_DISCREET_TTL_MS = 2 * 24 * 60 * 60_000;
+
+/**
+ * The sign-up flow offers discreet mode before an account exists. The choice waits on the phone and the first member who
+ * signs in here picks it up (the store adopts it when it binds that member). With a member already bound it is applied now.
+ */
+export function chooseDiscreetDuringSignup(on: boolean): void {
+  if (boundUser) {
+    void setNotificationPref('discreet', on);
+    return;
+  }
+  try {
+    if (on) storage()?.setItem(PENDING_DISCREET_KEY, String(Date.now()));
+    else storage()?.removeItem(PENDING_DISCREET_KEY);
+  } catch {
+    // blocked storage: the member can still switch it on in Account > Notifications
+  }
+}
+
+/** Was discreet mode chosen in sign-up and is still waiting for an account? (So the sign-up screen can show it on after a "back".) */
+export function isDiscreetChosenDuringSignup(): boolean {
+  try {
+    const raw = storage()?.getItem(PENDING_DISCREET_KEY);
+    return !!raw && Date.now() - Number(raw) < PENDING_DISCREET_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+
+function takePendingDiscreet(): boolean {
+  try {
+    const raw = storage()?.getItem(PENDING_DISCREET_KEY);
+    if (!raw) return false;
+    storage()?.removeItem(PENDING_DISCREET_KEY);
+    return Date.now() - Number(raw) < PENDING_DISCREET_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+
 /** The stored choices must themselves obey the rule: a damaged entry that leaves fewer than two on is ignored. */
 const sane = (prefs: NotificationPrefs): NotificationPrefs => (enabledCount(prefs) >= DEFAULT_MIN_ENABLED ? prefs : allOn());
 
@@ -246,7 +321,15 @@ function hydrate(userId: string): void {
   dirty.clear();
   stored?.dirty.forEach((k) => dirty.add(k));
   suggestionsKnown = typeof stored?.prefs.suggestions === 'boolean';
-  publish({ status: snapshot.status === 'ready' ? 'ready' : 'loading', prefs: sane({ ...allOn(), ...(stored?.prefs ?? {}) }), minEnabled: DEFAULT_MIN_ENABLED });
+  const prefs = sane({ ...allOn(), ...(stored?.prefs ?? {}) });
+  // Discreet mode chosen during sign-up (before there was an account) is adopted by the first member who signs in here.
+  const adopt = takePendingDiscreet() && prefs.discreet !== true;
+  if (adopt) {
+    prefs.discreet = true;
+    dirty.add('discreet');
+  }
+  publish({ status: snapshot.status === 'ready' ? 'ready' : 'loading', prefs, minEnabled: DEFAULT_MIN_ENABLED });
+  if (adopt) persist();
 }
 
 /** Forgets everything (sign-out, or another account signing in on this phone). Stored choices stay on the phone. */
@@ -258,7 +341,7 @@ export function resetNotificationPrefs(): void {
   dirty.clear();
   suggestionsKnown = false;
   suggestionsSeedTried = false;
-  for (const key of NOTIFICATION_KEYS) {
+  for (const key of PREF_KEYS) {
     delete pending[key];
     delete desired[key];
   }
@@ -321,6 +404,23 @@ type RpcResult = { data: unknown; error: { message?: string; code?: string } | n
 type LooseClient = { rpc: (fn: string, args?: Record<string, unknown>) => PromiseLike<RpcResult> };
 const rpc = (fn: string, args?: Record<string, unknown>) => (supabase as unknown as LooseClient).rpc(fn, args);
 
+/** Which name the server gives the switch argument of set_my_notification_pref: it has been p_on; the newer contract says p_value. */
+let setArgName: 'p_on' | 'p_value' = 'p_on';
+
+/** Writes one switch. A server that has the function under the other argument name is found once and remembered. */
+async function callSetPref(key: PrefKey, on: boolean): Promise<RpcResult> {
+  const first = await rpc('set_my_notification_pref', { p_key: key, [setArgName]: on });
+  if (!first.error || !isMissingFunction(first.error)) return first;
+  const other = setArgName === 'p_on' ? 'p_value' : 'p_on';
+  const second = await rpc('set_my_notification_pref', { p_key: key, [other]: on });
+  if (!second.error || !isMissingFunction(second.error)) setArgName = other;
+  return second.error && isMissingFunction(second.error) ? first : second;
+}
+
+/** The server does not know this switch yet (an older set_my_notification_pref refuses any key but the eight). */
+const isUnknownKey = (error: { message?: string; code?: string } | null): boolean =>
+  !!error && (String(error.message ?? '').includes('UNKNOWN_NOTIFICATION_KEY') || error.code === '22023');
+
 /** The function is not on the server (yet): "Could not find the function ...", PostgREST PGRST202, Postgres 42883, a 404. */
 const isMissingFunction = (error: { message?: string; code?: string; status?: number } | null): boolean => {
   if (!error) return false;
@@ -374,7 +474,9 @@ async function writeSuggestionsColumn(userId: string, on: boolean): Promise<void
 
 const applyServer = (parsed: { prefs: NotificationPrefs; minEnabled: number }) => {
   const prefs = { ...parsed.prefs };
-  for (const key of NOTIFICATION_KEYS) if ((pending[key] ?? 0) > 0 && typeof desired[key] === 'boolean') prefs[key] = desired[key] as boolean;
+  for (const key of PREF_KEYS) if ((pending[key] ?? 0) > 0 && typeof desired[key] === 'boolean') prefs[key] = desired[key] as boolean;
+  // Offers / discreet the server does not know yet keep what the member chose (they wait on the phone to be synced).
+  for (const key of EXTRA_PREF_KEYS) if (dirty.has(key) && snapshot.prefs && typeof snapshot.prefs[key] === 'boolean') prefs[key] = snapshot.prefs[key];
   publish({ status: 'ready', prefs, minEnabled: parsed.minEnabled });
   persist();
 };
@@ -390,16 +492,18 @@ async function syncToServer(server: { prefs: NotificationPrefs; minEnabled: numb
   suggestionsKnown = true; // the server's value now is the phone's value, whatever the column held
 
   // b. a dirty key that already agrees is settled
-  for (const key of [...dirty]) if (current[key] === local[key]) dirty.delete(key);
+  for (const key of [...dirty]) if (prefValue(current, key) === prefValue(local, key)) dirty.delete(key);
 
-  const goOn = NOTIFICATION_KEYS.filter((k) => dirty.has(k) && local[k] === true);
-  const goOff = NOTIFICATION_KEYS.filter((k) => dirty.has(k) && local[k] === false);
+  const goOn = PREF_KEYS.filter((k) => dirty.has(k) && prefValue(local, k));
+  const goOff = PREF_KEYS.filter((k) => dirty.has(k) && !prefValue(local, k));
 
-  const push = async (key: NotificationKey, on: boolean): Promise<'ok' | 'refused' | 'failed'> => {
+  const push = async (key: PrefKey, on: boolean): Promise<'ok' | 'refused' | 'failed' | 'unsupported'> => {
     try {
-      const { data, error } = await rpc('set_my_notification_pref', { p_key: key, p_on: on });
+      const { data, error } = await callSetPref(key, on);
       if (error) {
         if (refusedAsLastTwo(error)) return 'refused';
+        // offers / discreet on a server that predates them: they stay on the phone, and nothing else is held up
+        if (!isCountedKey(key) && isUnknownKey(error)) return 'unsupported';
         rpcBlockedUntil = Date.now() + (isMissingFunction(error) ? MISSING_RETRY_MS : FAILED_RETRY_MS);
         return 'failed';
       }
@@ -425,7 +529,7 @@ async function syncToServer(server: { prefs: NotificationPrefs; minEnabled: numb
   // ...then everything that goes OFF, each only if `min` would still be on afterwards.
   if (!stopped) {
     for (const key of goOff) {
-      if (enabledCount(current) - 1 < min) {
+      if (isCountedKey(key) && enabledCount(current) - 1 < min) {
         dirty.delete(key); // the rule wins over the tap: the server's value stays
         continue;
       }
@@ -437,7 +541,7 @@ async function syncToServer(server: { prefs: NotificationPrefs; minEnabled: numb
 
   // 3. server state + whatever is still waiting (a network failure), and the result must still obey the rule
   const finalPrefs: NotificationPrefs = { ...current };
-  for (const key of dirty) finalPrefs[key] = local[key];
+  for (const key of dirty) finalPrefs[key] = prefValue(local, key);
   for (const key of NOTIFICATION_KEYS) {
     if (enabledCount(finalPrefs) >= min) break;
     if (dirty.has(key) && !finalPrefs[key]) {
@@ -507,6 +611,12 @@ export function isNotificationGroupEnabled(group: NotificationKey): boolean {
   return snapshot.prefs ? snapshot.prefs[group] !== false : true;
 }
 
+/** Has the member switched on Offers and news? Nothing loaded counts as off: a promotion is never shown on a guess. */
+export const areOffersEnabled = (): boolean => snapshot.prefs?.offers === true;
+
+/** Is discreet mode on? */
+export const isDiscreetEnabled = (): boolean => snapshot.prefs?.discreet === true;
+
 /** The banner's question: make sure the choices are loaded, but never hold anything up for more than `waitMs`. */
 export async function ensureNotificationPrefs(waitMs = 400): Promise<void> {
   if (snapshot.status === 'ready' || snapshot.status === 'local') return;
@@ -521,7 +631,7 @@ export type SetNotificationPrefResult = { ok: true } | { ok: false; error: 'AT_L
  * server the rule is enforced here, and the change waits (dirty) to be synced. Requests go out one after the other, so a
  * quick second tap never races the first.
  */
-export function setNotificationPref(key: NotificationKey, on: boolean): Promise<SetNotificationPrefResult> {
+export function setNotificationPref(key: PrefKey, on: boolean): Promise<SetNotificationPrefResult> {
   if (!snapshot.prefs) {
     // nothing bound yet (the very first tap before anything loaded): start from the phone's copy / defaults
     if (!boundUser) publish({ status: 'idle', prefs: allOn(), minEnabled: DEFAULT_MIN_ENABLED });
@@ -532,8 +642,8 @@ export function setNotificationPref(key: NotificationKey, on: boolean): Promise<
 
   if (snapshot.status !== 'ready') {
     // the server is not answering (or not asked yet): this phone decides, and remembers to tell the server
-    if (current[key] === on) return Promise.resolve({ ok: true });
-    if (!on && enabledCount(current) <= min) return Promise.resolve({ ok: false, error: 'AT_LEAST_TWO' });
+    if (prefValue(current, key) === on) return Promise.resolve({ ok: true });
+    if (!on && isCountedKey(key) && enabledCount(current) <= min) return Promise.resolve({ ok: false, error: 'AT_LEAST_TWO' });
     publish({ ...snapshot, prefs: { ...current, [key]: on } });
     dirty.add(key);
     persist();
@@ -545,15 +655,15 @@ export function setNotificationPref(key: NotificationKey, on: boolean): Promise<
     return Promise.resolve({ ok: true });
   }
 
-  if (current[key] === on && !(pending[key] ?? 0)) return Promise.resolve({ ok: true });
-  const shown = current[key]; // what the member sees now: where it goes back to if this tap fails
+  if (prefValue(current, key) === on && !(pending[key] ?? 0)) return Promise.resolve({ ok: true });
+  const shown = prefValue(current, key); // what the member sees now: where it goes back to if this tap fails
   pending[key] = (pending[key] ?? 0) + 1;
   desired[key] = on;
   publish({ ...snapshot, prefs: { ...current, [key]: on } });
   return enqueue(() => send(key, on, shown));
 }
 
-async function send(key: NotificationKey, on: boolean, shown: boolean): Promise<SetNotificationPrefResult> {
+async function send(key: PrefKey, on: boolean, shown: boolean): Promise<SetNotificationPrefResult> {
   const settle = () => {
     pending[key] = Math.max(0, (pending[key] ?? 1) - 1);
     if (!pending[key]) delete desired[key];
@@ -563,7 +673,14 @@ async function send(key: NotificationKey, on: boolean, shown: boolean): Promise<
     if (snapshot.prefs && desired[key] === on) publish({ ...snapshot, prefs: { ...snapshot.prefs, [key]: shown } });
   };
   try {
-    const { data, error } = await rpc('set_my_notification_pref', { p_key: key, p_on: on });
+    const { data, error } = await callSetPref(key, on);
+    if (error && !isCountedKey(key) && isUnknownKey(error)) {
+      // An older server has no such switch: the choice stays on the phone (waiting, so a newer server gets it) and nothing is blocked.
+      settle();
+      dirty.add(key);
+      persist();
+      return { ok: true };
+    }
     if (error && !refusedAsLastTwo(error) && isMissingFunction(error)) {
       // The server cannot take it (the functions are gone / not there): keep the choice on the phone, like any other tap.
       rpcBlockedUntil = Date.now() + MISSING_RETRY_MS;

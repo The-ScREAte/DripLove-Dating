@@ -24,7 +24,12 @@ import {
   writeCirclePoolCache,
   readCircleRowsCache,
   writeCircleRowsCache,
+  fetchCircleRankedV2,
+  fetchMyDripPick,
+  resetCircleRankedCache,
 } from '@/utils/circlePoolFetch';
+import { applyPendingDeckMode, getDeckModeNow, refreshDeckMode, type DeckMode } from '@/services/deckV2';
+import { composeCircleRowV2, dripPickIsOpen, withoutDripPick } from '@/utils/circleV2';
 import { calculateDistance } from '@/constants/locationData';
 import { openPremiumUpgrade } from '@/popups';
 import { useFreeTrialOffer } from '@/hooks/useFreeTrialOffer';
@@ -847,6 +852,67 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
   // moment its row's cooldown is clear.
   const [rowCooldowns, setRowCooldowns] = useState<Record<CircleRowKey, number | null>>({ recommended: null, similar: null });
   const [rowCooldownsLoaded, setRowCooldownsLoaded] = useState(false);
+  // Which deck this member gets (asked once per session, shared with Discover). 'v2' = the server's ranked people fill
+  // Recommended / Similar and today's Drip Pick sits above them; 'legacy' (or null while asking) = nothing changes.
+  const [deckMode, setDeckMode] = useState<DeckMode | null>(() => (currentUser?.id ? getDeckModeNow(currentUser.id) : null));
+  // Nobody waits for it: the saved answer is used at once, the server is asked in the background, and a changed answer
+  // is applied when a row is next BUILT (below), never to rows that are already there.
+  useEffect(() => {
+    if (!currentUser?.id) return undefined;
+    const id = currentUser.id;
+    let cancelled = false;
+    void Promise.resolve().then(() => { if (!cancelled) setDeckMode(getDeckModeNow(id)); });
+    void refreshDeckMode(id);
+    return () => { cancelled = true; };
+  }, [currentUser?.id]);
+  // Today's Drip Pick while it is open (v2 only). Read when the page opens / comes to the front; the server call is
+  // cached for a minute and shared with the row builder, so this never costs a second request.
+  const [dripState, setDripState] = useState<{ p: CircleProfile; expiresAt: string | null } | null>(null);
+  const dripPick = dripState?.p ?? null;
+  const dripIdRef = useRef<string | null>(null);
+  dripIdRef.current = dripPick?.id ?? null;
+  useEffect(() => {
+    if (deckMode !== 'v2' || !isActiveTab || !currentUser?.id) return undefined;
+    let cancelled = false;
+    // Asked on its own every time Circle opens or comes to the front (never from a cached answer); the ranked answer's pick
+    // is only the fallback when that call fails.
+    void (async () => {
+      let next: { p: CircleProfile; expiresAt: string | null } | null = null;
+      const mine = await fetchMyDripPick();
+      if (cancelled) return;
+      if (mine) {
+        next = { p: mine.pick, expiresAt: mine.expiresAt };
+      } else {
+        const ranked = await fetchCircleRankedV2(currentUser.id);
+        if (cancelled) return;
+        if (ranked?.dripPick) next = { p: ranked.dripPick, expiresAt: ranked.dripPickExpiresAt };
+      }
+      if (next && !dripPickIsOpen({ expires_at: next.expiresAt })) next = null;
+      setDripState((prev) => (prev?.p.id === next?.p.id ? prev : next));
+    })();
+    return () => { cancelled = true; };
+  }, [deckMode, isActiveTab, currentUser?.id]);
+  // The card goes away by itself when its 24 hours are up, even if the page stays open (one timer, cleaned up).
+  const dripExpiresAt = dripState?.expiresAt ?? null;
+  useEffect(() => {
+    if (!dripExpiresAt) return undefined;
+    const ms = new Date(dripExpiresAt).getTime() - Date.now();
+    if (!Number.isFinite(ms)) return undefined;
+    const id = window.setTimeout(() => setDripState(null), Math.min(Math.max(ms, 0), 2_000_000_000));
+    return () => window.clearTimeout(id);
+  }, [dripExpiresAt]);
+  // Whoever is decided anywhere (Circle, Discover, Liked Me) leaves the Drip Pick card, and the cached ranking is dropped.
+  useEffect(() => {
+    if (!currentUser?.id) return undefined;
+    const onDecided = (event: Event) => {
+      const detail = (event as CustomEvent<{ userId?: string; profileId?: string }>).detail;
+      if (detail?.userId !== currentUser.id || !detail.profileId) return;
+      resetCircleRankedCache();
+      setDripState((prev) => (prev && prev.p.id === detail.profileId ? null : prev));
+    };
+    window.addEventListener('profileDecided', onDecided);
+    return () => window.removeEventListener('profileDecided', onDecided);
+  }, [currentUser?.id]);
   // Hydrated straight from window.circleRowsCache (if a previous mount this
   // session already resolved it) so reopening Circle shows the same
   // Recommended/Similar rows instantly instead of going through the whole
@@ -1482,12 +1548,34 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
       // cleared) - build a fresh one: ranked, tier-filtered, then persisted
       // so it becomes the new stable snapshot going forward. Anyone with
       // zero shared categories never qualifies for either tier.
-      const scored = pool
-        .filter((p) => !excludeFromRanking.has(p.id))
-        .map((p) => ({ p, ...getCompatibility(me, p) }))
-        .filter((x) => x.percent > 0);
-      const rankedFull = rankByActiveThenCompatibility(scored);
-      const ordered = composeCircleBatch(rankedFull).map((x) => x.p);
+      let ordered: CircleProfile[] | null = null;
+      // Building a row is the safe moment to pick up a newly learned deck type.
+      const buildMode = applyPendingDeckMode(userId);
+      if (buildMode !== deckMode) setDeckMode(buildMode);
+      if (buildMode === 'v2') {
+        // Server deck: the server's Rank picks the people (same scores as Discover). Recommended = 4 with at most one
+        // Boost and at least one Fair share; Similar = 4 more, never repeating Recommended. Today's Drip Pick sits
+        // above both rows, so it is never also in one, and neither is anyone already in the other row.
+        const ranked = await fetchCircleRankedV2(userId);
+        if (cancelled) return [];
+        // A valid but EMPTY answer (or one that composes nobody) is not a result: the old composition below builds the row.
+        if (ranked) {
+          const taken = new Set<string>(excludeFromRanking);
+          if (ranked.dripPick) taken.add(ranked.dripPick.id);
+          if (dripIdRef.current) taken.add(dripIdRef.current);
+          const other = key === 'recommended' ? similarBatch : recommendedBatch;
+          (other ?? []).forEach((p) => taken.add(p.id));
+          ordered = composeCircleRowV2(key, ranked.candidates, taken);
+        }
+      }
+      if (ordered === null) {
+        const scored = pool
+          .filter((p) => !excludeFromRanking.has(p.id))
+          .map((p) => ({ p, ...getCompatibility(me, p) }))
+          .filter((x) => x.percent > 0);
+        const rankedFull = rankByActiveThenCompatibility(scored);
+        ordered = composeCircleBatch(rankedFull).map((x) => x.p);
+      }
       // marked only once a build really finishes (an effect re-run that cancels it must not burn the retry)
       emptyRowRebuiltRef.current[key] = gen;
       setBatch(ordered);
@@ -1504,7 +1592,7 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
     })();
 
     return () => { cancelled = true; };
-  }, [rowCooldownsLoaded, loading, pool, me, rankByActiveThenCompatibility, rowCooldowns, rowCooldownMs, recommendedBatch, similarBatch, isPremium, currentUser?.id, markRowExhausted]);
+  }, [rowCooldownsLoaded, loading, pool, me, rankByActiveThenCompatibility, rowCooldowns, rowCooldownMs, recommendedBatch, similarBatch, isPremium, currentUser?.id, markRowExhausted, deckMode]);
 
   // Rows restored from a saved copy show straight away. Once per visit, check
   // them in the background: anyone decided since (liked/passed/matched/
@@ -1567,12 +1655,12 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
   // options, including a taste of their best one, without giving away full
   // access. Premium: nothing's locked.
   const recommendedItems = useMemo(
-    () => (recommendedBatch ?? []).map((p, i) => ({ p, ...getCompatibility(me, p), locked: !isPremium && i !== 0 })),
-    [recommendedBatch, me, isPremium]
+    () => withoutDripPick(recommendedBatch, dripPick?.id).map((p, i) => ({ p, ...getCompatibility(me, p), locked: !isPremium && i !== 0 })),
+    [recommendedBatch, me, isPremium, dripPick?.id]
   );
   const similarItems = useMemo(
-    () => (similarBatch ?? []).map((p, i) => ({ p, ...getCompatibility(me, p), locked: !isPremium && i !== 0 })),
-    [similarBatch, me, isPremium]
+    () => withoutDripPick(similarBatch, dripPick?.id).map((p, i) => ({ p, ...getCompatibility(me, p), locked: !isPremium && i !== 0 })),
+    [similarBatch, me, isPremium, dripPick?.id]
   );
 
   const loadImagesForProfile = useCallback(async (profileId: string) => {
@@ -2522,6 +2610,18 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
         ) : (
           <>
             <div className={entranceClass}>
+              {/* Today's Drip Pick (server deck only): one mutual pick, above both rows while it is open. Never locked. */}
+              {deckMode === 'v2' && dripPick && (
+                <div style={{ '--i': 0 } as React.CSSProperties}>
+                  <PeopleRow
+                    title={t('circle.dripPick', 'Drip Pick')}
+                    subtitle={t('circle.dripPickSub', 'Your mutual pick for today')}
+                    items={[{ p: dripPick, ...getCompatibility(me, dripPick) }]}
+                    onSelect={(p) => { void openProfile(p); }}
+                    showIcons
+                  />
+                </div>
+              )}
               <div style={{ '--i': 0 } as React.CSSProperties}>
                 {renderCircleRow('recommended', 'Recommended for you', recommendedItems, recommendedBatch, true)}
               </div>

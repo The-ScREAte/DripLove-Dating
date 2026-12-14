@@ -24,15 +24,15 @@ describe('onBoostStarted / onBoostEnded (for the native timer)', () => {
     const ended = vi.fn();
     const offS = onBoostStarted(started);
     const offE = onBoostEnded(ended);
-    const endsAt = Date.now() + 15 * 60_000;
-    rpc.mockResolvedValueOnce({ data: { ok: true, boost_id: 'b1', kind: 'free', ends_at: iso(endsAt), duration_minutes: 15 }, error: null });
+    const endsAt = Date.now() + 30 * 60_000;
+    rpc.mockResolvedValueOnce({ data: { ok: true, boost_id: 'b1', kind: 'free', ends_at: iso(endsAt), duration_minutes: 30 }, error: null });
     await activateBoost();
     expect(started).toHaveBeenCalledTimes(1);
     expect(started).toHaveBeenCalledWith(expect.objectContaining({ boostId: 'b1', endsAt, kind: 'free' }));
     expect(ended).not.toHaveBeenCalled();
 
     rpc.mockResolvedValue({ data: { active: false, can_activate: false }, error: null });
-    vi.advanceTimersByTime(15 * 60_000 + 10);
+    await vi.advanceTimersByTimeAsync(30 * 60_000 + 10);
     expect(ended).toHaveBeenCalledTimes(1);
     expect(ended.mock.calls[0][0].boostId).toBe('b1');
     expect(ended.mock.calls[0][1]).toBe('expired');

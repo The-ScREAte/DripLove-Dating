@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { App as CapacitorApp } from '@capacitor/app';
 import { useMemberTier } from '@/hooks/useGoldMember';
 import {
+  checkBoostResult,
   clearBoostFocus,
   countWinsForBoost,
   getBoostStatus,
@@ -14,7 +15,10 @@ import {
   loadBoost,
   loadBoostWins,
   onBoostEnded,
+  onBoostResult,
   onNewBoostWins,
+  getBoostResultViewOpen,
+  openBoostResultSheet,
   setBoostHandlers,
   setBoostUser,
   shouldWatchWins,
@@ -24,6 +28,7 @@ import {
   type BoostWin,
 } from '@/services/boost';
 import { BoostBolt } from './BoostBolt';
+import { boostResultLines } from './boostResultCopy';
 import './boost.css';
 
 const BoostLaunchAnimation = lazy(() => import('./BoostLaunchAnimation'));
@@ -31,12 +36,21 @@ const BoostSheet = lazy(() => import('./BoostSheet'));
 
 const WINS_POLL_MS = 30_000;
 const TOAST_MS = 3600;
+/** A finished Boost's result stays a little longer: it is a few numbers to read. */
+const RESULT_TOAST_MS = 7000;
+/** The server settles a Boost's result a little after it ends (guarantee check): ask again every 30 s, at most 12 times. */
+const RESULT_FIRST_MS = 35_000;
+const RESULT_RETRY_MS = 30_000;
+const RESULT_TRIES = 12;
 
 interface Toast {
   id: number;
   title: string;
   body: string;
   tab?: 'liked' | 'chat';
+  /** Tapping opens the result card in the Boost sheet. */
+  result?: boolean;
+  ms?: number;
 }
 
 interface Props {
@@ -58,12 +72,13 @@ const BoostHost: React.FC<Props> = ({ userId, openPremium, isPremium, openTab })
   const sheetOpen = useBoostSheetOpen();
   const [toast, setToast] = useState<Toast | null>(null);
   const toastSeq = useRef(0);
+  const resultTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setBoostHandlers({ openPremium });
   }, [openPremium]);
 
-  // The boost length and who may go again depend on the plan (Free 15 min once a day, Silver 15 any time, Gold 30 any time),
+  // The boost length and who may go again depend on the plan (Free 30 min once a day, Silver and Gold 30 any time),
   // so when the plan changes (purchase, restore, renewal) read the boost again at once: sheet, button and length follow.
   const tier = useMemberTier(userId, isPremium);
   const planKey = `${isPremium ? 1 : 0}|${tier.loaded ? (tier.gold ? 'gold' : tier.premium ? 'silver' : 'free') : '?'}`;
@@ -108,15 +123,19 @@ const BoostHost: React.FC<Props> = ({ userId, openPremium, isPremium, openTab })
   useEffect(() => {
     setBoostUser(userId);
     if (!userId) return undefined;
-    void loadBoost(true).then(() => loadBoostWins());
+    // After the first read: the wins, and the result of a Boost that ended while the app was closed (shown once).
+    const afterLoad = () => {
+      void loadBoostWins();
+      if (!getBoostStatus()?.active) void checkBoostResult(null);
+    };
+    void loadBoost(true).then(afterLoad);
     let last = Date.now();
     const onResume = () => {
       if (typeof document !== 'undefined' && document.hidden) return;
       const now = Date.now();
       if (now - last < 15_000) return;
       last = now;
-      void loadBoost(true);
-      void loadBoostWins();
+      void loadBoost(true).then(afterLoad);
     };
     document.addEventListener('visibilitychange', onResume);
     const resumeHandle = CapacitorApp.addListener('resume', onResume);
@@ -145,8 +164,25 @@ const BoostHost: React.FC<Props> = ({ userId, openPremium, isPremium, openTab })
             : t('boost.toast.likes', { count: likes, defaultValue: '{{count}} new likes during your Boost' });
       show({ title: t('boost.win.badge', 'From your Boost'), body, tab: messages && !likes ? 'chat' : 'liked' });
     });
+    const watchResult = (boostId: string | null, tries = 0, wait = RESULT_FIRST_MS) => {
+      if (resultTimer.current) clearTimeout(resultTimer.current);
+      resultTimer.current = setTimeout(() => {
+        resultTimer.current = null;
+        // extended -> it is running again; the next end asks again
+        if (getBoostStatus()?.active) return;
+        void checkBoostResult(boostId).then((r) => {
+          if (r === 'pending' && tries + 1 < RESULT_TRIES) watchResult(boostId, tries + 1, RESULT_RETRY_MS);
+        });
+      }, wait);
+    };
+    const offResult = onBoostResult((r) => {
+      if (getBoostResultViewOpen()) return; // the sheet is already showing it
+      const lines = boostResultLines(r, t);
+      show({ title: t('boost.result.title', 'Your Boost results'), body: lines.returned ? t('boost.result.returnedShort', 'Your Boost was returned') : lines.main, result: true, ms: RESULT_TOAST_MS });
+    });
     const offEnded = onBoostEnded((ended, reason) => {
       if (reason === 'signed_out') return;
+      watchResult(ended.boostId && !ended.boostId.startsWith('boost-') ? ended.boostId : null);
       const c = countWinsForBoost(ended.boostId);
       const got =
         c.likes && c.messages
@@ -163,12 +199,15 @@ const BoostHost: React.FC<Props> = ({ userId, openPremium, isPremium, openTab })
     return () => {
       offWins();
       offEnded();
+      offResult();
+      if (resultTimer.current) clearTimeout(resultTimer.current);
+      resultTimer.current = null;
     };
   }, [t]);
 
   useEffect(() => {
     if (!toast) return undefined;
-    const id = setTimeout(() => setToast((cur) => (cur && cur.id === toast.id ? null : cur)), TOAST_MS);
+    const id = setTimeout(() => setToast((cur) => (cur && cur.id === toast.id ? null : cur)), toast.ms ?? TOAST_MS);
     return () => clearTimeout(id);
   }, [toast]);
 
@@ -195,7 +234,8 @@ const BoostHost: React.FC<Props> = ({ userId, openPremium, isPremium, openTab })
               className="dl-boost-pop dl-focus"
               onClick={() => {
                 setToast(null);
-                if (toast.tab) openTab(toast.tab);
+                if (toast.result) openBoostResultSheet();
+                else if (toast.tab) openTab(toast.tab);
               }}
             >
               <span className="dl-boost-pop-icon" aria-hidden="true">

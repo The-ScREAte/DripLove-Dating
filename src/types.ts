@@ -61,6 +61,18 @@ export interface PotentialMatch {
   // attribute a swipe outcome back to the mechanism that surfaced it for
   // telemetry. Never sent to the server as part of the profile itself.
   likedYouMechanism?: 'A' | 'B';
+  // Set only on a card that came from the server deck (see services/deckV2.ts): which slot filled it, its place in
+  // that deck, the short "why you're seeing this" line, the chance it was shown at and the deck it belongs to.
+  // Rides along with the card so the swipe and the on-screen view can be reported with it.
+  deckMeta?: {
+    slot: string;
+    position: number;
+    reason: string | null;
+    reasonKey?: string | null;
+    reasonN?: number | null;
+    chance: number | null;
+    deckId: string | null;
+  };
   // Optional per-photo label/caption (see ImageManagement.tsx), keyed by the
   // photo's own image_url. Populated separately from the rest of this object
   // (see DiscoverPage.tsx's imageCaptions state) since it comes from

@@ -17,6 +17,8 @@ interface UseDiscoverLikeBackParams {
   blockedUserIds: string[];
   locallySwipedProfileIds: MutableRefObject<Map<string, SwipeRecord>>;
   isAd: (match: MatchOrAd) => boolean;
+  /** True while the server deck is (or may be) in charge: it fills "liked you" cards itself, so no scheduled reveals. */
+  disabled?: boolean;
 }
 
 export const useDiscoverLikeBack = ({
@@ -26,6 +28,7 @@ export const useDiscoverLikeBack = ({
   blockedUserIds,
   locallySwipedProfileIds,
   isAd,
+  disabled = false,
 }: UseDiscoverLikeBackParams) => {
   const blockedIdsSet = useMemo(() => new Set(blockedUserIds), [blockedUserIds]);
 
@@ -79,6 +82,7 @@ export const useDiscoverLikeBack = ({
     userLatitude: currentUser?.latitude,
     userLongitude: currentUser?.longitude,
     maxDistance: likeBackMaxDistance,
+    disabled,
   });
 
   return {

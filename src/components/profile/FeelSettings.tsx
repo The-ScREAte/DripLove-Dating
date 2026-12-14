@@ -12,7 +12,7 @@ import { haptic, playSfxFromTap, hapticsEnabled, setHapticsEnabled, soundEnabled
  * this card shrinks it. The tap target is still the whole row (44px+), so a smaller control is no harder to hit.
  * (The track has a 2px transparent border each side: inner 24x12, so the 12px thumb fills it exactly and travels 12px.)
  */
-const COMPACT_SWITCH =
+export const COMPACT_SWITCH =
   'h-4 w-7 shrink-0 [&>span]:h-3 [&>span]:w-3 [&>span]:bg-[#fff] [&>span]:shadow-sm data-[state=checked]:[&>span]:translate-x-3 data-[state=checked]:bg-pink-500 data-[state=unchecked]:bg-[rgba(255,255,255,0.2)]';
 
 export interface FeelRowProps {

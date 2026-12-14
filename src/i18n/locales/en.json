@@ -115,6 +115,13 @@
     "signInTakingLong": "Sign-in is taking longer than expected. Please try again."
   },
   "profile": {
+    "strength": {
+      "title": "Profile strength",
+      "meterLabel": "Profile strength",
+      "next": "Next step",
+      "tipsIntro": "Photos, bio and prompts help",
+      "why": "Why this matters: active, complete, responsive profiles are shown more."
+    },
     "unsavedCrop": "Unsaved crop",
     "cancelCrop": "Cancel crop",
     "saveCrop": "Save crop",
@@ -327,6 +334,14 @@
     "unlockCountriesUpsell": "Silver adds {{silver}} extra countries, Gold adds {{gold}}."
   },
   "discover": {
+    "dripPick": "Drip Pick",
+    "reason": {
+      "activeToday": "Active today",
+      "newHere": "New here",
+      "likesYou": "Likes you",
+      "sharedInterests_one": "{{count}} shared interest",
+      "sharedInterests_other": "{{count}} shared interests"
+    },
     "title": "DripCheck",
     "discover": "DripCheck",
     "noMoreProfiles": "You've seen everyone for now",
@@ -823,6 +838,17 @@
     "also": "Also included"
   },
   "notifications": {
+    "promises": {
+      "pageTitle": "Our notification promises",
+      "intro": "Notifications should help you meet people, not wear you out. These seven promises hold for every notification DripLove sends.",
+      "real": { "title": "Every notification is real", "body": "Real people, real numbers, real deadlines. No fake likes and no fake urgency." },
+      "instant": { "title": "You hear about people instantly", "body": "Every like, match and message is sent the moment it happens." },
+      "quiet": { "title": "Quiet nights", "body": "Nothing makes a sound between 10 pm and 8 am. Messages still arrive, silently." },
+      "limit": { "title": "A sensible limit", "body": "No more than 7 picks, reminders and offers a day, spread through the day and never two within 90 minutes." },
+      "offers": { "title": "Offers only if you say yes", "body": "Premium offers and news go only to members who switch them on." },
+      "email": { "title": "Light email while you are active", "body": "One weekly recap at most. Likes and matches by email only if push is off or you have been away." },
+      "control": { "title": "You are in control", "body": "Switch off any type, use discreet mode, and unsubscribe in one tap." }
+    },
     "notifications": "Notifications",
     "newMatch": "You have a new match",
     "newMessage": "{{name}} sent you a message",
@@ -871,7 +897,7 @@
       "atLeastTwoToast": "Keep at least two notifications on so you never miss a match or a message.",
       "saveError": "Couldn't save that",
       "alwaysOn": "Always on",
-      "importantNotices": { "title": "Important notices", "hint": "Welcome, photo reviews and billing problems." },
+      "importantNotices": { "title": "Important notices", "hint": "Welcome, photo reviews, payments and safety alerts." },
       "messages": { "title": "Messages", "hint": "New messages and hellos." },
       "matches": { "title": "Matches", "hint": "New matches and nudges." },
       "likes": { "title": "Likes & profile views", "hint": "Likes and who viewed you." },
@@ -879,7 +905,16 @@
       "boost": { "title": "Boost", "hint": "Your Boost's start and end." },
       "streak": { "title": "Streak reminders", "hint": "Keep your daily streak." },
       "games": { "title": "Games", "hint": "The weekly game." },
-      "news": { "title": "News & offers", "hint": "Tips, news and offers." }
+      "news": { "title": "Tips & updates", "hint": "Ways to get seen and what is new." },
+      "offers": {
+        "heading": "Offers and news",
+        "title": "Offers and news",
+        "consent": "Get Premium offers and DripLove news as notifications. You can switch this off any time."
+      },
+      "privacy": "Privacy",
+      "discreet": { "title": "Discreet mode", "hint": "Every notification reads \"DripLove · You have a new notification\"." },
+      "promisesHeading": "Our promises",
+      "readPromises": "Read more"
     }
   },
   "errors": {
@@ -1409,6 +1444,10 @@
     "rewardNextMany_other": "{{count}} more days to {{boosts}} free Boosts"
   },
   "onboarding": {
+    "discreet": {
+      "title": "Discreet notifications",
+      "hint": "Your lock screen only says \"DripLove · You have a new notification\". You can change this any time."
+    },
     "progress": "Sign-up progress",
     "optional": "Optional",
     "back": "Back",
@@ -1758,7 +1797,8 @@
       "privacy": "Privacy Policy",
       "community": "Community Guidelines",
       "childSafety": "Child Safety",
-      "safetyTips": "Safety Tips"
+      "safetyTips": "Safety Tips",
+      "notificationPromises": "Notification promises"
     }
   },
   "vibe": {
@@ -1866,6 +1906,8 @@
     "heroHint": "Tap the right side of the card to see more"
   },
   "circle": {
+    "dripPick": "Drip Pick",
+    "dripPickSub": "Your mutual pick for today",
     "gamesCount": "{{count}} games",
     "title": "Circle Up",
     "subtitle": "Find people who share your world.",
@@ -2030,7 +2072,27 @@
       "resultsBoth": "{{likes}} and {{messages}} so far",
       "resultsOne": "{{what}} so far",
       "goldNudge": "Gold boosts last {{gold}} minutes.",
-      "goGold": "Go Gold"
+      "goGold": "Go Gold",
+      "overloaded": "You have a lot waiting - catch up on your likes and replies first, then Boost",
+      "queuedTitle": "Your Boost starts in about {{minutes}} minutes",
+      "queuedTitleSoon": "Your Boost starts soon",
+      "queuedBody": "Lots of people are boosting near you right now. Yours starts by itself, so you can close this.",
+      "queuedAt": "Scheduled for {{time}}",
+      "busiestOne": "Busiest around {{hour}} near you.",
+      "busiestTwo": "Busiest around {{first}} and {{second}} near you.",
+      "quietNow": "It is quiet near you right now, so a Boost may reach fewer people. Later in the day is busier.",
+      "busyNow": "Boosts are busy near you: yours would start in about {{minutes}} minutes."
+    },
+    "result": {
+      "title": "Your Boost results",
+      "seen_one": "Seen by {{count}} person",
+      "seen_other": "Seen by {{count}} people",
+      "multiple": "{{multiple}} your usual views",
+      "returned": "Your Boost was returned - it did not reach 3x your usual views. You can use it again.",
+      "extended": "We extended your Boost by {{minutes}} minutes",
+      "extendedPlain": "We extended your Boost to give it more reach",
+      "returnedShort": "Your Boost was returned",
+      "again": "Boost again"
     },
     "win": {
       "badge": "From your Boost",
@@ -2296,6 +2358,29 @@
       "likers": "See your latest {{count}} likes",
       "filters": "Filters to find your type"
     }
+  },
+  "pushAsk": {
+    "title": "Know the moment someone likes you",
+    "titleMatch": "Hear from your match first",
+    "body": "Turn on notifications and we'll tell you when someone likes you, matches with you or writes to you. You can change this any time.",
+    "allow": "Turn on notifications",
+    "later": "Not now"
+  },
+  "invite": {
+    "title": "Invite a friend, get a Boost",
+    "rewardsUsed": "You both get a free Boost. {{used}} of {{max}} used this month.",
+    "allUsed": "You earned all {{max}} free Boosts this month.",
+    "share": "Share",
+    "shareMessage": "I'm on DripLove. Join with my link and we both get a free Boost: {{link}}",
+    "copied": "Link copied",
+    "copiedHint": "Paste it to a friend.",
+    "shareFailed": "Couldn't share that",
+    "cta": "Invite a friend",
+    "notNow": "Not now",
+    "afterMatchTitle": "Know someone single?",
+    "afterMatchBody": "Invite them. You both get a free Boost.",
+    "afterBoostTitle": "Loved your Boost?",
+    "afterBoostBody": "Invite a friend and you both get another free."
   },
   "upgradeReminder": {
     "title": "Get more with DripLove Silver",

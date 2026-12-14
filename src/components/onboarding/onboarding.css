@@ -1001,4 +1001,9 @@ html[data-motion='lite'] .ob-bubble-orbit { animation-duration: calc(var(--b-dur
 .ob-assure li { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, 0.82); text-align: left; }
 .ob-assure svg { width: 34px; height: 34px; padding: 8px; border-radius: 9999px; flex: none; color: var(--ob-accent, #ec4899); background: var(--ob-accent-soft, rgba(236, 72, 153, 0.14)); }
 .ob-celebrate .ob-step-body { display: flex; align-items: center; justify-content: center; }
+.ob-celebrate-stack { position: relative; z-index: 1; display: grid; gap: 22px; justify-items: center; max-width: 100%; }
+.ob-discreet { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; max-width: 320px; text-align: center; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.1); cursor: pointer; }
+.ob-discreet-text { display: grid; gap: 2px; text-align: center; }
+.ob-discreet-title { font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, 0.82); }
+.ob-discreet-hint { font-size: 12px; line-height: 1.35; color: var(--ob-text-faint, rgba(255, 255, 255, 0.5)); }
 @media (max-height: 640px) { .ob-assure { gap: 8px; } .ob-assure li { font-size: 14px; } .ob-assure svg { width: 30px; height: 30px; padding: 7px; } }

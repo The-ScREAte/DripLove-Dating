@@ -4,7 +4,8 @@
       {
         "appIDs": ["RK88F7ATDV.com.driplove.dating"],
         "components": [
-          { "/": "/r/*", "comment": "Shared redirect links open in the app when it is installed" }
+          { "/": "/r/*", "comment": "Shared redirect links open in the app when it is installed" },
+          { "/": "/invite/*", "comment": "A friend's invite link opens the app when it is installed" }
         ]
       }
     ]

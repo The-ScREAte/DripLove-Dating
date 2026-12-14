@@ -28,7 +28,7 @@ describe('the streak card: a reward earned today', () => {
     expect(out).toContain('data-testid="streak-reward"');
     expect(out).toContain('You earned a free Boost');
     expect(out).toContain('Use it now');
-    expect(out).toContain('15 minutes');
+    expect(out).toContain('30 minutes');
   });
 
   it('day 30: three Boosts', () => {

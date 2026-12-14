@@ -11,6 +11,7 @@
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>webcredentials:www.driplove.love</string>
+		<string>applinks:www.driplove.love</string>
 	</array>
 </dict>
 </plist>

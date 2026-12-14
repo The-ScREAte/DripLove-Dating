@@ -27,6 +27,8 @@ const PrivacyPolicy = lazy(() => import('./PrivacyPolicy'));
 const ChildSafetyStandards = lazy(() => import('./ChildSafetyStandards'));
 const CommunityGuidelines = lazy(() => import('./CommunityGuidelines'));
 const SafetyTips = lazy(() => import('./SafetyTips'));
+const NotificationPromisesPage = lazy(() => import('./NotificationPromisesPage'));
+const InviteLink = lazy(() => import('./invite/InviteLink'));
 const InfluencerPortal = lazy(() => import('../pages/InfluencerPortal'));
 const InfluencerSetPassword = lazy(() => import('../pages/InfluencerSetPassword'));
 const Games = lazy(() => import('../pages/Games'));
@@ -108,6 +110,9 @@ const AppRoutes = ({
       <Route path="/child-safety" element={<ChildSafetyStandards onBack={safeBack} />} />
       <Route path="/community-guidelines" element={<CommunityGuidelines onBack={safeBack} />} />
       <Route path="/safety-tips" element={<SafetyTips onBack={safeBack} />} />
+      <Route path="/notification-promises" element={<NotificationPromisesPage onBack={safeBack} />} />
+      <Route path="/invite/:code" element={<InviteLink />} />
+      <Route path="/i/:code" element={<InviteLink />} />
       <Route path="/influencer" element={<InfluencerPortal />} />
       <Route path="/influencer/set-password" element={<InfluencerSetPassword />} />
       <Route path="/games" element={<RequireAuth isAuthenticated={isAuthenticated}><Games /></RequireAuth>} />

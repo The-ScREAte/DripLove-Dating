@@ -18,6 +18,7 @@ import { useProfileReport } from '../profile-card/useProfileReport';
 import { formatDistance } from '@/utils/distanceUnits';
 import { isRecentlyOnline, SWIPE_ONLINE_WINDOW_MS } from '@/utils/onlineStatus';
 import { useViewerVibe } from '@/utils/viewerVibe';
+import { isDripPick, reasonFor } from '@/services/deckV2';
 
 interface MatchCardProps {
   match: PotentialMatch;
@@ -121,6 +122,11 @@ const MatchCard: React.FC<MatchCardProps> = ({
   // The "Verified" badge means the member passed the face check (profiles.is_verified), the same everywhere it is shown.
   // Computed before the slides so the trust card agrees with the caption.
   const showVerifiedBadge = isVerified || match.is_verified === true;
+  // "Why you're seeing this": built from the server's language-free reason key (plural-aware); unknown keys show nothing.
+  const reasonParts = reasonFor(match, isPremium);
+  const translatedReason = reasonParts
+    ? t(reasonParts.key, { count: reasonParts.count, defaultValue: reasonParts.fallback })
+    : null;
   // Who is looking: drives "You both like", sign compatibility and the no-photo card order.
   const viewerVibe = useViewerVibe();
   const distanceKm = useMemo(() => {
@@ -450,6 +456,8 @@ const MatchCard: React.FC<MatchCardProps> = ({
             expanded={showMoreInfo}
             onToggle={onToggleInfo}
             showBoost={isActiveTab}
+            dripPick={isDripPick(match)}
+            reason={translatedReason}
           />
 
           <ProfileReportModal report={report} />

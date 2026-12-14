@@ -32,7 +32,18 @@ const LOCK_SECONDS = 90;
 // Reasons that mean "this person can't get a push at all" - final, not a
 // failure. They still see the message in their in-app inbox if the campaign
 // was saved to profiles.
-const SKIP_REASONS = new Set(['no_device', 'notifications_off', 'account_not_active', 'no_profile']);
+// Reasons that mean "not for this person" (never retried). The last group are the notifications plan's gatekeeper answers for
+// members it is live for: not opted in to Offers and news, not in the plan for their group, over a limit, already sent today.
+// Gate answers that mean "not NOW": the broadcast is rescheduled (never failed) and tried again later, for at most 3 days, then it expires.
+const HELD_REASONS = new Set(['outside_slot', 'spacing', 'quiet_hours', 'higher_priority_first', 'reserved_for_higher_priority', 'grouped']);
+const HELD_RETRY_MINUTES = 60;
+const HELD_MAX_DAYS = 3;
+
+const SKIP_REASONS = new Set([
+  'no_device', 'notifications_off', 'account_not_active', 'no_profile',
+  'user_opted_out', 'offers_not_opted_in', 'not_in_plan_for_group', 'too_early', 'too_late', 'already_today',
+  'type_limit_reached', 'daily_budget', 'weekly_budget', 'two_week_budget', 'hard_weekly_cap', 'expired', 'in_app',
+]);
 // ...and these people get the message by email instead (as do people whose
 // push kept failing). Closed/missing accounts get nothing.
 const EMAIL_INSTEAD_REASONS = new Set(['no_device', 'notifications_off']);
@@ -87,6 +98,19 @@ async function deliverToRecipient(
   };
 
   const handleNotAllowed = async (reason: string): Promise<Delivery> => {
+    if (HELD_REASONS.has(reason)) {
+      // Held for the member's slot / spacing / the night: move it to the next try without using up a retry.
+      const { data: row } = await supabase.from('broadcast_recipients').select('created_at').eq('id', recipient.id).maybeSingle();
+      const ageMs = row?.created_at ? Date.now() - new Date(row.created_at as string).getTime() : 0;
+      if (ageMs > HELD_MAX_DAYS * 86_400_000) {
+        await updateRecipient(supabase, recipient.id, { status: 'skipped', error_message: `expired_after_${HELD_MAX_DAYS}_days (${reason})` });
+        return { outcome: 'skipped', emailInstead: false };
+      }
+      await updateRecipient(supabase, recipient.id, {
+        status: 'pending', error_message: `Held: ${reason}`, next_attempt_at: minutesFromNow(HELD_RETRY_MINUTES),
+      });
+      return { outcome: 'retry', emailInstead: false };
+    }
     if (SKIP_REASONS.has(reason)) {
       await updateRecipient(supabase, recipient.id, { status: 'skipped', error_message: reason });
       return { outcome: 'skipped', emailInstead: EMAIL_INSTEAD_REASONS.has(reason) };
@@ -189,7 +213,11 @@ async function queueEmailCopies(
   historyId: () => Promise<string | null>,
 ): Promise<number> {
   if (userIds.length === 0) return 0;
-  const { data: profiles } = await supabase.from('profiles').select('id, email').in('id', userIds);
+  // Members the email plan is live for get their emails from the plan (with its marketing caps), not from a broadcast copy.
+  const { data: allowedIds, error: allowedError } = await supabase.rpc('notify_broadcast_email_filter', { p_users: userIds });
+  const mayEmail = allowedError || !Array.isArray(allowedIds) ? userIds : (allowedIds as string[]);
+  if (mayEmail.length === 0) return 0;
+  const { data: profiles } = await supabase.from('profiles').select('id, email').in('id', mayEmail);
   const people = (profiles || [])
     .map((p: { id: string; email: string | null }) => ({ id: p.id, email: String(p.email || '').trim().toLowerCase() }))
     .filter((p) => isValidEmail(p.email));

@@ -43,6 +43,7 @@ import { usePullToRefresh, scrollerOf } from '@/hooks/usePullToRefresh';
 import AdvertisementSection from './profile/AdvertisementSection';
 
 import AccountActions from './profile/AccountActions';
+import ProfileStrength from './profile/ProfileStrength';
 import SocialLinks from './profile/SocialLinks';
 import ProfileSummaryCard from './ProfileSummaryCard';
 import ReportButton from './ReportButton';
@@ -1525,6 +1526,7 @@ const ProfilePage = ({ currentUser, profile, onProfileUpdate, onLogout, onShowTe
             />
           </CollapsibleSection>
 
+          <ProfileStrength userId={currentUser?.id} active={isActiveTab} />
           <CollapsibleSection
             title={sectionTitle('profile.basicInfo', 'Basic info')}
             isOpen={showBasicInfoSection}

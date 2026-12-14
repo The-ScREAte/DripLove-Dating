@@ -3,6 +3,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { logPlatformInfo } from '@/utils/platformUtils';
+import { inviteCodeFromUrl, storePendingInviteCode } from '@/services/invite';
 
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -83,6 +84,14 @@ export const useMobileOAuth = () => {
         // ignore storage failures
       }
       
+      // An invite link (https://www.driplove.love/invite/CODE or driplove://invite/CODE): keep the code; it is handed to the
+      // server once the new member's account is set up (MainApp -> redeemPendingInvite).
+      const inviteCode = inviteCodeFromUrl(event.url);
+      if (inviteCode) {
+        storePendingInviteCode(inviteCode);
+        return;
+      }
+
       // ✅ Ignore non-app URLs
       if (!event.url.startsWith('driplove://')) return;
 

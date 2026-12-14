@@ -21,7 +21,7 @@ export interface BoostLiveActivityStartOptions {
   subtitle: string;
   /** Shown once the time is up ("Boost ended"). */
   endedTitle?: string;
-  /** e.g. "You were seen first for 15 min". */
+  /** e.g. "You were seen first for 30 min". */
   endedSubtitle?: string;
 }
 

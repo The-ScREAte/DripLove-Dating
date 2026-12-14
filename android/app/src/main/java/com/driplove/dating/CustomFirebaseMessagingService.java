@@ -73,6 +73,16 @@ public class CustomFirebaseMessagingService extends FirebaseMessagingService {
             }
         }
         
+        // A push that names one of the eight channels itself (the server sets android.notification.channel_id) uses it, as it
+        // does when the app is closed and Android shows the push without us.
+        if (notification != null) {
+            String named = notification.getChannelId();
+            if (DripLoveNotificationChannels.isKnown(named)) {
+                DripLoveNotificationChannels.ensureAll(this);
+                channelId = named;
+            }
+        }
+
         // Send notification
         sendNotification(title, body, channelId, data);
     }

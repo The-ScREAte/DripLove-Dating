@@ -48,4 +48,4 @@ draws it, wires Android back / Escape, and reports shown/dismissed/converted.
 
 ## Existing popups (registry.tsx)
 `match` · `premium-upgrade` · `rating-funnel` · `verify-identity` · `swipe-guide` (inline) · `free-trial` (the upgrade reminder: the trial pitch while the store offers one, else a plain Silver card) · `streak-flash` ·
-`streak-tap` · `app-update`. Content/logic of rating and payment popups belongs to their owners; WHEN they show belongs here.
+`streak-tap` · `app-update` · `push-permission` (the one-line reason before the phone's notification prompt: after the first like or match, never at launch) · `invite-friend` (a quiet card after a match or Boost result, once per event, never in a member's first 7 days). Content/logic of rating and payment popups belongs to their owners; WHEN they show belongs here.

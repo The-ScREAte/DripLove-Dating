@@ -98,6 +98,26 @@ import { publishSwipeDecision } from '@/utils/swipeSync';
 import { getGenderFilter } from '@/utils/genderPreference';
 import { markAppContentReady } from '@/utils/appContentReady';
 import { discoverSwipeRpc, undoPassRpc } from '@/utils/discoverSwipe';
+import {
+  cardViews,
+  deckPreloadBatch,
+  deckRefillThreshold,
+  deckSkips,
+  fetchDiscoverDeck,
+  applyPendingDeckMode,
+  getDeckModeNow,
+  imageMetaRows,
+  buildDeckExclusions,
+  rememberServedCards,
+  isDripPick,
+  LOG_OLD_DECK_VIEWS,
+  mapDeck,
+  refreshDeckMode,
+  reasonFor,
+  serverDeckActive,
+  swipeMetaOf,
+  type DeckMode,
+} from '@/services/deckV2';
 import { recordProfileView } from '@/utils/profileViews';
 import { nextRecoveryDelayMs, refillCooldownMs, shouldResyncSwipeCount, urgentRefillGapMs, RECOVERY_BASE_DELAY_MS } from './discover/swipePipeline';
 
@@ -363,6 +383,11 @@ const toPotentialMatch = (
 const isAd = (match: PotentialMatch | AdData): match is AdData => {
   return (match as AdData).isAd === true;
 };
+
+// Results that came from the server deck (see the "SERVER DECK" block in fetchPotentialMatchesData). The callers read
+// this to leave the server's order alone and to refill with whole decks; an old-path result is never in the set.
+const serverDeckResults = new WeakSet<object>();
+const isServerDeckResult = (r: unknown): boolean => !!r && typeof r === 'object' && serverDeckResults.has(r as object);
 
 // Dedupe helper (prevent profile duplicates without blocking ad repeats)
 // Also filters out locally swiped profiles to prevent them from reappearing
@@ -630,6 +655,31 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
   // Store users who liked the current user (for "they liked you" notification)
   const [usersWhoLikedMeIds, setUsersWhoLikedMeIds] = useState<string[]>([]);
+  // Which deck this member gets: 'v2' = the server builds it (order, "liked you" cards, Boost cards, rescue are all
+  // decided there), 'legacy' = everything below works exactly as it always did. null = still being asked; that is
+  // treated as legacy for everything except the scheduled "liked you" reveals, which wait for the answer.
+  const [deckMode, setDeckMode] = useState<DeckMode | null>(() => (currentUser?.id ? getDeckModeNow(currentUser.id) : null));
+  const deckModeRef = useRef<DeckMode | null>(deckMode);
+  deckModeRef.current = deckMode;
+  // The server-deck rules (no scheduled reveals, no rescue, no client Boost layout, next-3 preload, refill at 10) apply
+  // ONLY while the cards on screen really came from the server deck and this is the For You tab. If a v2 member's deck
+  // call failed and old-path cards loaded, or on any other tab, everything runs exactly as it always did.
+  const firstRealCard = potentialMatches.find((m): m is PotentialMatch => !isAd(m));
+  const serverDeckInUse = serverDeckActive(deckMode, discoverCategory, firstRealCard);
+  const serverDeckRef = useRef(serverDeckInUse);
+  serverDeckRef.current = serverDeckInUse;
+  const effectiveDeckMode: DeckMode | null = deckMode === null ? null : serverDeckInUse ? 'v2' : 'legacy';
+  const skip = deckSkips(effectiveDeckMode);
+  // Nobody waits for the deck type: the answer saved on this device is used at once, and the server is asked in the
+  // background (the answer is saved for next time; a change applies at the next refill - see fetchPotentialMatchesData).
+  useEffect(() => {
+    if (!currentUser?.id) return undefined;
+    const id = currentUser.id;
+    let cancelled = false;
+    void Promise.resolve().then(() => { if (!cancelled) setDeckMode(getDeckModeNow(id)); });
+    void refreshDeckMode(id);
+    return () => { cancelled = true; };
+  }, [currentUser?.id]);
   // New: Store images by userId for instant access
   const [userImages, setUserImages] = useState<{ [key: string]: string[] }>({});
   // `preloadProfileImages` is memoized and runs off the UI thread; keep a ref so we don't
@@ -1076,6 +1126,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     blockedUserIds,
     locallySwipedProfileIds,
     isAd,
+    disabled: deckMode === null || serverDeckInUse,
   });
 
   const { injectAds } = useDiscoverAds({
@@ -1510,6 +1561,56 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     // top 30-60 (by feed weight) had all been swiped - even though the rest
     // of that same pool was sitting right there, one rank below the cutoff.
     const isRefill = opts?.isRefill === true;
+
+    // =====================================================
+    // SERVER DECK (deck v2) - For You only
+    // =====================================================
+    // When the server builds this member's deck, ONE call returns 50 cards in their final order, each with the slot
+    // that filled it ("liked you", Boost, fair share, ...), and the server has already applied every hard rule
+    // (blocks, past swipes, age, distance, gender, countries). So none of the steps below run: no per-table lookups,
+    // no archived mix-in, no compatibility weighting, no saved-order reshuffle. What goes out is only what this phone
+    // alone knows (its swipe memory and the cards still waiting). On 'deck_v2_off', an error or a slow answer the
+    // old path below runs exactly as before.
+    // (The mode is read from memory - never awaited. A refill is the safe moment to switch to a newly learned mode.)
+    const deckModeNow = isRefill ? applyPendingDeckMode(userId) : getDeckModeNow(userId);
+    if (deckModeNow !== deckModeRef.current) setDeckMode(deckModeNow);
+    if (discoverCategoryRef.current === 'mine' && !opts?.wide && deckModeNow === 'v2') {
+      // Only what the server cannot know yet (served cards, the last 15 minutes of swipes, pending hellos) - the server
+      // already excludes everything else, and sending the whole swipe memory made its build slow.
+      const v2Excluded = buildDeckExclusions({
+        deck: [...(opts?.excludeIds || []), ...potentialMatchesRef.current.filter((m): m is PotentialMatch => !isAd(m)).map((m) => m.id)],
+        pending: getPendingTargetIds(),
+        swipes: Array.from(locallySwipedProfileIds.current.entries()).map(([id, data]) => ({ id, at: data.timestamp })),
+      });
+      const fetched = await fetchDiscoverDeck(userId, { excludedIds: v2Excluded });
+      if (fetched.kind === 'off') {
+        setDeckMode('legacy');
+      } else if (fetched.kind === 'ok') {
+        const cards = mapDeck(fetched.deck, { selfId: userId });
+        rememberServedCards(cards.map((c) => c.id));
+        // the first cards' photo labels / captions come with the deck
+        mergeImageCaptions(imageMetaRows(cards));
+        setIsArchivedFallback(false);
+        const v2Distances: { [key: string]: number } = {};
+        if (cards.length === 0) {
+          setNoMoreProfiles(true);
+          setEmptyStateMode('exhausted');
+          const empty = { matches: [], images: {} as { [key: string]: string[] }, distances: v2Distances, index: 0, asyncActivityDeck: null };
+          serverDeckResults.add(empty);
+          return empty;
+        }
+        const v2Images: { [key: string]: string[] } = {};
+        const v2Matches: PotentialMatch[] = cards.map((c) => {
+          v2Distances[c.id] = c.distanceKm ?? 999;
+          if (c.images.length > 0) v2Images[c.id] = c.images.slice(0, 3);
+          return { ...toPotentialMatch(c.profile as unknown as ProfileRow, { images: [], distance: c.distanceKm ?? undefined }), deckMeta: c.meta };
+        });
+        const v2Result = { matches: v2Matches, images: v2Images, distances: v2Distances, index: 0, asyncActivityDeck: null };
+        serverDeckResults.add(v2Result);
+        return v2Result;
+      }
+    }
+
     // Create timeout wrapper for all database queries (15 second timeout)
     // Accepts any thenable so Supabase query builders (which are PromiseLike,
     // not real Promises) can be passed directly.
@@ -2116,13 +2217,13 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     if (!premiumForFeed && filteredProfiles.length === 0) {
       setNoMoreProfiles(true);
       setEmptyStateMode('exhausted');
-      return { matches: [], images: {}, distances: distanceMap, index: 0 };
+      return { matches: [], images: {}, distances: distanceMap, index: 0, asyncActivityDeck: null };
     }
 
     if (premiumForFeed && !hasLocal && !hasIntl && filteredProfiles.length === 0) {
       setNoMoreProfiles(true);
       setEmptyStateMode('exhausted');
-      return { matches: [], images: {}, distances: distanceMap, index: 0 };
+      return { matches: [], images: {}, distances: distanceMap, index: 0, asyncActivityDeck: null };
     }
  
     // For FREE users: Apply age filtering, activity weighting, and stratification here
@@ -2226,7 +2327,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     if (filteredProfiles.length === 0) {
       setNoMoreProfiles(true);
       setEmptyStateMode('exhausted');
-      return { matches: [], images: {}, distances: distanceMap, index: 0 };
+      return { matches: [], images: {}, distances: distanceMap, index: 0, asyncActivityDeck: null };
     }
 
     // Add empty images array and precomputed distance
@@ -2732,7 +2833,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         const { matches, images, distances, index, asyncActivityDeck } = result;
 
         const narrowed = narrowForCategory(matches);
-        const signFilteredMatches = isBackgroundFetch ? narrowed : avoidOtherTabsTop(narrowed);
+        // (the server deck's order is final: the other tabs' first cards never move it)
+        const signFilteredMatches = isBackgroundFetch || isServerDeckResult(result) ? narrowed : avoidOtherTabsTop(narrowed);
 
         const matchesWithAds = injectAds(signFilteredMatches);
 
@@ -2880,6 +2982,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
   useEffect(() => {
     if (!hasCompletedInitialFetch) return;
     if (potentialMatches.length === 0) return;
+    // Server deck: only the next 3 cards are ever warmed (per-swipe effect below) - nothing further ahead.
+    if (skip.idleBackgroundPreload) return;
     
     const isAndroid = isAndroidPlatform();
     
@@ -2978,7 +3082,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       window.removeEventListener('touchstart', resetIdleTimer);
       window.removeEventListener('mousedown', resetIdleTimer);
     };
-  }, [hasCompletedInitialFetch, potentialMatches, userImages, preloadImages, loadAllImagesForProfile]);
+  }, [hasCompletedInitialFetch, potentialMatches, userImages, preloadImages, loadAllImagesForProfile, skip.idleBackgroundPreload]);
 
   // Mark truly empty after retry completes (separate effect to avoid loops)
   useEffect(() => {
@@ -2996,7 +3100,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     const isAndroid = isAndroidPlatform();
     // ⭐ ANDROID FIX: Increased batch size from 3 to 5 for smoother swiping
     // This ensures next profiles are ready when user swipes quickly
-    const batchSize = isAndroid ? 5 : 10;
+    // Server deck: the card on screen and the next 3 - never more, never a card already passed (those leave the deck).
+    const batchSize = deckPreloadBatch(serverDeckRef.current ? 'v2' : 'legacy', isAndroid);
     const profilesToLoad = profiles.slice(startIndex, startIndex + batchSize);
     
     // Filter out profiles that are already loaded or currently loading
@@ -4217,6 +4322,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     // Never change the deck while a card is being dragged or flying out: try again in a moment.
     const apply = (rotate: boolean, attempt: number) => {
       if (cancelled) return;
+      // Server deck: Boost cards sit in the deck's own Boost slots - nothing is laid out here.
+      if (serverDeckRef.current) return;
       const busy = (typeof document !== 'undefined' && document.documentElement.hasAttribute('data-dl-swiping')) || cardSwipeRef.current?.isExiting();
       if (busy && attempt < 10) {
         if (retry) clearTimeout(retry);
@@ -4245,6 +4352,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
     const run = async () => {
       if (cancelled || running) return;
+      if (serverDeckRef.current) return;
       if (typeof document !== 'undefined' && document.hidden) return;
       const deps = boostInjectDepsRef.current;
       const me = deps.currentUser;
@@ -4464,6 +4572,9 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       }
 
       const { images, distances } = result;
+      // A whole server deck (50 cards, already in its final order): all of it joins the queue, nothing is re-ranked,
+      // and an empty answer is the honest end (the server already looked at everyone it may show).
+      const fromServerDeck = isServerDeckResult(result);
       // Same sign-compatibility narrowing fetchPotentialMatches applies to
       // the initial/foreground fetch (see narrowForCategory) -
       // without this, a background refill while swiping through Sign Match
@@ -4502,8 +4613,15 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       );
 
       const newProfiles = matches.filter((m) => !existingProfileIds.has(m.id));
-      const refillChunkSize = isAndroidPlatform() ? 20 : 25;
+      const refillChunkSize = fromServerDeck ? newProfiles.length : isAndroidPlatform() ? 20 : 25;
       let refillChunk = newProfiles.slice(0, refillChunkSize);
+
+      if (fromServerDeck && refillChunk.length === 0) {
+        refillEmptyStreakRef.current += 1;
+        setEmptyStateMode('exhausted');
+        if (!hasRemainingCards) setNoMoreProfiles(true);
+        return;
+      }
 
       if (refillChunk.length === 0) {
         // Duplicate-heavy (or, for Sign Match, compatibility-filtered-to-zero)
@@ -4572,8 +4690,9 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         return [...merged.slice(0, 5), ...rankByPool(merged.slice(5))];
       });
 
-      // Keep the same preload/language behavior for refills
-      preloadProfileImages(refillChunk, 0);
+      // Keep the same preload/language behavior for refills (server deck: only the next 3 cards are ever warmed, by the
+      // per-swipe effect - a new deck's later cards are not downloaded ahead of time)
+      if (!fromServerDeck) preloadProfileImages(refillChunk, 0);
       batchFetchLanguages(refillChunk.map((p) => p.id).filter(Boolean));
     } catch {
       // While cards remain, the refill effect simply tries again; with an
@@ -4611,7 +4730,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       .filter(m => !isAd(m))
       .length;
 
-    const REFILL_THRESHOLD = isAndroidPlatform() ? 14 : 25; // Refill earlier on Android to avoid swipe starvation
+    // Refill earlier on Android to avoid swipe starvation. Server deck: the next 50 are built with 10 cards left.
+    const REFILL_THRESHOLD = deckRefillThreshold(effectiveDeckMode, isAndroidPlatform());
 
     if (!hasCompletedInitialFetch) return;
     if (isLoadingMore) return;
@@ -4637,7 +4757,38 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     // returned) - this is always a background prefetch with real cards still
     // on screen, never the true last-resort case.
     loadMoreMatches(true);
-  }, [potentialMatches, currentIndex, isLoadingMore, hasCompletedInitialFetch, noMoreProfiles, loadMoreMatches, isOutOfSwipes]);
+  }, [potentialMatches, currentIndex, isLoadingMore, hasCompletedInitialFetch, noMoreProfiles, loadMoreMatches, isOutOfSwipes, effectiveDeckMode]);
+
+  // ON-SCREEN VIEWS. A card counts as seen only while it is the top card of a screen that is in front of the person
+  // (this tab, app in the foreground, not blocked by the out-of-swipes card) for at least one second - a card that was
+  // only downloaded, preloaded or flicked past never counts. One timer for the whole page (inside the logger), no
+  // per-card listeners, nothing here touches state or layout. Sent in batches; a failed send is dropped silently.
+  useEffect(() => {
+    cardViews.start();
+    return () => cardViews.stop();
+  }, []);
+  useEffect(() => {
+    cardViews.setTabVisible(isActiveTab && hasCompletedInitialFetch && !isOutOfSwipes);
+  }, [isActiveTab, hasCompletedInitialFetch, isOutOfSwipes]);
+  const topCard = potentialMatches[currentIndex];
+  const topCardId = topCard && !isAd(topCard) ? topCard.id : null;
+  useEffect(() => {
+    if (!topCardId) {
+      cardViews.setTop(null);
+      return;
+    }
+    const top = potentialMatchesRef.current.find((m): m is PotentialMatch => !isAd(m) && m.id === topCardId);
+    if (!top?.deckMeta && !LOG_OLD_DECK_VIEWS) {
+      cardViews.setTop(null);
+      return;
+    }
+    cardViews.setTop({
+      shownId: topCardId,
+      position: top?.deckMeta?.position ?? null,
+      slot: top?.deckMeta?.slot ?? null,
+      deckId: top?.deckMeta?.deckId ?? null,
+    });
+  }, [topCardId]);
 
   // An empty deck that isn't confirmed exhausted (noMoreProfiles false) shows
   // a short loading state, never "no more profiles" - so this makes sure a
@@ -4674,6 +4825,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
   // yet. Now it expands the pool with a small, targeted DB fetch for those
   // specific missing likers when the in-memory eligible count is low.
   useEffect(() => {
+    // Server deck: its dry-spell mode (extra "liked you" slots) replaces this rescue.
+    if (skip.rescue) return;
     // Early exit conditions - these are lightweight checks
     if (noMatchStreak < FATIGUE_RESCUE_THRESHOLD) return;
     if (potentialMatches.length === 0) return;
@@ -4841,7 +4994,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     };
 
     void runRescue();
-  }, [noMatchStreak, potentialMatches, currentIndex, currentUser, usersWhoLikedMeIds, RESCUE_COOLDOWN_MS, isArchivedFallback, premiumActive]);
+  }, [noMatchStreak, potentialMatches, currentIndex, currentUser, usersWhoLikedMeIds, RESCUE_COOLDOWN_MS, isArchivedFallback, premiumActive, skip.rescue]);
   // Automatically preloads upcoming profiles based on current position
   useEffect(() => {
     if (!hasCompletedInitialFetch || potentialMatches.length === 0) return;
@@ -5124,7 +5277,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         
         // Attempt the batched RPC to record the like and detect mutual
         // One server call does limit + like + usage; older databases fall back to the two-call path.
-        const server = await discoverSwipeRpc('like', likedId);
+        const server = await discoverSwipeRpc('like', likedId, swipeMetaOf(prevMatch));
         const serverCounted = server.available && !server.error;
         if (server.available && server.limitReached) {
           // Refused by the server: the swipe didn't happen. Show the real count and let the card come back.
@@ -5422,7 +5575,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     // This keeps DB usage in sync even if the user refreshes/closes quickly after swiping.
     void (async () => {
       try {
-        const server = await discoverSwipeRpc('pass', passedId);
+        const server = await discoverSwipeRpc('pass', passedId, swipeMetaOf(prevMatch));
         const serverCounted = server.available && !server.error;
         if (server.available && server.limitReached) {
           reconcileSwipeCountFromServer(server.usage);
@@ -5515,7 +5668,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
     // Passed on someone who already likes you: a gentle heads-up - Premium only. Free users don't get to see who
     // liked them (that's what the Liked page keeps blurred), so naming them here would give it away.
-    if (isPremium === true && usersWhoLikedMeIds.includes(currentMatch.id)) {
+    if (isPremium === true && (usersWhoLikedMeIds.includes(currentMatch.id) || currentMatch.deckMeta?.slot === 'liked_you')) {
       toast({
         title: (
           <span className="inline-flex items-center gap-1.5">

@@ -1,7 +1,7 @@
 // Boost - network layer + tiny shared stores (same pattern as src/services/icebreaker.ts).
 //
-// A boost puts me at the front of other people's Discover queue for a while (Free: 15 min, once a day; Silver: 15 min and
-// Gold: 30 min, any time, one at a time). The server sends the real length (duration_minutes); the lengths live in
+// A boost puts me at the front of other people's Discover queue for a while (30 minutes for everyone: Free once a day; Silver and
+// Gold any time, one at a time). The server sends the real length (duration_minutes); the lengths live in
 // src/constants/premiumPlans.ts. A free member can also earn Boosts from their login streak (day 3 / 7 / 30): they are
 // spent after today's free Boost, as a boost of kind 'reward' - the server counts them (reward_credits).
 //
@@ -12,12 +12,13 @@
 // QA PREVIEW: localStorage dl_boost_preview = '1' mocks every call (nothing touches the network), so the button,
 // launch animation, sheet, toasts and badges can be reviewed before the backend exists.
 //   dl_boost_preview_case    = 'premium' | 'free_used' | 'missing'   (default: free user with a boost available)
-//   dl_boost_preview_seconds = '20'  -> boosts last 20 seconds instead of 15/30 minutes (to see the end state)
+//   dl_boost_preview_seconds = '20'  -> boosts last 20 seconds instead of 30 minutes (to see the end state)
 //   dl_boost_preview_credits = '2'   -> the member has 2 Boosts saved up from their streak
 
 import { useSyncExternalStore } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { FREE_BOOST_MINUTES, PREMIUM_BOOST_MINUTES, BOOST_WIN_LABEL_DAYS, toMs } from '@/utils/boost';
+import { hasShownBoostResult, markBoostResultShown } from '@/utils/boostResult';
 
 interface RpcError {
   code?: string;
@@ -139,6 +140,14 @@ function previewResponse(fn: string): unknown {
     }
     case 'get_boosted_profiles_for_me':
       return [];
+    case 'get_boost_result': {
+      // dl_boost_preview_result = 'returned' | 'extended' | 'pending' (default: a good result)
+      const c = ls('dl_boost_preview_result') || '';
+      if (c === 'pending') return { seen: 0, likes: 0, multiple: 0, ended_at: null };
+      return { boost_id: st.boostId, seen: c === 'returned' ? 11 : 142, likes: c === 'returned' ? 0 : 9, multiple: c === 'returned' ? 1.8 : 6, extended: c === 'extended' ? 30 : false, returned: c === 'returned', ended_at: new Date(now).toISOString() };
+    }
+    case 'get_boost_best_times':
+      return { quiet_now: ls('dl_boost_preview_quiet') === '1', busiest: [{ hour_local: 20, score: 1 }, { hour_local: 21, score: 0.9 }, { hour_local: 19, score: 0.7 }], starts_in_minutes: null };
     case 'get_boost_wins':
       return previewWins.map((w) => ({ kind: w.kind, from_user: w.fromUser, created_at: new Date(w.createdAt).toISOString(), boost_id: w.boostId }));
     default:
@@ -159,6 +168,8 @@ const availableStore = createStore<boolean | null>(null);
 export const getBoostAvailable = (): boolean | null => availableStore.get();
 export const useBoostAvailable = (): boolean | null => useStore(availableStore, null);
 
+const missingReads = new Set<string>();
+
 async function call<T>(fn: string, args?: Record<string, unknown>, opts: { probe?: boolean } = {}): Promise<{ data: T | null; missing: boolean; error: RpcError | null }> {
   const probe = opts.probe !== false;
   if (isBoostPreview()) {
@@ -170,11 +181,14 @@ async function call<T>(fn: string, args?: Record<string, unknown>, opts: { probe
     return { data: previewResponse(fn) as T, missing: false, error: null };
   }
   if (availableStore.get() === false) return { data: null, missing: true, error: null };
+  // A read-side function the server does not have is not asked for again this session (the next app start tries again).
+  if (!probe && missingReads.has(fn)) return { data: null, missing: true, error: null };
   try {
     const { data, error } = await sb.rpc(fn, args);
     if (error) {
       if (isMissingBackendError(error)) {
         if (probe) availableStore.set(false);
+        else missingReads.add(fn);
         return { data: null, missing: true, error };
       }
       return { data: null, missing: false, error };
@@ -202,6 +216,14 @@ export interface BoostStatus {
   nextFreeAt: number | null;
   /** Boosts saved up from the login streak and not yet used (free members; 0 when there are none or the server predates them). */
   rewardCredits: number;
+  /** Matching upgrade (all optional: absent when the server predates it). My Boost is waiting for room in my area. */
+  queued?: boolean;
+  /** About how many minutes until a queued Boost starts (as of when it was read). */
+  startsInMinutes?: number | null;
+  /** ms epoch; when a queued Boost is due to start. */
+  scheduledFor?: number | null;
+  /** Too much is waiting on me (likes / replies): a Boost cannot start until I catch up. */
+  overloaded?: boolean;
 }
 interface MyBoostRow {
   active?: boolean;
@@ -213,6 +235,12 @@ interface MyBoostRow {
   can_activate?: boolean;
   next_free_at?: string | null;
   reward_credits?: number | null;
+  // matching upgrade (extra keys; all optional)
+  queued?: boolean | null;
+  starts_in_minutes?: number | null;
+  scheduled_for?: string | null;
+  overloaded?: boolean | null;
+  baseline_views?: number | null;
 }
 const statusStore = createStore<BoostStatus | null>(null);
 export const getBoostStatus = () => statusStore.get();
@@ -224,11 +252,42 @@ const asCredits = (v: unknown): number => {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 };
 
+const asMinutes = (v: unknown): number | null => {
+  const n = Number(v);
+  return v != null && Number.isFinite(n) && n >= 0 ? Math.ceil(n) : null;
+};
+/** The queue fields of a get_my_boost / activate_boost row, only the ones the server sent (old servers send none). */
+function queueFields(row: { queued?: boolean | null; starts_in_minutes?: number | null; scheduled_for?: string | null; overloaded?: boolean | null }): Partial<BoostStatus> {
+  const out: Partial<BoostStatus> = {};
+  if (row.queued != null) out.queued = !!row.queued;
+  if (row.starts_in_minutes != null) out.startsInMinutes = asMinutes(row.starts_in_minutes);
+  if (row.scheduled_for != null) out.scheduledFor = toMs(row.scheduled_for);
+  if (row.overloaded != null) out.overloaded = !!row.overloaded;
+  return out;
+}
+/** Minutes until a queued Boost starts, counted down from its start time when the server gave one (never negative). */
+export function queuedMinutesLeft(s: Pick<BoostStatus, 'startsInMinutes' | 'scheduledFor'> | null | undefined, now: number = Date.now()): number | null {
+  if (!s) return null;
+  if (s.scheduledFor) return Math.max(1, Math.ceil((s.scheduledFor - now) / 60_000));
+  return s.startsInMinutes != null ? Math.max(1, s.startsInMinutes) : null;
+}
+export const isBoostQueued = (s: BoostStatus | null | undefined): boolean => !!s && !s.active && !!s.queued;
+
 function setStatus(next: BoostStatus | null) {
   // A boost whose end time is already past is not active, whatever a slow response says.
   if (next && next.active && (!next.endsAt || next.endsAt <= Date.now())) next = { ...next, active: false };
+  // A running boost is no longer waiting in a queue.
+  if (next && next.active && next.queued) next = { ...next, queued: false };
   statusStore.set(next);
   scheduleEnd();
+  scheduleQueuedStart();
+}
+
+/** An older get_my_boost that says nothing about the queue must not wipe a queued Boost I just started (until its start time passes). */
+function carryQueued(row: MyBoostRow, prev: BoostStatus | null): Partial<BoostStatus> {
+  if (row.queued != null || row.active || !prev || !prev.queued) return {};
+  if (prev.scheduledFor && prev.scheduledFor + 60_000 < Date.now()) return {};
+  return { queued: true, startsInMinutes: prev.startsInMinutes ?? null, scheduledFor: prev.scheduledFor ?? null };
 }
 
 let statusAt = 0;
@@ -251,6 +310,8 @@ export async function loadBoost(force = false): Promise<BoostStatus | null> {
         canActivate: !!row.can_activate,
         nextFreeAt: toMs(row.next_free_at),
         rewardCredits: asCredits(row.reward_credits),
+        ...queueFields(row),
+        ...carryQueued(row, statusStore.get()),
       });
       statusAt = Date.now();
     }
@@ -337,26 +398,81 @@ function scheduleEnd() {
       scheduleEnd();
       return;
     }
-    lastEndedAt = Date.now();
-    statusStore.set({
-      ...cur,
-      active: false,
-      // A paid member (Silver or Gold) can go again right away, and so can a free member with Boosts saved up from their
-      // streak; any other free user waits for the next day (the server confirms below).
-      canActivate: cur.isPremium || cur.rewardCredits > 0,
-      nextFreeAt: cur.isPremium ? null : cur.nextFreeAt,
-    });
-    setTimeout(() => void loadBoost(true), 1500);
+    // The clock says it is over, but the server may have extended it (a Boost that fell short of 3x gets more time):
+    // ask first, and only declare it ended when the server agrees. A longer end time just moves the timer, silently.
+    void confirmEnded(cur);
   }, Math.min(wait, 2_000_000_000));
+}
+/** How long to wait for the server before trusting the local clock (a hung request must not keep a dead boost "on"). */
+const END_CONFIRM_MS = 4000;
+async function confirmEnded(cur: BoostStatus) {
+  const fresh = async () => {
+    if (statusInFlight) await statusInFlight.catch(() => null); // an older read may predate the end
+    await loadBoost(true).catch(() => null);
+  };
+  await Promise.race([fresh(), new Promise((r) => setTimeout(r, END_CONFIRM_MS))]);
+  const now = statusStore.get();
+  if (!now || !now.active || !now.endsAt) return; // gone, or the read already ended it (setStatus)
+  if (now.endsAt > Date.now() + 250) return; // extended: setStatus re-armed the timer for the new end
+  if (now.boostId !== cur.boostId) return; // replaced by another Boost
+  // The read failed or still shows the old end time: trust the clock.
+  lastEndedAt = Date.now();
+  statusStore.set({
+    ...now,
+    active: false,
+    // A paid member (Silver or Gold) can go again right away, and so can a free member with Boosts saved up from their
+    // streak; any other free user waits for the next day (the server confirms below).
+    canActivate: now.isPremium || now.rewardCredits > 0,
+    nextFreeAt: now.isPremium ? null : now.nextFreeAt,
+  });
+  setTimeout(() => void loadBoost(true), 1500);
 }
 let lastEndedAt = 0;
 export const getLastBoostEndedAt = () => lastEndedAt;
+
+// A queued Boost starts by itself on the server: one read when it is due (then a few slow retries, 30 s apart), so the
+// button and sheet turn "on" without anyone polling.
+let queuedTimer: ReturnType<typeof setTimeout> | null = null;
+let queuedTries = 0;
+let queuedFor: number | null = null;
+const QUEUED_RETRY_MS = 30_000;
+const QUEUED_MAX_TRIES = 8;
+function scheduleQueuedStart() {
+  const s = statusStore.get();
+  const dueAt = s && isBoostQueued(s) ? (s.scheduledFor ?? (s.startsInMinutes != null ? Date.now() + s.startsInMinutes * 60_000 : null)) : null;
+  if (dueAt === null) {
+    if (queuedTimer) clearTimeout(queuedTimer);
+    queuedTimer = null;
+    queuedTries = 0;
+    queuedFor = null;
+    return;
+  }
+  const key = Math.round(dueAt / 60_000);
+  if (queuedFor === key) return; // same due time: the running timer / retries carry on
+  if (queuedTimer) clearTimeout(queuedTimer);
+  queuedFor = key;
+  queuedTries = 0;
+  const arm = (waitMs: number) => {
+    queuedTimer = setTimeout(() => {
+      queuedTimer = null;
+      void loadBoost(true).then(() => {
+        const cur = statusStore.get();
+        if (isBoostQueued(cur) && ++queuedTries < QUEUED_MAX_TRIES) arm(QUEUED_RETRY_MS);
+      });
+    }, Math.min(Math.max(waitMs, 5_000), 2_000_000_000));
+  };
+  arm(dueAt - Date.now() + 3_000);
+}
 
 /* ---------------------------------- activate ---------------------------------- */
 export type ActivateResult =
   | { kind: 'ok'; status: BoostStatus }
   | { kind: 'already_active' }
   | { kind: 'free_used'; nextFreeAt: number | null }
+  /** The area is full: the Boost will start by itself (matching upgrade). */
+  | { kind: 'queued'; startsInMinutes: number | null; scheduledFor: number | null; status: BoostStatus | null }
+  /** Too much is waiting on me (likes / replies): catch up first. */
+  | { kind: 'overloaded' }
   | { kind: 'error'; code: string }
   | { kind: 'missing' };
 
@@ -370,6 +486,11 @@ interface ActivateRow {
   duration_minutes?: number | null;
   next_free_at?: string | null;
   reward_credits?: number | null;
+  // matching upgrade
+  queued?: boolean | null;
+  starts_in_minutes?: number | null;
+  scheduled_for?: string | null;
+  baseline_views?: number | null;
 }
 
 /** `launchFrom`: where the tapped control is - the launch animation is started BEFORE the boost turns active, so the
@@ -380,6 +501,18 @@ export async function activateBoost(opts: { launchFrom?: BoostLaunch['from'] } =
   const row = Array.isArray(data) ? data[0] : data;
   if (error || !row) return { kind: 'error', code: 'generic' };
   const prev = statusStore.get();
+  if (row.ok && row.queued) {
+    // Not running yet: it waits for room nearby and starts by itself. Nothing is spent or launched here.
+    const startsInMinutes = asMinutes(row.starts_in_minutes);
+    const scheduledFor = toMs(row.scheduled_for);
+    const next: BoostStatus | null = prev
+      ? { ...prev, active: false, canActivate: false, queued: true, startsInMinutes, scheduledFor, overloaded: false }
+      : null;
+    if (next) setStatus(next);
+    // the server owns the real state (credits, free wait): read it once more, quietly
+    void loadBoost(true);
+    return { kind: 'queued', startsInMinutes, scheduledFor, status: next };
+  }
   if (row.ok) {
     const kind = normalizeKind(row.kind) ?? (prev?.isPremium ? 'premium' : 'free');
     const durationMinutes = Number(row.duration_minutes) || (kind === 'premium' ? PREMIUM_BOOST_MINUTES : FREE_BOOST_MINUTES);
@@ -411,7 +544,134 @@ export async function activateBoost(opts: { launchFrom?: BoostLaunch['from'] } =
     if (prev) setStatus({ ...prev, active: false, canActivate: false, nextFreeAt: nextFreeAt ?? prev.nextFreeAt, rewardCredits: 0 });
     return { kind: 'free_used', nextFreeAt };
   }
+  if (row.error === 'overloaded') {
+    if (prev) setStatus({ ...prev, overloaded: true });
+    return { kind: 'overloaded' };
+  }
   return { kind: 'error', code: row.error || 'generic' };
+}
+
+/* ------------------------------ result of a finished Boost ------------------------------ */
+// get_boost_result(p_boost_id): what the Boost brought. Only a Boost that is really over has an `ended_at` (the server may
+// still be checking the 3x guarantee: extended, or returned). A server without it answers "missing" -> no card, nothing else changes.
+export interface BoostResult {
+  /** Which Boost this is (the server's id, else the one asked for, else the end time) - keeps the card to once per Boost. */
+  key: string;
+  /** People who really saw my profile during the Boost. */
+  seen: number;
+  likes: number;
+  /** How many times my usual views (null when the server did not say). */
+  multiple: number | null;
+  /** The Boost was extended (minutes when known; 0 = extended, length not given). */
+  extendedMinutes: number | null;
+  /** It did not reach 3x my usual views: the Boost is given back. */
+  returned: boolean;
+  /** ms epoch; null while the server is still deciding. */
+  endedAt: number | null;
+}
+interface ResultRow {
+  boost_id?: string | null;
+  seen?: number | null;
+  likes?: number | null;
+  multiple?: number | null;
+  extended?: boolean | number | null;
+  extended_minutes?: number | null;
+  returned?: boolean | null;
+  ended_at?: string | null;
+}
+const asCount = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+};
+export function mapBoostResult(row: ResultRow | null | undefined, askedId?: string | null): BoostResult | null {
+  if (!row || typeof row !== 'object') return null;
+  const endedAt = toMs(row.ended_at);
+  const multipleN = Number(row.multiple);
+  const extNum = Number(row.extended_minutes ?? (typeof row.extended === 'number' ? row.extended : NaN));
+  const extendedMinutes = Number.isFinite(extNum) && extNum > 0 ? Math.round(extNum) : row.extended === true ? 0 : null;
+  return {
+    key: String(row.boost_id || askedId || (endedAt ? `ended-${endedAt}` : '')),
+    seen: asCount(row.seen),
+    likes: asCount(row.likes),
+    multiple: row.multiple != null && Number.isFinite(multipleN) && multipleN >= 0 ? multipleN : null,
+    extendedMinutes,
+    returned: !!row.returned,
+    endedAt,
+  };
+}
+
+/** What a finished Boost brought; null when the server has no such answer (older server, error, no Boost). */
+export async function getBoostResult(boostId?: string | null): Promise<BoostResult | null> {
+  const { data, missing, error } = await call<ResultRow | ResultRow[]>('get_boost_result', { p_boost_id: boostId ?? null }, { probe: false });
+  if (missing || error) return null;
+  return mapBoostResult(Array.isArray(data) ? data[0] : data, boostId);
+}
+
+/* ------------------------------ best time to Boost ------------------------------ */
+export interface BoostBestTimes {
+  /** It is quiet nearby right now: a Boost would reach fewer people than usual. */
+  quietNow: boolean;
+  /** Busiest local hours first (0-23). */
+  busiest: Array<{ hourLocal: number; score: number }>;
+  /** A Boost started now would wait about this long (area full); null = starts at once. */
+  startsInMinutes: number | null;
+}
+interface BestTimesRow {
+  quiet_now?: boolean | null;
+  busiest?: Array<{ hour_local?: number | null; score?: number | null }> | null;
+  starts_in_minutes?: number | null;
+}
+export function mapBestTimes(row: BestTimesRow | null | undefined): BoostBestTimes | null {
+  if (!row || typeof row !== 'object') return null;
+  const busiest = (Array.isArray(row.busiest) ? row.busiest : [])
+    .map((b) => ({ hourLocal: Math.floor(Number(b?.hour_local)), score: Number(b?.score) || 0 }))
+    .filter((b) => Number.isFinite(b.hourLocal) && b.hourLocal >= 0 && b.hourLocal <= 23)
+    .sort((a, b) => b.score - a.score);
+  return { quietNow: !!row.quiet_now, busiest, startsInMinutes: asMinutes(row.starts_in_minutes) || null };
+}
+let bestTimes: { at: number; value: BoostBestTimes | null } | null = null;
+/** Busiest local hours + "quiet now" for the Boost sheet. Cached for 5 minutes; null = nothing to show (hide the hint). */
+export async function getBoostBestTimes(force = false): Promise<BoostBestTimes | null> {
+  if (!force && bestTimes && Date.now() - bestTimes.at < 5 * 60_000) return bestTimes.value;
+  const { data, missing, error } = await call<BestTimesRow | BestTimesRow[]>('get_boost_best_times', undefined, { probe: false });
+  if (missing || error) return null;
+  const value = mapBestTimes(Array.isArray(data) ? data[0] : data);
+  bestTimes = { at: Date.now(), value };
+  return value;
+}
+
+/** A finished Boost's result, ready to show once. */
+const resultStore = createStore<BoostResult | null>(null);
+export const useBoostResultCard = (): BoostResult | null => useStore(resultStore, null);
+export const getBoostResultCard = () => resultStore.get();
+export const dismissBoostResultCard = () => resultStore.set(null);
+const resultListeners = new Set<(r: BoostResult) => void>();
+/** Fires once per Boost, when its result is first known (the host shows a light toast). */
+export const onBoostResult = (cb: (r: BoostResult) => void) => {
+  resultListeners.add(cb);
+  return () => {
+    resultListeners.delete(cb);
+  };
+};
+/** Latest result newer than this is worth showing as news (a Boost that ended a week ago is not). */
+const RESULT_FRESH_MS = 24 * 3600_000;
+
+/**
+ * Ask for a Boost's result and, if it is final and not shown before, publish it (store + listeners) and remember it.
+ * Returns 'shown', 'pending' (the server is still deciding: ask again later), or 'none' (nothing to show).
+ */
+export async function checkBoostResult(boostId?: string | null): Promise<'shown' | 'pending' | 'none'> {
+  const r = await getBoostResult(boostId ?? null);
+  if (!r || !r.key) return 'none';
+  if (!r.endedAt) return boostId ? 'pending' : 'none';
+  if (!boostId && Date.now() - r.endedAt > RESULT_FRESH_MS) return 'none';
+  // The same Boost can be asked about by its id (right after it ends) and as "the latest" (next launch): every name it has counts.
+  const names = [r.key, boostId, `ended-${r.endedAt}`].filter((k): k is string => !!k);
+  if (names.some((k) => hasShownBoostResult(currentUserId, k))) return 'none';
+  names.forEach((k) => markBoostResultShown(currentUserId, k));
+  resultStore.set(r);
+  resultListeners.forEach((l) => l(r));
+  return 'shown';
 }
 
 /* ------------------------- boosted people for MY deck ------------------------- */
@@ -580,7 +840,20 @@ export const clearBoostFocus = () => focusStore.set(0);
 const sheetStore = createStore<boolean>(false);
 export const useBoostSheetOpen = () => useStore(sheetStore, false);
 export const openBoostSheet = () => sheetStore.set(true);
-export const closeBoostSheet = () => sheetStore.set(false);
+export const closeBoostSheet = () => {
+  sheetStore.set(false);
+  resultViewStore.set(false);
+};
+/** The sheet shows the finished Boost's result card instead of its usual state. */
+const resultViewStore = createStore<boolean>(false);
+export const useBoostResultView = () => useStore(resultViewStore, false);
+export const openBoostResultSheet = () => {
+  if (!resultStore.get()) return;
+  resultViewStore.set(true);
+  sheetStore.set(true);
+};
+export const getBoostResultViewOpen = () => sheetStore.get();
+export const leaveBoostResultView = () => resultViewStore.set(false);
 
 interface BoostHandlers {
   openPremium?: () => void;
@@ -600,15 +873,23 @@ export function setBoostUser(userId: string | null | undefined) {
 }
 export function resetBoostState() {
   availableStore.set(null);
+  missingReads.clear();
   statusStore.set(null);
   statusAt = 0;
   if (endTimer) clearTimeout(endTimer);
   endTimer = null;
+  if (queuedTimer) clearTimeout(queuedTimer);
+  queuedTimer = null;
+  queuedTries = 0;
+  queuedFor = null;
   winsAll = [];
   winsLoadedSince = null;
   winsWatchUntil = 0;
   winsStore.set(new Map());
   launchStore.set(null);
   sheetStore.set(false);
+  resultStore.set(null);
+  resultViewStore.set(false);
+  bestTimes = null;
   // focusStore survives on purpose: a tapped boost push is requested before the user id is known on a cold start.
 }

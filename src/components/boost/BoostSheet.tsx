@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
@@ -9,18 +9,29 @@ import {
   activateBoost,
   closeBoostSheet,
   countWinsForBoost,
+  getBoostBestTimes,
+  leaveBoostResultView,
+  queuedMinutesLeft,
+  useBoostResultCard,
+  useBoostResultView,
   useBoostStatus,
   useBoostWins,
+  type BoostBestTimes,
 } from '@/services/boost';
 import { FREE_BOOST_MINUTES, GOLD_BOOST_MINUTES, PREMIUM_BOOST_MINUTES, formatBoostClock, formatBoostWait } from '@/utils/boost';
+import { formatBoostHour } from '@/utils/boostResult';
 import { BoostBolt, useBoostNow } from './BoostBolt';
+import { boostResultLines } from './boostResultCopy';
 
 /**
  * The tiny sheet behind the top timer and the card button:
  *  active  -> time left, what it does, what it brought so far; premium: "Boost again when it ends"
  *  ready   -> what a boost does + "Boost now"
  *  waiting -> next free boost in 5h + a "See plans" button (Silver any time, Gold longer)
- * A Silver member also sees a short "Gold boosts last 30 minutes" nudge on the active and ready sheets.
+ *  queued  -> the area is full: "Your Boost starts in about N minutes" (and the time when the server gave one)
+ *  result  -> a finished Boost: seen by N people, likes, times your usual views; returned / extended when that happened
+ * A Silver member sees a short "Gold boosts last N minutes" nudge only while Gold's boost is actually longer.
+ * Ready also shows the busiest local hours and a quiet warning when the server provides them (nothing when it does not).
  */
 const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({ userId, isPremium }) => {
   const { t } = useTranslation();
@@ -34,12 +45,34 @@ const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({
   const cta = useRef<HTMLButtonElement | null>(null);
   const active = !!status?.active;
   const now = useBoostNow(true);
+  const resultCard = useBoostResultCard();
+  const resultView = useBoostResultView();
+  const [best, setBest] = useState<BoostBestTimes | null>(null);
+  const wantBest = !!status && !status.active && status.canActivate && !status.queued;
+  useEffect(() => {
+    if (!wantBest) return undefined;
+    let alive = true;
+    void getBoostBestTimes().then((b) => alive && setBest(b));
+    return () => {
+      alive = false;
+    };
+  }, [wantBest]);
   useBackClose(true, closeBoostSheet, { escape: false });
 
   if (!status) return null;
   const left = active && status.endsAt ? status.endsAt - now : 0;
   const waitMs = status.nextFreeAt ? status.nextFreeAt - now : 0;
-  const state: 'active' | 'ready' | 'waiting' = active && left > 0 ? 'active' : status.canActivate ? 'ready' : 'waiting';
+  const queuedLeft = !active && status.queued ? queuedMinutesLeft(status, now) : null;
+  const state: 'result' | 'queued' | 'active' | 'ready' | 'waiting' =
+    resultView && resultCard
+      ? 'result'
+      : active && left > 0
+        ? 'active'
+        : status.queued && !active
+          ? 'queued'
+          : status.canActivate
+            ? 'ready'
+            : 'waiting';
   const counts = countWinsForBoost(status.boostId);
   const minutes = status.durationMinutes || (status.isPremium ? PREMIUM_BOOST_MINUTES : FREE_BOOST_MINUTES);
   // Boosts earned from the login streak (day 3 / 7 / 30). Silver and Gold Boost any time, so they never show this.
@@ -57,7 +90,7 @@ const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({
     closeBoostSheet();
     openPremiumUpgrade({ plan: 'gold' });
   };
-  const goldNudge = silver ? (
+  const goldNudge = silver && GOLD_BOOST_MINUTES > minutes ? (
     <div className="boost-gold-nudge">
       <p className="boost-note">{t('boost.sheet.goldNudge', 'Gold boosts last {{gold}} minutes.', { gold: GOLD_BOOST_MINUTES })}</p>
       <Button variant="quiet" size="sm" className="shrink-0 text-yellow-300" onClick={goGold}>
@@ -65,6 +98,18 @@ const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({
       </Button>
     </div>
   ) : null;
+  const OVERLOADED_TEXT = () => t('boost.sheet.overloaded', 'You have a lot waiting - catch up on your likes and replies first, then Boost');
+  const hoursHint = (): string | null => {
+    const top = (best?.busiest ?? [])
+      .slice(0, 2)
+      .map((b) => b.hourLocal)
+      .sort((a, b) => a - b)
+      .map((h) => formatBoostHour(h));
+    if (!top.length) return null;
+    return top.length === 1
+      ? t('boost.sheet.busiestOne', 'Busiest around {{hour}} near you.', { hour: top[0] })
+      : t('boost.sheet.busiestTwo', 'Busiest around {{first}} and {{second}} near you.', { first: top[0], second: top[1] });
+  };
   const boostNow = async () => {
     if (busy || startingRef.current) return;
     startingRef.current = true;
@@ -80,7 +125,10 @@ const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({
         closeBoostSheet();
       } else if (res.kind === 'error') {
         setNote(t('boost.sheet.error', "Couldn't start your Boost. Please try again."));
+      } else if (res.kind === 'overloaded') {
+        setNote(OVERLOADED_TEXT());
       }
+      // queued: the sheet itself turns into the "starts in about N minutes" state (the status is queued now)
     } finally {
       startingRef.current = false;
       setBusy(false);
@@ -112,6 +160,49 @@ const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({
           <span className="boost-emblem" data-state={state} aria-hidden="true">
             <BoostBolt size={26} tone="white" />
           </span>
+
+          {state === 'result' && resultCard && (() => {
+            const lines = boostResultLines(resultCard, t);
+            return (
+              <>
+                <SheetTitle className="boost-title">{t('boost.result.title', 'Your Boost results')}</SheetTitle>
+                <SheetDescription id="boost-sheet-desc" className="boost-sub">
+                  {lines.main}
+                </SheetDescription>
+                {lines.extended && <p className="boost-note">{lines.extended}</p>}
+                {lines.returned && <p className="boost-results">{lines.returned}</p>}
+                <Button variant="primary" size="lg" className="w-full" onClick={closeBoostSheet}>
+                  {t('boost.sheet.ok', 'Got it')}
+                </Button>
+                {resultCard.returned && status.canActivate && !status.queued && (
+                  <Button variant="quiet" size="sm" className="w-full text-white/80" onClick={leaveBoostResultView}>
+                    {t('boost.result.again', 'Boost again')}
+                  </Button>
+                )}
+              </>
+            );
+          })()}
+
+          {state === 'queued' && (
+            <>
+              <SheetTitle className="boost-title">
+                {queuedLeft !== null
+                  ? t('boost.sheet.queuedTitle', 'Your Boost starts in about {{minutes}} minutes', { minutes: queuedLeft })
+                  : t('boost.sheet.queuedTitleSoon', 'Your Boost starts soon')}
+              </SheetTitle>
+              <SheetDescription id="boost-sheet-desc" className="boost-sub">
+                {t('boost.sheet.queuedBody', 'Lots of people are boosting near you right now. Yours starts by itself, so you can close this.')}
+              </SheetDescription>
+              {status.scheduledFor && (
+                <p className="boost-note">
+                  {t('boost.sheet.queuedAt', 'Scheduled for {{time}}', { time: new Date(status.scheduledFor).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}
+                </p>
+              )}
+              <Button variant="primary" size="lg" className="w-full" onClick={closeBoostSheet}>
+                {t('boost.sheet.ok', 'Got it')}
+              </Button>
+            </>
+          )}
 
           {state === 'active' && (
             <>
@@ -147,14 +238,20 @@ const BoostSheet: React.FC<{ userId?: string | null; isPremium?: boolean }> = ({
               <SheetDescription id="boost-sheet-desc" className="boost-sub">
                 {t('boost.sheet.readyBody', 'Appear first in DripCheck for {{minutes}} minutes.', { minutes })}
               </SheetDescription>
-              <p className="boost-note">{t('boost.sheet.tip', 'Tip: most people swipe in the evening.')}</p>
+              <p className="boost-note">{hoursHint() ?? t('boost.sheet.tip', 'Tip: most people swipe in the evening.')}</p>
+              {best?.quietNow && (
+                <p className="boost-note">{t('boost.sheet.quietNow', 'It is quiet near you right now, so a Boost may reach fewer people. Later in the day is busier.')}</p>
+              )}
+              {!best?.quietNow && best?.startsInMinutes ? (
+                <p className="boost-note">{t('boost.sheet.busyNow', 'Boosts are busy near you: yours would start in about {{minutes}} minutes.', { minutes: best.startsInMinutes })}</p>
+              ) : null}
               {streakLine() && <p className="boost-note boost-streak">{streakLine()}</p>}
-              {note && (
+              {(note || status.overloaded) && (
                 <p className="boost-error" role="alert">
-                  {note}
+                  {note ?? OVERLOADED_TEXT()}
                 </p>
               )}
-              <Button ref={cta} variant="primary" size="lg" className="w-full" loading={busy} onClick={boostNow}>
+              <Button ref={cta} variant="primary" size="lg" className="w-full" loading={busy} disabled={!!status.overloaded} onClick={boostNow}>
                 <BoostBolt size={16} tone="white" />
                 <span>{t('boost.sheet.boostNow', 'Boost now')}</span>
               </Button>

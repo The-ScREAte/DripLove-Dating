@@ -1,6 +1,9 @@
 import { requireInternalCaller, getAuthedCaller } from '../_shared/caller-auth.ts'
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import {
+  GateResult, HOLD_REASONS, buildFcmMessage, buildGateContext, dispositionFor, fcmErrorCode, isDeadTokenError,
+} from '../_shared/notify-payload.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -27,14 +30,15 @@ interface NotificationPayload {
   // Same key within 30 minutes = sent once (e.g. a match announced by both
   // the server and an older app version).
   dedupeKey?: string
+  // Real values for the notifications plan's wording and rules (name, n, interest, streak ...). Optional; older callers omit it.
+  vars?: Record<string, unknown>
 }
 
 type Category = 'transactional' | 'event' | 'engagement' | 'broadcast'
 
 // Everything is pushed the moment it happens. These are the only reasons a
-// push can't reach someone: the person is then emailed instead (straight
-// away, max 2 a day) via process-missed-notifications.
-const HOLD_REASONS = new Set(['no_device', 'notifications_off'])
+// push can't reach someone (HOLD_REASONS, shared): the person is then emailed
+// instead (straight away, max 2 a day) via process-missed-notifications.
 
 // What gets an email when the push can't reach the person: real-person
 // events and account notices. Automatic reminders (recommendations, streaks,
@@ -63,28 +67,6 @@ function inferCategory(type: string): Category {
   if (type === 'message' || type === 'match' || type === 'like') return 'event'
   if (type === 'image_rejected') return 'transactional'
   return 'engagement' // system, admin
-}
-
-// Only these FCM errors mean "this device no longer exists" (app deleted,
-// token rotated). Everything else - including a 400 caused by a bad message
-// payload - must NOT delete the token, or one broken template would wipe
-// every user's device.
-function isDeadTokenError(status: number, errorText: string): boolean {
-  if (status === 404) return true
-  try {
-    const parsed = JSON.parse(errorText)
-    const err = parsed?.error ?? {}
-    const codes: string[] = (err.details ?? []).map((d: { errorCode?: string }) => d?.errorCode).filter(Boolean)
-    if (codes.includes('UNREGISTERED')) return true
-    if (err.status === 'NOT_FOUND') return true
-    const message = String(err.message ?? '')
-    if (codes.includes('INVALID_ARGUMENT') || err.status === 'INVALID_ARGUMENT') {
-      return /registration token/i.test(message)
-    }
-  } catch {
-    // not JSON - fall through
-  }
-  return false
 }
 
 // Get OAuth2 access token for FCM v1 API
@@ -337,12 +319,14 @@ serve(async (req) => {
       })
       if (error) console.error('❌ Error writing push_delivery_log:', error)
     }
+    // Discreet mode hides the text on the LOCK SCREEN only; the member's in-app inbox keeps the real text.
+    let inboxCopy: { title: string; body: string } | null = null
     const storeInApp = async (dataForRow: Record<string, string>) => {
       const { error } = await supabase.from('notifications').insert({
         id: notificationId,
         user_id: userId,
-        title,
-        message: body,
+        title: inboxCopy?.title ?? title,
+        message: inboxCopy?.body ?? body,
         type,
         category,
         kind,
@@ -377,7 +361,64 @@ serve(async (req) => {
       }
     }
 
-    if (!allowed) {
+    // ---- The notifications plan's gatekeeper (public.notify_gate) ----------------------------------------------------------
+    // One call per push. For members the plan is not live for it only RECORDS what it would have done (shadow) and the old
+    // decision below stands, unchanged; for live members its answer replaces the old one. If the function is not deployed yet
+    // or errors, everything behaves as before.
+    let gate: GateResult | null = null
+    let gateUnavailable = false
+    {
+      const gateArgs = {
+        p_user: userId,
+        p_category: category,
+        p_kind: kind,
+        p_dedupe: dedupeKey ?? null,
+        p_ctx: buildGateContext({ kind, data, vars: payload.vars, dedupeKey, title, body, trusted: !userCaller || userCaller.isAdmin }),
+        p_legacy_allowed: allowed,
+        p_legacy_reason: reason,
+      }
+      // A busy database can cancel the call (statement timeout). A cancelled call changes nothing, so it is safe to ask again.
+      let gateError: { message: string } | null = null
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { data: gateData, error } = await supabase.rpc('notify_gate', gateArgs)
+        if (!error) { gate = (gateData ?? null) as GateResult | null; gateError = null; break }
+        gateError = error
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1) + Math.floor(Math.random() * 400)))
+      }
+      if (gateError) {
+        console.warn('notify_gate unavailable after 3 tries:', gateError.message)
+        gateUnavailable = true
+      }
+    }
+    // Without the gatekeeper's answer a marketing push is skipped (the sender tries again at its next run) instead of being sent under the
+    // old rules, which do not know about the other pushes. Real people's events, transactional and broadcast pushes still go out.
+    if (gateUnavailable && (['recommendation', 'engagement', 'like_reminder'] as string[]).includes(category)) {
+      await logDecision({ decision: 'suppressed', reason: 'gate_unavailable' })
+      return new Response(JSON.stringify({ success: false, pushSuccess: false, suppressed: true, reason: 'gate_unavailable', tier }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200,
+      })
+    }
+    const live = !!gate?.live
+    const disposition = live && gate ? dispositionFor(gate, category) : null
+
+    if (live && gate && disposition && disposition.kind !== 'send') {
+      const gateReason = gate.reason ?? 'unknown'
+      console.log(`⏸️ Gate: ${gate.decision} (${gateReason}) - ${category}/${kind}`)
+      const stringData = toStringData(data)
+      let stored = false
+      if (disposition.kind === 'inbox') {
+        stored = await storeInApp({ ...stringData, inboxOnly: 'true', ...(gate.banner ? { banner: 'true' } : {}) })
+      } else if (disposition.kind === 'drop') {
+        if (disposition.store && !isCatchup) stored = await storeInApp(stringData)
+        if (disposition.emailInstead) await holdForLater(gateReason, stringData)
+      }
+      return new Response(JSON.stringify({
+        success: stored, pushSuccess: false, suppressed: true, reason: gateReason, tier: gate.grp ?? tier,
+        decision: gate.decision, holdUntil: gate.hold_until ?? null,
+      }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 })
+    }
+
+    if (!live && !allowed) {
       console.log(`⏸️ Not pushing (${reason}, tier ${tier}) - ${category}/${kind}`)
       await logDecision({ decision: 'suppressed', reason })
       const stringData = toStringData(data)
@@ -393,8 +434,21 @@ serve(async (req) => {
       })
     }
 
-    // Likes are grouped: say how many arrived since the last like push.
-    if (kind === 'like' && !reminderOf) {
+    // The plan's words (library version for live members; "DripLove / You have a new notification." in discreet mode,
+    // which applies to every member who switched it on). The old texts stay when the gate has nothing to say.
+    if (gate?.title && gate.body && (live || gate.discreet)) {
+      if (gate.discreet) inboxCopy = { title, body }
+      title = gate.title
+      body = gate.body
+    } else if (gate?.force_body && gate.body) {
+      // Previews off: a message push never carries the text, whatever else happens.
+      inboxCopy = { title, body }
+      body = gate.body
+    }
+    const silentSend = live && disposition?.kind === 'send' && disposition.silent
+
+    // Likes are grouped: say how many arrived since the last like push (the plan groups likes in the gate instead).
+    if (kind === 'like' && !reminderOf && !live) {
       const { data: lastLikePush } = await supabase
         .from('push_delivery_log')
         .select('created_at')
@@ -425,7 +479,7 @@ serve(async (req) => {
     const senderId = (data as Record<string, unknown>).senderId
     // Never for likes: who liked you is a Premium feature, so a like push must
     // not show the liker's photo (older app versions still send senderId).
-    if (kind !== 'like' && typeof senderId === 'string' && senderId) {
+    if (kind !== 'like' && !gate?.discreet && typeof senderId === 'string' && senderId) {
       const { data: senderImage } = await supabase
         .from('user_images')
         .select('image_url')
@@ -486,6 +540,7 @@ serve(async (req) => {
     }
     let tokensOk = 0
     let tokensRemoved = 0
+    let firstFcmError: string | null = null
 
     // Send push notifications if tokens exist
     if (tokens && tokens.length > 0) {
@@ -496,25 +551,6 @@ serve(async (req) => {
         const accessToken = await getAccessToken()
         console.log('✅ FCM access token obtained')
         
-        // Determine notification channel and sound based on type
-        let androidChannelId = 'driplove_notifications'
-        let androidSound = 'botificationsound'
-        let iosSound = 'botificationsound.caf'
-        
-        switch (type) {
-          case 'message':
-            androidChannelId = 'driplove_messages'
-            break
-          case 'match':
-            androidChannelId = 'driplove_matches'
-            break
-          case 'like':
-            androidChannelId = 'driplove_likes'
-            break
-          default:
-            androidChannelId = 'driplove_notifications'
-        }
-
         // Every push must stand on its own in the notification shade: 50 sends
         // = 50 notifications that stay until the user taps or clears them.
         // Collapsing used to be keyed on `type` alone (apns-collapse-id) and on
@@ -536,64 +572,18 @@ serve(async (req) => {
 
         // Send to each device token using FCM v1 API
         const sendPromises = tokens.map(async (tokenData: PushToken) => {
-          const fcmMessage = {
-            message: {
-              token: tokenData.token,
-              notification: {
-                title,
-                body,
-              },
-              data: {
-                ...notificationData,
-                type,
-                threadKey,
-                notificationTag: uniqueKey,
-              },
-              android: {
-                priority: 'high',
-                notification: {
-                  channel_id: androidChannelId,
-                  sound: androidSound,
-                  notification_priority: 'PRIORITY_HIGH',
-                  visibility: 'PUBLIC',
-                  // The status-bar icon must be a one-colour silhouette (ic_notification, the white heart), tinted
-                  // with the app icon's purple. The full-colour launcher icon here showed up as the (old) app logo.
-                  color: '#9203FC',
-                  icon: 'ic_notification',
-                  // A unique tag per push is what keeps each notification in
-                  // the shade instead of replacing the previous one; the
-                  // group keeps a conversation's notifications bundled.
-                  tag: uniqueKey,
-                  notification_count: badgeCount,
-                },
-              },
-              apns: {
-                payload: {
-                  aps: {
-                    alert: {
-                      title,
-                      body,
-                    },
-                    sound: iosSound,
-                    badge: badgeCount,
-                    'thread-id': threadKey,
-                    // Lets the NotificationService app extension (ios/App/NotificationService)
-                    // intercept delivery and download+attach imageUrl below as the sender's
-                    // photo, matching the Android large-icon avatar.
-                    'mutable-content': 1,
-                  },
-                  // Put custom data at payload level, not inside aps
-                  ...notificationData,
-                  type,
-                  threadKey,
-                },
-                headers: {
-                  'apns-priority': '10',
-                  'apns-collapse-id': uniqueKey.slice(0, 64),
-                },
-              },
-            },
-          }
+          // Android channel + iOS interruption level come from the gatekeeper for live members (old channel ids otherwise).
+          const fcmMessage = buildFcmMessage({
+            token: tokenData.token,
+            title,
+            body,
+            type,
+            data: notificationData,
+            threadKey,
+            uniqueKey,
+            badge: badgeCount,
+            gate: live && gate ? { channel: gate.channel, level: gate.level, silent: silentSend } : null,
+          })
 
           try {
             console.log(`📤 Sending FCM to ${tokenData.platform} device...`)
@@ -609,6 +599,7 @@ serve(async (req) => {
             if (!response.ok) {
               const errorText = await response.text()
               console.error(`❌ FCM Error for token ${tokenData.token.substring(0, 20)}...:`, response.status, errorText)
+              firstFcmError ??= fcmErrorCode(response.status, errorText)
               
               // Remove the token only if FCM says the device is gone.
               if (isDeadTokenError(response.status, errorText)) {
@@ -627,6 +618,7 @@ serve(async (req) => {
             return true
           } catch (error) {
             console.error(`❌ Error sending FCM to token ${tokenData.token.substring(0, 20)}...:`, error)
+            firstFcmError ??= 'network_error'
             return false
           }
         })
@@ -645,12 +637,26 @@ serve(async (req) => {
     realTimeStored = isCatchup ? false : await storeInApp(notificationData)
 
     const failReason = tokens && tokens.length > 0 ? 'fcm_error' : 'no_device'
+    const titleFirstWord = gate?.first_word
+      ?? title.trim().split(/\s+/)[0]?.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') ?? null
     await logDecision({
       decision: pushSuccess ? 'sent' : 'failed',
-      reason: pushSuccess ? reason : failReason,
+      reason: pushSuccess ? (live && gate?.reason ? gate.reason : reason) : failReason,
       tokens_attempted: tokens?.length ?? 0,
       tokens_ok: tokensOk,
       tokens_removed: tokensRemoved,
+      // What the plan classified this push as (also written in shadow, so opens can be measured per type and per wording).
+      // Only when the gatekeeper answered: that means its migration (and these columns) exist.
+      ...(gate ? {
+        notify_type: gate.type ?? null,
+        gate_decision: pushSuccess ? (silentSend ? 'silent' : 'sent') : null,
+        grp: gate.grp ?? null,
+        wording_id: live ? (gate.wording_id ?? null) : null,
+        first_word: titleFirstWord || null,
+        group_key: gate.group_key ?? null,
+        silent: silentSend,
+        fcm_error: pushSuccess ? null : firstFcmError,
+      } : {}),
     })
     // The push didn't reach any device (e.g. app deleted since): let the
     // missed-notifications job try again, by email if the device is gone.

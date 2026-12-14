@@ -1,14 +1,16 @@
 import React, { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bell, ChevronDown, Eye, Flame, Gamepad2, HeartHandshake, Megaphone, MessageCircle, ShieldCheck, Sparkles, Zap } from 'lucide-react';
+import { Bell, ChevronDown, EyeOff, Eye, Flame, Gamepad2, HeartHandshake, Lightbulb, Megaphone, MessageCircle, ShieldCheck, Sparkles, Zap } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { ACCOUNT_CARD } from '@/components/profile/accountCard';
 import { haptic } from '@/lib/feel';
 import { DeviceFeelRows, FeelRow } from '@/components/profile/FeelSettings';
 import { useDeviceFeelState } from '@/components/profile/useDeviceFeelState';
+import NotificationPromises from '@/components/notifications/NotificationPromises';
 import {
   DEFAULT_MIN_ENABLED,
   NOTIFICATION_KEYS,
+  OFFERS_CONSENT_TEXT,
   bindNotificationPrefsUser,
   enabledCount,
   getNotificationPrefsSnapshot,
@@ -19,6 +21,7 @@ import {
   subscribeNotificationPrefs,
   turnAllNotificationPrefsOn,
   type NotificationKey,
+  type PrefKey,
 } from '@/services/notificationPrefs';
 
 const feelIconClass = 'h-4 w-4 shrink-0 text-pink-400';
@@ -44,7 +47,7 @@ const AlwaysOnRow = () => {
             {t('settings.notifications.alwaysOn', 'Always on')}
           </span>
         </div>
-        <span className="block text-[11px] leading-snug text-white/55">{t('settings.notifications.importantNotices.hint', 'Welcome, photo reviews and billing problems.')}</span>
+        <span className="block text-[11px] leading-snug text-white/55">{t('settings.notifications.importantNotices.hint', 'Welcome, photo reviews, payments and safety alerts.')}</span>
       </div>
     </div>
   );
@@ -56,7 +59,7 @@ const AlwaysOnRow = () => {
  * two are left, those two are locked and the section says why). Mounted only when the section is expanded - so nothing
  * here renders or asks the server for anything until the member opens it.
  */
-const NotificationRows = ({ userId }: { userId?: string }) => {
+const NotificationRows = ({ userId, onShowPromises }: { userId?: string; onShowPromises?: () => void }) => {
   const { t } = useTranslation();
   const { toast } = useToast();
   const lockNoteId = useId();
@@ -81,10 +84,10 @@ const NotificationRows = ({ userId }: { userId?: string }) => {
     { key: 'boost', icon: <Zap className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.boost.title', 'Boost'), hint: t('settings.notifications.boost.hint', "Your Boost's start and end.") },
     { key: 'streak', icon: <Flame className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.streak.title', 'Streak reminders'), hint: t('settings.notifications.streak.hint', 'Keep your daily streak.') },
     { key: 'games', icon: <Gamepad2 className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.games.title', 'Games'), hint: t('settings.notifications.games.hint', 'The weekly game.') },
-    { key: 'news', icon: <Megaphone className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.news.title', 'News & offers'), hint: t('settings.notifications.news.hint', 'Tips, news and offers.') },
+    { key: 'news', icon: <Lightbulb className={feelIconClass} aria-hidden="true" />, title: t('settings.notifications.news.title', 'Tips & updates'), hint: t('settings.notifications.news.hint', 'Ways to get seen and what is new.') },
   ];
 
-  const onToggle = async (key: NotificationKey, next: boolean) => {
+  const onToggle = async (key: PrefKey, next: boolean) => {
     haptic('select'); // a small tick (only if Touch feedback is on)
     const result = await setNotificationPref(key, next);
     if (result.ok) return;
@@ -119,7 +122,7 @@ const NotificationRows = ({ userId }: { userId?: string }) => {
               <button
                 type="button"
                 onClick={onTurnAllOn}
-                className="relative -mr-2 h-8 min-h-0 shrink-0 whitespace-nowrap rounded-md px-2 text-xs font-semibold text-pink-300 transition-opacity after:absolute after:-inset-1.5 after:content-[''] hover:text-pink-200 active:opacity-70"
+                className="relative -mr-2 -my-1.5 h-11 min-h-0 shrink-0 whitespace-nowrap rounded-md px-2 text-xs font-semibold text-pink-300 transition-opacity after:absolute after:-inset-1.5 after:content-[''] hover:text-pink-200 active:opacity-70"
               >
                 {t('settings.notifications.turnAllOn', 'Turn everything on')}
               </button>
@@ -148,6 +151,29 @@ const NotificationRows = ({ userId }: { userId?: string }) => {
           </p>
         )}
 
+        {/* Offers and news: an explicit opt-in, OFF until the member switches it on (Apple 4.5.4). It is not one of the eight,
+            so it never counts towards the "at least two" rule. */}
+        <SubHeading>{t('settings.notifications.offers.heading', 'Offers and news')}</SubHeading>
+        <FeelRow
+          icon={<Megaphone className={feelIconClass} aria-hidden="true" />}
+          title={t('settings.notifications.offers.title', 'Offers and news')}
+          hint={t('settings.notifications.offers.consent', OFFERS_CONSENT_TEXT)}
+          checked={prefs.offers === true}
+          onChange={(next) => void onToggle('offers', next)}
+          flush
+        />
+
+        {/* Privacy */}
+        <SubHeading>{t('settings.notifications.privacy', 'Privacy')}</SubHeading>
+        <FeelRow
+          icon={<EyeOff className={feelIconClass} aria-hidden="true" />}
+          title={t('settings.notifications.discreet.title', 'Discreet mode')}
+          hint={t('settings.notifications.discreet.hint', 'Every notification reads "DripLove · You have a new notification".')}
+          checked={prefs.discreet === true}
+          onChange={(next) => void onToggle('discreet', next)}
+          flush
+        />
+
         {/* On this device */}
         <SubHeading>{t('settings.notifications.onThisDevice', 'On this device')}</SubHeading>
         <DeviceFeelRows flush />
@@ -155,6 +181,24 @@ const NotificationRows = ({ userId }: { userId?: string }) => {
         {/* Always on: information, not a choice (the account essentials the server never lets a member switch off) */}
         <SubHeading>{t('settings.notifications.alwaysOn', 'Always on')}</SubHeading>
         <AlwaysOnRow />
+
+        {/* The seven promises every notification keeps */}
+        <SubHeading
+          action={
+            onShowPromises ? (
+              <button
+                type="button"
+                onClick={onShowPromises}
+                className="relative -mr-2 -my-1.5 h-11 min-h-0 shrink-0 whitespace-nowrap rounded-md px-2 text-xs font-semibold text-pink-300 transition-opacity after:absolute after:-inset-1.5 after:content-[''] hover:text-pink-200 active:opacity-70"
+              >
+                {t('settings.notifications.readPromises', 'Read more')}
+              </button>
+            ) : null
+          }
+        >
+          {t('settings.notifications.promisesHeading', 'Our promises')}
+        </SubHeading>
+        <NotificationPromises />
       </div>
     </div>
   );
@@ -168,7 +212,18 @@ const NotificationRows = ({ userId }: { userId?: string }) => {
  * only exist once the section is open. The choices work on the phone alone and sync to the server whenever it can take
  * them (services/notificationPrefs.ts).
  */
-const NotificationSettings = ({ userId, className = '', defaultOpen = false }: { userId?: string; className?: string; defaultOpen?: boolean }) => {
+const NotificationSettings = ({
+  userId,
+  className = '',
+  defaultOpen = false,
+  onShowPromises,
+}: {
+  userId?: string;
+  className?: string;
+  defaultOpen?: boolean;
+  /** Opens the full "Our notification promises" page (Account passes it; the card shows its "Read more" only when given). */
+  onShowPromises?: () => void;
+}) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(defaultOpen);
   const bodyId = useId();
@@ -207,7 +262,7 @@ const NotificationSettings = ({ userId, className = '', defaultOpen = false }: {
       </button>
       {open && (
         <div id={bodyId} className="border-t border-white/10 px-3 pb-1 pt-1.5">
-          <NotificationRows userId={userId} />
+          <NotificationRows userId={userId} onShowPromises={onShowPromises} />
         </div>
       )}
     </section>

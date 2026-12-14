@@ -50,6 +50,10 @@ export interface ProfileCaptionProps {
   animateIn?: boolean;
   /** Discover only: my own Boost control, pinned right above the expand button (hidden while details are open). */
   showBoost?: boolean;
+  /** Discover only: today's Drip Pick (the daily mutual pick) - a small brand chip above the name. */
+  dripPick?: boolean;
+  /** Discover only: the one short "why you're seeing this" line (already filtered: never for Boost). */
+  reason?: string | null;
 }
 
 /**
@@ -130,6 +134,8 @@ export const ProfileCaption: React.FC<ProfileCaptionProps> = ({
   togglePlacement = 'above-undo',
   animateIn = false,
   showBoost = false,
+  dripPick = false,
+  reason = null,
 }) => {
   const { t } = useTranslation();
 
@@ -158,6 +164,15 @@ export const ProfileCaption: React.FC<ProfileCaptionProps> = ({
     >
       <div className={`flex items-start justify-between gap-1${animateIn ? ' dl-card-enter' : ''}`}>
         <div className="min-w-0 flex-1 pr-11">
+          {dripPick && (
+            <div className="mb-1.5">
+              {/* the same brand-pink chip a shared interest uses, so the label needs no new look */}
+              <span className="inline-flex items-center gap-1 rounded-full dl-chip dl-chip-shared px-2.5 py-0.5 text-[clamp(9px,2.8vw,12px)] font-medium text-white">
+                <Heart className="h-3 w-3 shrink-0" aria-hidden="true" />
+                {t('discover.dripPick', 'Drip Pick')}
+              </span>
+            </div>
+          )}
           <div className="mb-1 flex items-center gap-2 leading-tight">
             <h2 dir="auto" className="min-w-0 break-words text-[clamp(15px,4.4vw,18px)] font-bold text-white">
               {name}
@@ -198,6 +213,13 @@ export const ProfileCaption: React.FC<ProfileCaptionProps> = ({
               <Heart className="mr-1 h-[clamp(13px,3.6vw,16px)] w-[clamp(13px,3.6vw,16px)] shrink-0" />
               <span className="min-w-0 break-words">{relationshipIntentLabel(relationshipIntent, t as never)}</span>
             </div>
+          )}
+
+          {/* Why this card is here: one short line, the same small text as "looking for" above. */}
+          {reason && !expanded && (
+            <p dir="auto" className="mt-1.5 truncate text-[clamp(11px,3.2vw,13px)] font-medium text-white/85">
+              {reason}
+            </p>
           )}
 
           {/* Folds away (grid 1fr -> 0fr + fade) while details are open; stays mounted so closing unfolds it again. */}

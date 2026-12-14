@@ -57,9 +57,9 @@ export const SILVER_SWIPES = 300;
 export const FREE_UNDOS = 2;
 /** How many of their likers a Silver member sees (Gold: everyone; Free: hidden). */
 export const SILVER_LIKERS = 25;
-/** Boost length in minutes (Free: once a day; Silver and Gold: any time). */
-export const FREE_BOOST_MIN = 15;
-export const SILVER_BOOST_MIN = 15;
+/** Boost length in minutes: 30 for everyone (Free: once a day; Silver and Gold: any time). The server's boost_settings() is the source of truth. */
+export const FREE_BOOST_MIN = 30;
+export const SILVER_BOOST_MIN = 30;
 export const GOLD_BOOST_MIN = 30;
 export const SILVER_UNDOS = 10;
 

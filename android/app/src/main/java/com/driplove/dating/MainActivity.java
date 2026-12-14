@@ -262,6 +262,10 @@ public class MainActivity extends BridgeActivity {
             
             // Create DripLove General Channel
             createGeneralChannel(notificationManager);
+
+            // The eight channels members see in system settings (Messages, Matches, Likes, Daily picks, Streak, Reminders,
+            // Offers and news, Account and safety). The ones above stay for pushes that still name them.
+            DripLoveNotificationChannels.ensureAll(this);
         }
     }
     

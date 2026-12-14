@@ -13,6 +13,7 @@ import { useToast } from '@/hooks/use-toast';
 import RateUsCard from '@/rating/RateUsCard';
 import LanguageSelector from '@/components/LanguageSelector';
 import NotificationSettings from '@/components/profile/NotificationSettings';
+import InviteFriendCard from '@/components/invite/InviteFriendCard';
 import { ACCOUNT_CARD } from '@/components/profile/accountCard';
 
 import { useEnhancedSubscription } from '@/hooks/useEnhancedSubscription';
@@ -208,13 +209,16 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
 
   return (
     // One visual language for the whole section: the same hairline card everywhere, an even 10px between items.
-    // Order, top to bottom: Rating, Notifications, Language, subscription notices (premium only), Manage account, Log out.
+    // Order, top to bottom: Rating, Notifications, Invite a friend, Language, subscription notices (premium only), Manage account, Log out.
     <div className="space-y-2.5">
         {/* 1. Rating - one compact line; opens the store review page (user-initiated, no reward) */}
         <RateUsCard compact />
 
         {/* 2. Notifications - what the app tells you about, plus sounds and touch feedback (closed until tapped) */}
-        <NotificationSettings userId={currentUser?.id} />
+        <NotificationSettings userId={currentUser?.id} onShowPromises={() => navigate('/notification-promises')} />
+
+        {/* 2b. Invite a friend, get a Boost - only once the member is past their first 7 days and the server can say (a flush row) */}
+        <InviteFriendCard createdAt={currentUser?.created_at} />
 
         {/* 3. Language - a flush row: the label on the left, the selector on the right */}
         {preferredLanguage && onLanguageChange && (

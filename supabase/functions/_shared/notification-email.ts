@@ -44,7 +44,7 @@ const stripEmoji = (value: string) =>
 const listNames = (names: string[]) =>
   names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
-const button = (url: string, label: string) => `
+export const button = (url: string, label: string) => `
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 22px 0;">
   <tr>
     <td style="border-radius:999px;background:#9333ea;">
@@ -53,7 +53,7 @@ const button = (url: string, label: string) => `
   </tr>
 </table>`;
 
-const paragraph = (html: string, last = false) =>
+export const paragraph = (html: string, last = false) =>
   `<p style="margin:0 0 ${last ? 20 : 12}px 0;font-size:15px;line-height:1.7;color:#1f2937;">${html}</p>`;
 
 export function composeLikeMatchEmail(input: LikeMatchEmailInput): ComposedEmail {

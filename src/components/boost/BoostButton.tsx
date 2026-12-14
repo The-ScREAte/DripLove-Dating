@@ -2,7 +2,7 @@ import React, { useSyncExternalStore, useEffect, useLayoutEffect, useRef, useSta
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { openPremiumUpgrade } from '@/popups';
-import { activateBoost, openBoostSheet, useBoostAvailable, useBoostLaunch, useBoostStatus } from '@/services/boost';
+import { activateBoost, isBoostQueued, openBoostSheet, queuedMinutesLeft, useBoostAvailable, useBoostLaunch, useBoostStatus } from '@/services/boost';
 import { boostProgress, formatBoostWait } from '@/utils/boost';
 import { BoostSeal, useBoostNow } from './BoostBolt';
 import { DROP_MS, RISE_MS, boostButtonToRest, setBoostDetailsOpen, setBoostShowcase, setBoostShowOffAllowed, useBoostPhase } from './boostAttention';
@@ -113,9 +113,11 @@ export const BoostButton: React.FC<{ hidden?: boolean; placement?: 'card' | 'flo
   const discRef = useRef<HTMLSpanElement | null>(null);
   const showcaseRef = useRef<HTMLSpanElement | null>(null);
   const active = !!status?.active;
-  const now = useBoostNow(active || (!!status && !status.canActivate && !!status.nextFreeAt));
+  const now = useBoostNow(active || isBoostQueued(status) || (!!status && !status.canActivate && !!status.nextFreeAt));
   const { phase, phaseAt, offset } = useBoostPhase();
-  const state: 'ready' | 'active' | 'waiting' | null = !status ? null : active ? 'active' : status.canActivate ? 'ready' : 'waiting';
+  // A queued Boost (the area is full) looks like a running one without the ring: it is on its way, a tap opens the sheet.
+  const queued = isBoostQueued(status);
+  const state: 'ready' | 'active' | 'waiting' | null = !status ? null : active || queued ? 'active' : status.canActivate ? 'ready' : 'waiting';
   const live = available === true && !!state;
 
   // Show-offs only while a boost can be started.
@@ -189,8 +191,13 @@ export const BoostButton: React.FC<{ hidden?: boolean; placement?: 'card' | 'flo
   // Today's free Boost is used but Boosts earned from the login streak are saved up: a tap spends one.
   const streakLeft = state === 'ready' && !status.isPremium && !!status.nextFreeAt ? status.rewardCredits : 0;
 
+  const queuedLeft = queued ? queuedMinutesLeft(status, now) : null;
   const label =
-    state === 'active'
+    queued
+      ? queuedLeft !== null
+        ? t('boost.sheet.queuedTitle', 'Your Boost starts in about {{minutes}} minutes', { minutes: queuedLeft })
+        : t('boost.sheet.queuedTitleSoon', 'Your Boost starts soon')
+      : state === 'active'
       ? leftMs > 0
         ? t('boost.button.activeLeft', 'Boost on, {{time}} left', { time: spoken(leftMs) })
         : t('boost.button.active', 'Boost is on')
@@ -236,7 +243,7 @@ export const BoostButton: React.FC<{ hidden?: boolean; placement?: 'card' | 'flo
                   size={where === 'float' ? 64 : 54}
                   boltSize={where === 'float' ? (state === 'active' ? 26 : 28) : state === 'active' ? 22 : 25}
                   tone={state === 'waiting' ? 'gray' : 'color'}
-                  progress={state === 'active' ? progress : null}
+                  progress={state === 'active' && !queued ? progress : null}
                 />
               </span>
             </span>

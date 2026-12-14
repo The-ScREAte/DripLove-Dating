@@ -8,7 +8,8 @@ import { uniqueTopic } from '@/utils/realtime';
 import { thumbnailUrlFor } from '@/utils/photoThumbnails';
 import { CHAT_ONLINE_WINDOW_MS, isRecentlyOnline } from '@/utils/onlineStatus';
 import { haptic, playSfx } from '@/lib/feel';
-import { bannerGroupFor, ensureNotificationPrefs, isNotificationGroupEnabled } from '@/services/notificationPrefs';
+import { areOffersEnabled, bannerGroupFor, ensureNotificationPrefs, isNotificationGroupEnabled, isOfferNotification } from '@/services/notificationPrefs';
+import { readPushStatus } from '@/services/pushPermission';
 export interface NotificationPayload {
   title: string;
   body: string;
@@ -753,7 +754,7 @@ class SupabasePushNotificationService {
     try {
       const lastDenied = new Date(lastDeniedStr);
       const daysSinceDenial = (Date.now() - lastDenied.getTime()) / (1000 * 60 * 60 * 24);
-      
+
       // Request again if it's been more than 3 days
       return daysSinceDenial >= SupabasePushNotificationService.RETRY_DELAY_DAYS;
     } catch (e) {
@@ -850,19 +851,10 @@ class SupabasePushNotificationService {
         this.handleForegroundNotification(notification);
       });
 
-      // Check if we should request permission (respects 3-day delay)
-      if (!this.shouldRequestPermission()) {
-        // Too soon since last denial, skip request
-        return;
-      }
+      // No permission prompt at launch: the app works with notifications off, and the ask comes after the member's first
+      // like or match (src/services/pushPermission.ts). A phone that already allowed them registers this device now.
+      const permissionStatus = { receive: (await readPushStatus()) ?? 'prompt' };
 
-      // Add delay to ensure Firebase is fully initialized (especially on iOS)
-      const delay = Capacitor.getPlatform() === 'ios' ? 2000 : 1000;
-      await new Promise(resolve => setTimeout(resolve, delay));
-
-      // Request permission for push notifications
-      const permissionStatus = await PushNotifications.requestPermissions();
-      
       if (permissionStatus.receive === 'granted') {
         // Permission granted! Clear any denial record
         this.clearPermissionDenial();
@@ -1029,6 +1021,8 @@ class SupabasePushNotificationService {
         hasCampaign: typeof bannerData.campaignId === 'string' && bannerData.campaignId !== '',
       });
       if (group && !isNotificationGroupEnabled(group)) return;
+      // Premium offers are promotional: only for members who switched on Offers and news (Apple 4.5.4).
+      if (isOfferNotification({ category: payload.category, kind: payload.kind, type: bannerType }) && !areOffersEnabled()) return;
       if (isRepeatBanner(bannerType, bannerData)) return;
       // A notification about a person wears that person's photo, not the logo, even when its row carried none.
       const photo = await bannerPersonPhoto(bannerType, bannerData);

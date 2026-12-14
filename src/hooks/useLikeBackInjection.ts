@@ -57,6 +57,9 @@ interface UseLikeBackInjectionOptions {
   userLatitude?: number;
   userLongitude?: number;
   maxDistance?: number; // Max distance in km (free users max 500km)
+  // The server deck fills "liked you" cards itself (fixed slots), so this scheduled reveal does nothing at all while
+  // it is on: no likes fetch, no realtime channel, no injection. Also true while the deck type is still unknown.
+  disabled?: boolean;
 }
 
 interface LikerProfile {
@@ -109,6 +112,7 @@ export function useLikeBackInjection({
   userLatitude,
   userLongitude,
   maxDistance = 500,
+  disabled = false,
 }: UseLikeBackInjectionOptions) {
   // Users who liked the current user (candidates for injection) - sorted by recency
   const [likedMeIds, setLikedMeIds] = useState<string[]>([]);
@@ -185,7 +189,7 @@ export function useLikeBackInjection({
 
   // Fetch users who liked the current user
   const fetchLikedMeUsers = useCallback(async () => {
-    if (!userId) return;
+    if (!userId || disabled) return;
 
     const now = Date.now();
     // Avoid hammering the backend due to rapidly changing Set/Map identities in parent
@@ -335,16 +339,17 @@ export function useLikeBackInjection({
     } finally {
       fetchInFlightRef.current = false;
     }
-  }, [userId, isPremium, userCountryCode, unlockedCountriesKey]);
+  }, [userId, disabled, isPremium, userCountryCode, unlockedCountriesKey]);
 
   // Initial fetch
   useEffect(() => {
+    if (disabled) return;
     fetchLikedMeUsers();
-  }, [fetchLikedMeUsers]);
+  }, [fetchLikedMeUsers, disabled]);
 
   // Realtime subscription for new likes
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || disabled) return;
 
     const channel = supabase
       .channel(uniqueTopic(`likes-me-${userId}`))
@@ -436,7 +441,7 @@ export function useLikeBackInjection({
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [userId]);
+  }, [userId, disabled]);
 
 
   // Get injection candidate - country-restricted for everyone (premium =
@@ -560,7 +565,7 @@ export function useLikeBackInjection({
     queue: T[],
     addToQueue: (profile: PotentialMatch, position: number) => void
   ) => {
-    if (!userId) return;
+    if (!userId || disabled) return;
     const current = ensureCycleLoaded();
     const { next, shouldInject } = advanceLikeBackCycle(current, everReceivedLikeRef.current);
     cycleRef.current = next;
@@ -591,7 +596,7 @@ export function useLikeBackInjection({
 
     // Insert into queue
     addToQueue(match, position);
-  }, [userId, ensureCycleLoaded, getInjectionCandidate, getInjectionPosition, likerToMatch]);
+  }, [userId, disabled, ensureCycleLoaded, getInjectionCandidate, getInjectionPosition, likerToMatch]);
 
   // Check if a profile ID is a "liked me" profile (for UI hints)
   const isLikedMeProfile = useCallback((profileId: string): boolean => {

@@ -5,6 +5,9 @@ import { Capacitor } from '@capacitor/core';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import { COMPACT_SWITCH } from '@/components/profile/FeelSettings';
+import { bindNotificationPrefsUser, chooseDiscreetDuringSignup, isDiscreetChosenDuringSignup, isDiscreetEnabled } from '@/services/notificationPrefs';
 import { Chip } from '@/components/ui/chip';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import FaceVerification from '@/components/FaceVerification';
@@ -375,8 +378,16 @@ export const LookingView = ({ formData, errors, setField }: StepViewProps) => {
 };
 
 /* ------------- "You're in!" - the buttons live in the wizard footer ------------- */
-export const CelebrateView = () => {
+export const CelebrateView = ({ userId }: { userId?: string | null }) => {
   const { t } = useTranslation();
+  // Discreet notifications: offered once, off by default, never required. Before the account exists the choice waits on the
+  // phone and the new member picks it up when they sign in; with an account (finishing a profile) it applies at once.
+  const [discreet, setDiscreet] = useState(() => isDiscreetChosenDuringSignup() || isDiscreetEnabled());
+  const onDiscreet = (on: boolean) => {
+    setDiscreet(on);
+    if (userId) bindNotificationPrefsUser(userId);
+    chooseDiscreetDuringSignup(on);
+  };
   const rows = [
     { Icon: ShieldCheck, text: t('onboarding.celebrate.real', 'Real, verified people') },
     { Icon: Heart, text: t('onboarding.celebrate.match', 'Matches built on what matters to you') },
@@ -385,14 +396,23 @@ export const CelebrateView = () => {
   return (
     <>
       <DriftingHearts />
-      <ul className="ob-assure">
-        {rows.map(({ Icon, text }) => (
-          <li key={text}>
-            <Icon aria-hidden="true" />
-            <span>{text}</span>
-          </li>
-        ))}
-      </ul>
+      <div className="ob-celebrate-stack">
+        <ul className="ob-assure">
+          {rows.map(({ Icon, text }) => (
+            <li key={text}>
+              <Icon aria-hidden="true" />
+              <span>{text}</span>
+            </li>
+          ))}
+        </ul>
+        <label className="ob-discreet">
+          <span className="ob-discreet-text">
+            <span className="ob-discreet-title">{t('onboarding.discreet.title', 'Discreet notifications')}</span>
+            <span className="ob-discreet-hint">{t('onboarding.discreet.hint', 'Your lock screen only says "DripLove · You have a new notification". You can change this any time.')}</span>
+          </span>
+          <Switch className={COMPACT_SWITCH} checked={discreet} onCheckedChange={onDiscreet} aria-label={t('onboarding.discreet.title', 'Discreet notifications')} />
+        </label>
+      </div>
     </>
   );
 };

@@ -27,6 +27,7 @@ const LEGAL_LINKS = [
   { to: '/community-guidelines', key: 'legal.links.community', fallback: 'Community Guidelines' },
   { to: '/child-safety', key: 'legal.links.childSafety', fallback: 'Child Safety' },
   { to: '/safety-tips', key: 'legal.links.safetyTips', fallback: 'Safety Tips' },
+  { to: '/notification-promises', key: 'legal.links.notificationPromises', fallback: 'Notification promises' },
 ];
 
 // Headings sit below the sticky back bar when jumped to.

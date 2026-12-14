@@ -33,7 +33,7 @@ describe('boost feature detection', () => {
 describe('boost state', () => {
   it('reads get_my_boost', async () => {
     const ends = new Date(Date.now() + 10 * 60_000).toISOString();
-    rpc.mockResolvedValue({ data: { active: true, boost_id: 'b1', kind: 'free', ends_at: ends, is_premium: false, duration_minutes: 15, can_activate: false, next_free_at: null }, error: null });
+    rpc.mockResolvedValue({ data: { active: true, boost_id: 'b1', kind: 'free', ends_at: ends, is_premium: false, duration_minutes: 30, can_activate: false, next_free_at: null }, error: null });
     const s = await loadBoost(true);
     expect(getBoostAvailable()).toBe(true);
     expect(s?.active).toBe(true);
@@ -67,7 +67,7 @@ describe('boost state', () => {
     rpc.mockResolvedValue({ data: { ok: true, boost_id: 'b3', kind: 'premium', ends_at: new Date(Date.now() + 60_000).toISOString(), duration_minutes: 20 }, error: null });
     await activateBoost();
     rpc.mockResolvedValue({ data: { active: false, is_premium: true, can_activate: true }, error: null });
-    vi.advanceTimersByTime(61_000);
+    await vi.advanceTimersByTimeAsync(61_000);
     expect(getBoostStatus()?.active).toBe(false);
   });
 

@@ -17,7 +17,7 @@ import BoostHost from '@/components/boost/BoostHost';
 import BoostButton from '@/components/boost/BoostButton';
 import { loadBoost, requestBoostFocus } from '@/services/boost';
 import TabErrorBoundary from '@/components/TabErrorBoundary';
-import { usePopupEnvSync, usePopupBusy, requestPopup, cancelPopup, closePopup, setPopupBusy } from '@/popups';
+import { usePopupEnvSync, usePopupBusy, requestPopup, cancelPopup, closePopup } from '@/popups';
 import { useUpgradeReminderRequests, useFestivePopupRequest } from '@/popups/auto';
 import { App } from '@capacitor/app';
 import { supabase } from '@/integrations/supabase/client';
@@ -32,6 +32,9 @@ import { setDistanceUnitCountry } from '@/utils/distanceUnits';
 import { useActivityTracker } from '@/hooks/useActivityTracker';
 import { useDailyStreak } from '@/hooks/useDailyStreak';
 import { bindNotificationPrefsUser, scheduleNotificationPrefsLoad } from '@/services/notificationPrefs';
+import { launchAction, readPushStatus } from '@/services/pushPermission';
+import { usePushPermissionMoments } from '@/hooks/usePushPermissionMoments';
+import { redeemPendingInvite } from '@/services/invite';
 import type { ChatMatchesCacheValue, CircleCacheValue, CircleRowsCacheValue, LikedMeCacheValue } from '@/types/cacheTypes';
 import { fetchCirclePool, CIRCLE_CACHE_TTL_MS, writeCirclePoolCache } from '@/utils/circlePoolFetch';
 import { calculateProfileCompletion } from '@/utils/profileCompletion';
@@ -444,6 +447,17 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
   
   // Track user activity for accurate "Active Users" stats
   useActivityTracker(userId);
+
+  // Notifications are asked for after the member's first like or match, never at launch (src/services/pushPermission.ts).
+  usePushPermissionMoments(userId);
+
+  // Opened from a friend's invite link: now that the account is set up, hand the code to the server (it decides whether it
+  // counts and when the Boosts are given). A little after launch, so it never competes with the first screens.
+  useEffect(() => {
+    if (!userId) return undefined;
+    const timer = window.setTimeout(() => void redeemPendingInvite(), 6000);
+    return () => window.clearTimeout(timer);
+  }, [userId]);
 
   // Daily login streak - records today's login once, surfaces the flash
   // overlay the first time each calendar day it comes back is_new_day.
@@ -897,25 +911,19 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
           }
         };
         
-        // Request permission. The OS prompt is itself a popup: keep every in-app popup away while it's up.
-        setPopupBusy('os-permission', true);
-        let permissionResult: Awaited<ReturnType<typeof PushNotifications.requestPermissions>>;
-        try {
-          permissionResult = await PushNotifications.requestPermissions();
-        } finally {
-          setPopupBusy('os-permission', false);
-        }
+        // Launch never asks for permission (the app works with notifications off; the ask comes after the member's first like or
+        // match - src/services/pushPermission.ts). A phone that already allowed them just registers this device again.
+        const status = await readPushStatus();
 
         // Report the answer straight away (useActivityTracker also reports it
         // on every open) so a "no" stops pushes being attempted at once.
-        const permission = permissionResult.receive === 'granted' || permissionResult.receive === 'denied'
-          ? permissionResult.receive
-          : 'prompt';
-        supabase
-          .rpc('record_app_open', { p_notification_permission: permission })
-          .then(() => undefined, () => undefined);
+        if (status) {
+          supabase
+            .rpc('record_app_open', { p_notification_permission: status })
+            .then(() => undefined, () => undefined);
+        }
 
-        if (permissionResult.receive === 'granted') {
+        if (launchAction(status) === 'register') {
           try {
             await PushNotifications.register();
           } catch (regError) {

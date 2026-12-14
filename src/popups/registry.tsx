@@ -18,6 +18,11 @@ import { isVerifyPromptEligible } from '@/utils/verifyPromptStorage';
 import FestiveGreeting from '@/components/FestiveGreeting';
 import { festivalDue, markFestivalSeen } from './festive';
 import type { PopupRecord } from './types';
+import PushPermissionExplainer from '@/components/notifications/PushPermissionExplainer';
+import InvitePrompt from '@/components/invite/InvitePrompt';
+import { PUSH_ASK_RETRY_MS } from '@/services/pushPermission';
+import { markInvitePrompted } from '@/services/invite';
+import { maybeRequestInvitePrompt, type InvitePromptPayload } from '@/services/invitePrompt';
 
 // Heavy content loads only when its popup is actually due.
 const PremiumUpgrade = lazy(() => import('@/components/PremiumUpgrade'));
@@ -53,7 +58,11 @@ registerPopup<MatchPayload>(
     if (!payload) return null;
     // A match screen closing is a happy moment: tell the rating engine, which decides whether
     // (and after an afterglow) to request the 'rating-funnel' slot below.
-    const askForRating = () => recordRatingMoment('match_celebrated');
+    const askForRating = () => {
+      recordRatingMoment('match_celebrated');
+      // A match is a good moment to mention inviting a friend: a quiet card, once per match, never in the first 7 days.
+      void maybeRequestInvitePrompt('match', payload.matchedUserId, services.currentUser?.created_at as string | undefined);
+    };
     return (
       <MatchAnimation
         currentUserName={services.currentUserName}
@@ -306,3 +315,40 @@ registerPopup<PaymentIssuePayload>(
     payload ? <PaymentIssueDialog {...payload} onClose={(converted) => close(converted ? 'converted' : 'dismissed')} /> : null
 );
 
+
+// ---- Notification ask (engagement; native only) ------------------------------------------
+// The one-line reason before the phone's own notification prompt, shown after the member's first like or match - never at
+// launch (src/services/pushPermission.ts decides WHETHER to ask; this decides WHEN). A "Not now" waits a few days.
+registerPopup<{ moment?: 'like' | 'match' }>(
+  {
+    id: 'push-permission',
+    tier: 'engagement',
+    screens: SCREENS_WITH_CALM,
+    maxPerSession: 1,
+    cooldownMs: PUSH_ASK_RETRY_MS,
+    ignoreDataReady: true,
+    ttlMs: 30 * 60_000,
+  },
+  ({ payload, close }) => <PushPermissionExplainer moment={payload?.moment} onClose={(converted) => close(converted ? 'converted' : 'dismissed')} />
+);
+
+// ---- Invite a friend (passive) ------------------------------------------------------------
+// A quiet card after a match or a good Boost result: low priority, at most one a day and one every two weeks, and once per
+// event (the event is remembered when the card appears). Whether the member may be offered it at all (past their first 7 days,
+// rewards left this month) is decided before it is requested - services/invitePrompt.ts.
+registerPopup<InvitePromptPayload>(
+  {
+    id: 'invite-friend',
+    tier: 'passive',
+    screens: ['dripcheck', 'circle', 'liked', 'chat', 'profile'],
+    maxPerDay: 1,
+    maxPerSession: 1,
+    cooldownMs: 14 * 24 * 60 * 60_000,
+    ttlMs: 10 * 60_000,
+    eligible: (_env, payload) => !!payload,
+    onShown: (payload) => {
+      if (payload) markInvitePrompted(payload.eventKey);
+    },
+  },
+  ({ payload, close }) => (payload ? <InvitePrompt payload={payload} onClose={(converted) => close(converted ? 'converted' : 'dismissed')} /> : null)
+);

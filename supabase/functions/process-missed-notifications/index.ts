@@ -3,6 +3,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { kickEmailQueue, loadAccounts, loadPausedAccounts } from '../_shared/email-utils.ts';
 import { composeLikeMatchEmail } from '../_shared/notification-email.ts';
+import { composePlanEmail, mayQueue, type PlanEmailRow } from '../_shared/plan-email.ts';
 
 // Likes and matches the phone couldn't show - no app, notifications off, or
 // the push failed - land in notification_email_queue. send-push-notification
@@ -162,6 +163,55 @@ async function sendPush(supabase: SupabaseClient, due: Due, sum: Summary, names:
   return delivered;
 }
 
+
+// The notifications plan's emails (welcome series, recaps, win-backs, "push is off / unopened" catch-ups). The database decides who
+// gets which email within the caps (claim_notify_emails, only for members the plan is live for); this composes and queues them
+// into the same email_send_queue as every other email. Nothing happens while the plan's email layer is off.
+async function runEmailPlan(supabase: SupabaseClient, budget: number): Promise<{ claimed: number; queued: number; failed: number }> {
+  const tally = { claimed: 0, queued: 0, failed: 0 };
+  if (budget <= 0) return tally;
+  const { data, error } = await supabase.rpc('claim_notify_emails', { p_max: Math.min(budget, 100), p_dry_run: false });
+  if (error) {
+    console.warn('Email plan unavailable:', error.message);
+    return tally;
+  }
+  const rows = (data || []) as Array<PlanEmailRow & { user_id: string; email: string; log_id: number }>;
+  tally.claimed = rows.length;
+  const queued: number[] = [];
+  const released: number[] = [];
+  for (const row of rows) {
+    if (!mayQueue(row)) {
+      released.push(row.log_id);
+      tally.failed += 1;
+      continue;
+    }
+    const content = composePlanEmail(row);
+    const { error: queueError } = await supabase.from('email_send_queue').insert({
+      kind: content.kind,
+      priority: content.kind === 'marketing' ? 4 : 1,
+      user_id: row.user_id,
+      recipient: row.email,
+      subject: content.subject,
+      preheader: content.preheader,
+      html: content.html,
+      text_body: content.text,
+      attempt_count: 0,
+    });
+    if (queueError) {
+      console.error(`Could not queue plan email for ${row.user_id}:`, queueError);
+      released.push(row.log_id);
+      tally.failed += 1;
+    } else {
+      queued.push(row.log_id);
+      tally.queued += 1;
+    }
+  }
+  if (queued.length > 0) await supabase.rpc('notify_email_mark', { p_ids: queued, p_status: 'queued' });
+  // Released = forgotten: the next run decides again (never counts toward a cap).
+  if (released.length > 0) await supabase.rpc('notify_email_mark', { p_ids: released, p_status: 'released' });
+  return tally;
+}
+
 async function run(supabase: SupabaseClient, supabaseUrl: string, serviceKey: string, onlyUserIds: string[] | null) {
   const budget = await emailBudget(supabase);
   const { data, error } = await supabase.rpc('claim_missed_notifications', {
@@ -251,9 +301,15 @@ async function run(supabase: SupabaseClient, supabaseUrl: string, serviceKey: st
     await setItems(supabase, due.item_ids, { status: 'emailed', handled_at: now, sent_at: now });
   }
 
-  if (tally.emailed > 0) await kickEmailQueue(supabaseUrl, serviceKey);
-  console.log('process-missed-notifications:', JSON.stringify(tally));
-  return tally;
+  // The plan's own emails go with the scheduled run only (not with the instant one-person runs).
+  let plan = { claimed: 0, queued: 0, failed: 0 };
+  if (!onlyUserIds) {
+    const room = Math.max(0, budget - tally.emailed);
+    plan = await runEmailPlan(supabase, room);
+  }
+  if (tally.emailed > 0 || plan.queued > 0) await kickEmailQueue(supabaseUrl, serviceKey);
+  console.log('process-missed-notifications:', JSON.stringify({ ...tally, plan }));
+  return { ...tally, plan };
 }
 
 serve(async (req) => {
