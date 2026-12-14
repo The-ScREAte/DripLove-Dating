@@ -448,6 +448,58 @@ export type Database = {
           },
         ]
       }
+      boost_sessions: {
+        Row: {
+          baseline_views: number
+          boost_id: string | null
+          created_at: string
+          ended_at: string | null
+          extended: boolean
+          id: string
+          likes_received: number
+          member_id: string
+          refunded: boolean
+          result: Json | null
+          scheduled_for: string | null
+          started_at: string | null
+          status: string
+          views_delivered: number
+        }
+        ComputedFields: never
+        Insert: {
+          baseline_views?: number
+          boost_id?: string | null
+          created_at?: string
+          ended_at?: string | null
+          extended?: boolean
+          id?: string
+          likes_received?: number
+          member_id: string
+          refunded?: boolean
+          result?: Json | null
+          scheduled_for?: string | null
+          started_at?: string | null
+          status?: string
+          views_delivered?: number
+        }
+        Update: {
+          baseline_views?: number
+          boost_id?: string | null
+          created_at?: string
+          ended_at?: string | null
+          extended?: boolean
+          id?: string
+          likes_received?: number
+          member_id?: string
+          refunded?: boolean
+          result?: Json | null
+          scheduled_for?: string | null
+          started_at?: string | null
+          status?: string
+          views_delivered?: number
+        }
+        Relationships: []
+      }
       broadcast_campaigns: {
         Row: {
           admin_id: string | null
@@ -598,6 +650,68 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      candidate_cache: {
+        Row: {
+          candidate_id: string
+          computed_at: string
+          mutual_fit: number
+          viewer_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          candidate_id: string
+          computed_at?: string
+          mutual_fit: number
+          viewer_id: string
+        }
+        Update: {
+          candidate_id?: string
+          computed_at?: string
+          mutual_fit?: number
+          viewer_id?: string
+        }
+        Relationships: []
+      }
+      card_views: {
+        Row: {
+          counted: boolean | null
+          deck_id: string | null
+          id: number
+          is_test: boolean
+          on_screen_ms: number
+          position: number | null
+          shown_at: string
+          shown_id: string
+          slot_type: string | null
+          viewer_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          counted?: never
+          deck_id?: string | null
+          id?: never
+          is_test?: boolean
+          on_screen_ms?: number
+          position?: number | null
+          shown_at?: string
+          shown_id: string
+          slot_type?: string | null
+          viewer_id: string
+        }
+        Update: {
+          counted?: never
+          deck_id?: string | null
+          id?: never
+          is_test?: boolean
+          on_screen_ms?: number
+          position?: number | null
+          shown_at?: string
+          shown_id?: string
+          slot_type?: string | null
+          viewer_id?: string
+        }
+        Relationships: []
       }
       chats: {
         Row: {
@@ -854,6 +968,105 @@ export type Database = {
         }
         Relationships: []
       }
+      deck_builds: {
+        Row: {
+          built_at: string
+          built_ms: number | null
+          cards: number | null
+          deck_id: string | null
+          error: string | null
+          fallback: boolean
+          id: number
+          mode: string | null
+          slots: Json | null
+          viewer_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          built_at?: string
+          built_ms?: number | null
+          cards?: number | null
+          deck_id?: string | null
+          error?: string | null
+          fallback?: boolean
+          id?: never
+          mode?: string | null
+          slots?: Json | null
+          viewer_id: string
+        }
+        Update: {
+          built_at?: string
+          built_ms?: number | null
+          cards?: number | null
+          deck_id?: string | null
+          error?: string | null
+          fallback?: boolean
+          id?: never
+          mode?: string | null
+          slots?: Json | null
+          viewer_id?: string
+        }
+        Relationships: []
+      }
+      deck_config: {
+        Row: {
+          key: string
+          updated_at: string
+          value: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          key: string
+          updated_at?: string
+          value: NonNullable<Json>
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: NonNullable<Json>
+        }
+        Relationships: []
+      }
+      deck_swipes: {
+        Row: {
+          chance_shown: number | null
+          created_at: string
+          deck_id: string | null
+          id: number
+          is_test: boolean
+          liked: boolean
+          position: number | null
+          shown_id: string
+          slot_type: string | null
+          viewer_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          chance_shown?: number | null
+          created_at?: string
+          deck_id?: string | null
+          id?: never
+          is_test?: boolean
+          liked: boolean
+          position?: number | null
+          shown_id: string
+          slot_type?: string | null
+          viewer_id: string
+        }
+        Update: {
+          chance_shown?: number | null
+          created_at?: string
+          deck_id?: string | null
+          id?: never
+          is_test?: boolean
+          liked?: boolean
+          position?: number | null
+          shown_id?: string
+          slot_type?: string | null
+          viewer_id?: string
+        }
+        Relationships: []
+      }
       deleted_account_emails: {
         Row: {
           country_code: string | null
@@ -933,6 +1146,43 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      drip_picks: {
+        Row: {
+          created_at: string
+          expires_at: string
+          id: string
+          member_a: string
+          member_b: string
+          mutual_fit: number
+          outcome: string
+          pick_date: string
+          proposer_side: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at: string
+          id?: string
+          member_a: string
+          member_b: string
+          mutual_fit: number
+          outcome?: string
+          pick_date: string
+          proposer_side?: string | null
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          member_a?: string
+          member_b?: string
+          mutual_fit?: number
+          outcome?: string
+          pick_date?: string
+          proposer_side?: string | null
+        }
+        Relationships: []
       }
       email_account_usage: {
         Row: {
@@ -1228,6 +1478,43 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      group_stats: {
+        Row: {
+          avg_daily_views: number
+          floor: number
+          floor_adjust: number
+          floor_shortfall: number
+          group_id: string
+          median_views_7d: number
+          members: number
+          needs_alert: boolean
+          stat_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          avg_daily_views?: number
+          floor?: number
+          floor_adjust?: number
+          floor_shortfall?: number
+          group_id: string
+          median_views_7d?: number
+          members?: number
+          needs_alert?: boolean
+          stat_date: string
+        }
+        Update: {
+          avg_daily_views?: number
+          floor?: number
+          floor_adjust?: number
+          floor_shortfall?: number
+          group_id?: string
+          median_views_7d?: number
+          members?: number
+          needs_alert?: boolean
+          stat_date?: string
+        }
+        Relationships: []
       }
       iap_notification_log: {
         Row: {
@@ -1650,6 +1937,67 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      member_stats: {
+        Row: {
+          active_days_7d: number
+          below_floor: boolean
+          dry_spell: boolean
+          effort_mult: number
+          effort_score: number
+          group_id: string | null
+          help_mult: number
+          last_match_at: string | null
+          likes_waiting: number
+          member_id: string
+          need_mult: number
+          overload_mult: number
+          replies_waiting: number
+          stat_date: string
+          swipes_since_match: number
+          views_7d: number
+          views_today: number
+        }
+        ComputedFields: never
+        Insert: {
+          active_days_7d?: number
+          below_floor?: boolean
+          dry_spell?: boolean
+          effort_mult?: number
+          effort_score?: number
+          group_id?: string | null
+          help_mult?: number
+          last_match_at?: string | null
+          likes_waiting?: number
+          member_id: string
+          need_mult?: number
+          overload_mult?: number
+          replies_waiting?: number
+          stat_date: string
+          swipes_since_match?: number
+          views_7d?: number
+          views_today?: number
+        }
+        Update: {
+          active_days_7d?: number
+          below_floor?: boolean
+          dry_spell?: boolean
+          effort_mult?: number
+          effort_score?: number
+          group_id?: string | null
+          help_mult?: number
+          last_match_at?: string | null
+          likes_waiting?: number
+          member_id?: string
+          need_mult?: number
+          overload_mult?: number
+          replies_waiting?: number
+          stat_date?: string
+          swipes_since_match?: number
+          views_7d?: number
+          views_today?: number
+        }
+        Relationships: []
       }
       notification_email_queue: {
         Row: {
@@ -4015,6 +4363,8 @@ export type Database = {
       }
       daily_swipe_cap: { Args: { p_user: string }; Returns: number }
       daily_undo_cap: { Args: { p_user: string }; Returns: number }
+      deck_cfg: { Args: { p_key: string }; Returns: Json }
+      deck_mode: { Args: Record<PropertyKey, never>; Returns: string }
       delete_match_with_chats: {
         Args: { match_id_param: string }
         Returns: undefined
@@ -4696,6 +5046,7 @@ export type Database = {
         Returns: boolean
       }
       is_gold_member: { Args: { p_user: string }; Returns: boolean }
+      is_test_member: { Args: { p_user: string }; Returns: boolean }
       kick_notification_worker: {
         Args: { p_function: string }
         Returns: undefined
@@ -4778,6 +5129,10 @@ export type Database = {
         }[]
       }
       match_nudge_settings: { Args: Record<PropertyKey, never>; Returns: Json }
+      matching_enabled: {
+        Args: { p_layer: string; p_user: string }
+        Returns: boolean
+      }
       missed_notification_route: {
         Args: { p_user_id: string }
         Returns: {
