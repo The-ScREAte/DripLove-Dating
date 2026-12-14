@@ -117,11 +117,6 @@ function previewOffers(whenWebHasNone = false): PeriodOffers | null {
 // one read per signed-in member (the price depends on the member's country)
 const webOffersByUser = new Map<string, Promise<PeriodOffers | null>>();
 
-type Row = { data: Record<string, number | string | null> | null; error: unknown };
-type Reader = { from: (t: string) => { select: (c: string) => { order: (c: string, o: object) => { limit: (n: number) => { maybeSingle: () => Promise<Row> } } } } };
-
-const PRICE_COLUMNS = 'default_international_price, default_international_currency, gold_price, silver_week_price, gold_week_price, africa_discount_usd';
-
 /** The member's profile country (for the regional discount), or null. */
 async function memberCountry(uid: string): Promise<string | null> {
   if (!uid) return null;
@@ -144,18 +139,12 @@ async function fetchWebPlanOffers(): Promise<PeriodOffers | null> {
   if (cached) return cached;
   const loading = (async () => {
     try {
-      const read = async (columns: string): Promise<Record<string, number | string | null> | null> => {
-        const { data, error } = await (supabase as unknown as Reader).from('payment_config').select(columns).order('created_at', { ascending: false }).limit(1).maybeSingle();
-        return error ? null : data;
-      };
       // (no signed-in member = no regional discount)
-      const [all, country] = await Promise.all([read(PRICE_COLUMNS), memberCountry(uid)]);
-      // an older database without some column: read what exists one by one (a missing price is simply not offered)
-      const row: Record<string, number | string | null> = all ?? {
-        ...((await read('default_international_price, default_international_currency')) ?? {}),
-        ...((await read('gold_price')) ?? {}),
-        ...((await read('silver_week_price, gold_week_price')) ?? {}),
-      };
+      const [prices, country] = await Promise.all([
+        supabase.rpc('get_public_plan_prices').maybeSingle(), memberCountry(uid),
+      ]);
+      if (prices.error || !prices.data) return null;
+      const row = prices.data;
       const currency = String(row.default_international_currency || 'USD').toUpperCase();
       const discount = isAfricanCountry(country) && Number(row.africa_discount_usd) > 0 ? Number(row.africa_discount_usd) : 0;
       const price = (v: unknown): number => (Number(v) > 0 ? discountedWebPrice(Number(v), discount) : 0);

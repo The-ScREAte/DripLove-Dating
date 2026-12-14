@@ -4470,6 +4470,17 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      get_public_plan_prices: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          africa_discount_usd: number
+          default_international_currency: string
+          default_international_price: number
+          gold_price: number
+          gold_week_price: number
+          silver_week_price: number
+        }[]
+      }
       get_random_discover_profiles: {
         Args: {
           p_allowed_genders: string[]

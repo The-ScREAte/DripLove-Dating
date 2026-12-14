@@ -64,11 +64,8 @@ let webPricing: PricingConfig = {
 async function loadWebPricingFromDB(): Promise<void> {
   try {
     const { data, error } = await supabase
-      .from('payment_config')
-      .select('default_international_price, default_international_currency')
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .single();
+      .rpc('get_public_plan_prices')
+      .maybeSingle();
 
     if (!error && data) {
       // Use default international pricing for all users

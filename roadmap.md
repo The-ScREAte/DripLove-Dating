@@ -1,5 +1,11 @@
 # Roadmap
 
+## Selected security findings
+- [x] Restrict public settings to the four existing client-needed settings
+- [x] Replace full payment configuration reads with current customer-facing prices
+- [x] Verify live public price/settings restrictions, security rescan, compilation, and 25 pricing tests
+- [ ] Restrict profile access without breaking discovery/chat — waiting for confirmation of the broader safe-profile reader change
+
 ## Discovery review and Android swipe performance
 - [x] Explain actual DripCheck and Circle injection/ranking behavior over 50 swipes
 - [x] Research fair reciprocal recommendations; propose improvements without implementing ranking changes
