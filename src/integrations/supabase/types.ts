@@ -1229,6 +1229,25 @@ export type Database = {
           },
         ]
       }
+      iap_notification_log: {
+        Row: {
+          notification_id: string
+          processed_at: string
+          provider: string
+        }
+        ComputedFields: never
+        Insert: {
+          notification_id: string
+          processed_at?: string
+          provider: string
+        }
+        Update: {
+          notification_id?: string
+          processed_at?: string
+          provider?: string
+        }
+        Relationships: []
+      }
       icebreaker_quota: {
         Row: {
           used: number
@@ -1531,6 +1550,46 @@ export type Database = {
         }
         Relationships: []
       }
+      match_nudge_log: {
+        Row: {
+          local_day: string
+          match_id: string
+          sent_at: string
+          user_id: string
+          variant: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          local_day: string
+          match_id: string
+          sent_at?: string
+          user_id: string
+          variant?: number | null
+        }
+        Update: {
+          local_day?: string
+          match_id?: string
+          sent_at?: string
+          user_id?: string
+          variant?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "match_nudge_log_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "match_nudge_log_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       matches: {
         Row: {
           created_at: string
@@ -1538,6 +1597,7 @@ export type Database = {
           first_message_at: string | null
           id: string
           last_msg_at: string | null
+          nudge_sent_at: string | null
           user1_heading_somewhere: boolean | null
           user1_id: string
           user1_unread_count: number | null
@@ -1552,6 +1612,7 @@ export type Database = {
           first_message_at?: string | null
           id?: string
           last_msg_at?: string | null
+          nudge_sent_at?: string | null
           user1_heading_somewhere?: boolean | null
           user1_id: string
           user1_unread_count?: number | null
@@ -1565,6 +1626,7 @@ export type Database = {
           first_message_at?: string | null
           id?: string
           last_msg_at?: string | null
+          nudge_sent_at?: string | null
           user1_heading_somewhere?: boolean | null
           user1_id?: string
           user1_unread_count?: number | null
@@ -2234,6 +2296,7 @@ export type Database = {
           min_age: number | null
           notification_permission: string | null
           notification_permission_updated_at: string | null
+          notification_prefs: NonNullable<Json>
           occupation: string | null
           perfect_first_date: string | null
           pets: string[] | null
@@ -2322,6 +2385,7 @@ export type Database = {
           min_age?: number | null
           notification_permission?: string | null
           notification_permission_updated_at?: string | null
+          notification_prefs?: NonNullable<Json>
           occupation?: string | null
           perfect_first_date?: string | null
           pets?: string[] | null
@@ -2408,6 +2472,7 @@ export type Database = {
           min_age?: number | null
           notification_permission?: string | null
           notification_permission_updated_at?: string | null
+          notification_prefs?: NonNullable<Json>
           occupation?: string | null
           perfect_first_date?: string | null
           pets?: string[] | null
@@ -3097,6 +3162,48 @@ export type Database = {
           },
           {
             foreignKeyName: "smart_suggestions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      streak_rewards: {
+        Row: {
+          announced_at: string | null
+          credits: number
+          granted_at: string
+          id: string
+          milestone: number
+          streak_start: string
+          used: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          announced_at?: string | null
+          credits: number
+          granted_at?: string
+          id?: string
+          milestone: number
+          streak_start: string
+          used?: number
+          user_id: string
+        }
+        Update: {
+          announced_at?: string | null
+          credits?: number
+          granted_at?: string
+          id?: string
+          milestone?: number
+          streak_start?: string
+          used?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "streak_rewards_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
@@ -3845,6 +3952,7 @@ export type Database = {
           slot: number
         }[]
       }
+      consume_streak_credit: { Args: { p_user: string }; Returns: string }
       count_circle_profiles: {
         Args: {
           p_active_only?: boolean
@@ -4081,6 +4189,7 @@ export type Database = {
               min_age: number | null
               notification_permission: string | null
               notification_permission_updated_at: string | null
+              notification_prefs: NonNullable<Json>
               occupation: string | null
               perfect_first_date: string | null
               pets: string[] | null
@@ -4193,6 +4302,7 @@ export type Database = {
               min_age: number | null
               notification_permission: string | null
               notification_permission_updated_at: string | null
+              notification_prefs: NonNullable<Json>
               occupation: string | null
               perfect_first_date: string | null
               pets: string[] | null
@@ -4340,6 +4450,10 @@ export type Database = {
           slot: number
         }[]
       }
+      get_my_notification_prefs: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       get_my_profile_broadcast_messages: {
         Args: { p_limit?: number; p_offset?: number }
         Returns: {
@@ -4429,6 +4543,7 @@ export type Database = {
           min_age: number | null
           notification_permission: string | null
           notification_permission_updated_at: string | null
+          notification_prefs: NonNullable<Json>
           occupation: string | null
           perfect_first_date: string | null
           pets: string[] | null
@@ -4487,6 +4602,10 @@ export type Database = {
           plan_name: string
           status: string
         }[]
+      }
+      grant_streak_reward: {
+        Args: { p_streak: number; p_user: string }
+        Returns: undefined
       }
       handle_payment_failure: {
         Args: { p_reason?: string; p_user_id: string }
@@ -4640,6 +4759,14 @@ export type Database = {
           hold_until: string
         }[]
       }
+      match_nudge_copy: {
+        Args: { p_count: number; p_name: string; p_variant: number }
+        Returns: {
+          body: string
+          title: string
+        }[]
+      }
+      match_nudge_settings: { Args: Record<PropertyKey, never>; Returns: Json }
       missed_notification_route: {
         Args: { p_user_id: string }
         Returns: {
@@ -4661,6 +4788,18 @@ export type Database = {
           name: string
           population: number
         }[]
+      }
+      notification_enabled_count: {
+        Args: { p_prefs: Json; p_suggestions: boolean }
+        Returns: number
+      }
+      notification_group_enabled: {
+        Args: { p_group: string; p_user: string }
+        Returns: boolean
+      }
+      notification_group_for: {
+        Args: { p_category: string; p_kind: string }
+        Returns: string
       }
       pass_and_usage_batched: {
         Args: {
@@ -4709,6 +4848,7 @@ export type Database = {
         }
         Returns: string
       }
+      placement_weight: { Args: { p_user: string }; Returns: number }
       plan_daily_pushes: { Args: { p_limit?: number }; Returns: number }
       prepare_scheduled_broadcast: {
         Args: { p_ahead?: string; p_grace?: string; p_schedule_id: string }
@@ -4929,6 +5069,17 @@ export type Database = {
         Args: { p_now?: string; p_only_users?: string[] }
         Returns: number
       }
+      send_match_nudges: {
+        Args: { p_dry_run?: boolean; p_now?: string; p_only_users?: string[] }
+        Returns: {
+          nudge_body: string
+          nudge_kind: string
+          nudge_match_ids: string[]
+          nudge_sent: boolean
+          nudge_title: string
+          nudge_user: string
+        }[]
+      }
       send_recommendation_notifications: {
         Args: { p_row_key?: string }
         Returns: undefined
@@ -4967,6 +5118,10 @@ export type Database = {
         }
         Returns: Json
       }
+      set_my_notification_pref: {
+        Args: { p_key: string; p_on: boolean }
+        Returns: Json
+      }
       smart_shared_trait: {
         Args: {
           p_candidate_intent: string
@@ -5003,6 +5158,7 @@ export type Database = {
         Args: { p_reason: string; p_schedule_id: string }
         Returns: number
       }
+      take_streak_reward: { Args: Record<PropertyKey, never>; Returns: Json }
       test_subscription_info: { Args: { user_id_param: string }; Returns: Json }
       trim_feed_boosts: { Args: Record<PropertyKey, never>; Returns: number }
       try_acquire_worker_lock: {
