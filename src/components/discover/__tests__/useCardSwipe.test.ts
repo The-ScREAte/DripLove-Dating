@@ -1,5 +1,25 @@
 import { describe, it, expect } from 'vitest';
-import { decideRelease, decideSwipe, dragTransform, exitTransform, minSwipeDistance, stampLook } from '../useCardSwipe';
+import { decideRelease, decideSwipe, dragTransform, exitTransform, minSwipeDistance, stampLook, swipeUiPatch, type SwipeDir } from '../useCardSwipe';
+
+describe('gesture page updates', () => {
+  it('does not redraw the page as a same-direction drag crosses distance thresholds', () => {
+    let previous: SwipeDir | null = null;
+    const updates = [];
+    for (let distance = 1; distance <= 200; distance++) {
+      const patch = swipeUiPatch(previous, 'right', distance);
+      if (patch) {
+        updates.push(patch);
+        previous = 'right';
+      }
+    }
+    expect(updates).toEqual([{ swipeDirection: 'right', swipeDistance: 1 }]);
+  });
+
+  it('still publishes a direction reversal, then suppresses further distance-only updates', () => {
+    expect(swipeUiPatch('right', 'left', 45)).toEqual({ swipeDirection: 'left', swipeDistance: 45 });
+    expect(swipeUiPatch('left', 'left', 100)).toBeNull();
+  });
+});
 
 describe('minSwipeDistance', () => {
   it('uses 30% of the viewport on touch, between 100 and 140px', () => {

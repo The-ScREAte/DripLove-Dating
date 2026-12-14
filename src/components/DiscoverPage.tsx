@@ -2885,6 +2885,18 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     
     let idleTimer: NodeJS.Timeout;
     let isIdle = false;
+    const backgroundTimers = new Set<ReturnType<typeof setTimeout>>();
+    const scheduleBackground = (run: () => void, delay: number) => {
+      const timer = setTimeout(() => {
+        backgroundTimers.delete(timer);
+        if (isIdle) run();
+      }, delay);
+      backgroundTimers.add(timer);
+    };
+    const cancelBackground = () => {
+      backgroundTimers.forEach(clearTimeout);
+      backgroundTimers.clear();
+    };
     
     const startIdleLoading = () => {
       isIdle = true;
@@ -2892,7 +2904,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       // ⭐ ANDROID OPTIMIZATION: Limit background loading to 20 profiles on Android
       // This caches profiles for smoother swiping when user returns, while staying memory-friendly
       const maxBackgroundProfiles = isAndroid ? 20 : 15;
-      const backgroundStartOffset = isAndroid ? 3 : 2; // Start later on Android
+      const backgroundStartOffset = currentIndexRef.current + (isAndroid ? 3 : 2); // Only warm cards ahead of the viewer
       const backgroundEndOffset = isAndroid ? Math.min(backgroundStartOffset + maxBackgroundProfiles, potentialMatches.length) : 8;
       const staggerDelay = isAndroid ? 800 : 500; // Longer delay on Android to reduce CPU pressure
       
@@ -2907,7 +2919,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         if (allImages.length > loadedCount) {
           const remainingImages = allImages.slice(loadedCount);
           // Stagger the loading to avoid network congestion
-          setTimeout(() => {
+          scheduleBackground(() => {
             if (isIdle) {
               preloadImages(remainingImages, 'low');
             }
@@ -2917,7 +2929,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       
       // ⭐ PROACTIVE LOADING: Load images for far profiles in the background
       // Android: Load profiles up to the 20-profile limit; iOS/Web: Load more aggressively
-      const farProfilesStart = isAndroid ? backgroundEndOffset : 8;
+      const farProfilesStart = isAndroid ? backgroundEndOffset : currentIndexRef.current + 8;
       const farProfilesEnd = isAndroid ? Math.min(farProfilesStart + 10, backgroundStartOffset + maxBackgroundProfiles) : 15;
       const farStartDelay = isAndroid ? 3000 : 2000; // Longer initial delay on Android
       const farStaggerDelay = isAndroid ? 1500 : 1000; // Longer stagger on Android
@@ -2926,11 +2938,11 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       farProfiles.forEach((profile, idx) => {
         // Only load if we haven't started loading this profile yet
         if (!userImages[profile.id] && !requestedImageProfileIds.current.has(profile.id)) {
-          setTimeout(() => {
+          scheduleBackground(() => {
             if (isIdle) {
               requestedImageProfileIds.current.add(profile.id);
               loadAllImagesForProfile(profile.id).then(imgs => {
-                if (imgs && imgs.length > 0) {
+                if (isIdle && imgs && imgs.length > 0) {
                   setUserImages(prevImgs => ({ ...prevImgs, [profile.id]: imgs }));
                   // Preload first image with low priority
                   preloadImages([imgs[0]], 'low');
@@ -2946,6 +2958,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     const resetIdleTimer = () => {
       isIdle = false;
       clearTimeout(idleTimer);
+      cancelBackground();
       // ⭐ ANDROID FIX: Slightly longer idle delay on Android (3s vs 2s)
       const idleDelay = isAndroid ? 3000 : 2000;
       idleTimer = setTimeout(startIdleLoading, idleDelay);
@@ -2961,6 +2974,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     return () => {
       isIdle = false;
       clearTimeout(idleTimer);
+      cancelBackground();
       window.removeEventListener('touchstart', resetIdleTimer);
       window.removeEventListener('mousedown', resetIdleTimer);
     };

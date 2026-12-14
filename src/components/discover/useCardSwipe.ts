@@ -411,6 +411,11 @@ export interface SwipeUiPatch {
   swipeDistance?: number;
 }
 
+/** Distance/stamps already update on the DOM; only direction changes need a page render. */
+export function swipeUiPatch(previous: SwipeDir | null, direction: SwipeDir, distance: number): SwipeUiPatch | null {
+  return previous === direction ? null : { swipeDirection: direction, swipeDistance: distance };
+}
+
 interface Options {
   /** The element that moves with the finger. */
   cardRef: React.RefObject<HTMLElement>;
@@ -644,12 +649,14 @@ export function useCardSwipe(options: Options) {
       setStamp(o.passStampRef?.current, dir === 'left' ? stampLook(dist, 'left', commit, armed.current) : null, pop);
       setPreviewProgress(previewEls.current, dist / commit);
 
-      // Coarse React updates: only when the direction flips or the distance
-      // moved meaningfully while the overlays can still change (< ~112px).
+      // The stamps and waiting card already track distance directly above.
+      // Publishing distance every 16px re-rendered the entire Discover page
+      // repeatedly during a drag, even though no React view uses that distance.
       const lp = lastPushed.current;
-      if (dir !== lp.dir || (Math.abs(dist - lp.dist) > 16 && Math.min(dist, lp.dist) < 112)) {
+      const patch = swipeUiPatch(lp.dir, dir, dist);
+      if (patch) {
         lastPushed.current = { dir, dist };
-        o.onUiChange({ swipeDirection: dir, swipeDistance: dist });
+        o.onUiChange(patch);
       }
     });
   };

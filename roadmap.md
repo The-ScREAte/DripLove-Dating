@@ -1,5 +1,12 @@
 # Roadmap
 
+## Discovery review and Android swipe performance
+- [x] Explain actual DripCheck and Circle injection/ranking behavior over 50 swipes
+- [x] Research fair reciprocal recommendations; propose improvements without implementing ranking changes
+- [x] Reduce repeated gesture renders and cancel accumulated idle image work; 80 targeted tests passed
+- [x] Verify desktop/mobile signed-out preview and compilation
+- [ ] Verify signed-in swiping on a real Android device — external authentication cannot provide a test session; native device required
+
 ## Native payment unlocking
 - [x] Show immediate progress while Apple/Google verify the purchase
 - [x] Synchronize confirmed premium access across the running app before celebrating
