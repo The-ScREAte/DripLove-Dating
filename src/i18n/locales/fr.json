@@ -1041,7 +1041,7 @@
     "termsLink": "Conditions d'utilisation",
     "privacyLink": "Politique de confidentialité",
     "legal": "En continuant, vous acceptez nos <terms>Conditions d'utilisation</terms> et notre <privacy>Politique de confidentialité</privacy>.",
-    "connectLink": "Connect"
+    "connectLink": "Contact"
   },
   "registration": {
     "title": "Créez votre profil",
@@ -1661,7 +1661,8 @@
       "privacy": "Politique de confidentialité",
       "community": "Règles de la communauté",
       "childSafety": "Protection de l'enfance",
-      "safetyTips": "Conseils de sécurité"
+      "safetyTips": "Conseils de sécurité",
+      "notificationPromises": "Promesses sur les notifications"
     }
   },
   "vibe": {

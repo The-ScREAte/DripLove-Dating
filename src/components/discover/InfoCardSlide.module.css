@@ -505,3 +505,16 @@
 .welcomeSub { max-width: 19em; color: rgba(255, 255, 255, 0.78); font-size: clamp(14px, 2vh, 16px); text-wrap: balance; }
 .welcomeMeta { margin: 2px 0 0; font-size: 13px; font-weight: 600; letter-spacing: 0.01em; color: rgba(255, 255, 255, 0.62); }
 @media (max-height: 660px) { .badgeSm { display: none; } }
+
+/* Details open: the photo shrinks to ~36% of the card, but the content padding above is sized for a full-height card, so the
+   card's text had no room left and spilled over the top bar, the dots and the caption (and its own "Break the ice" button
+   sat on top of the real one in the details). While the details are open the card is just its colour and artwork; its text,
+   chips and button are all in the details below. The landscape layout (photo beside the details) keeps the full height. */
+@media not all and (max-height: 480px) and (orientation: landscape) {
+  :global(.profile-info-layout.is-expanded) .body {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 120ms ease, visibility 0s linear 120ms;
+  }
+}

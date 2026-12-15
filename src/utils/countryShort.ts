@@ -1,5 +1,6 @@
 import { COUNTRY_DIAL_CODES } from './countryDialCodes';
 import { normalizeCountryCode } from './countryCode';
+import { formatCityName } from './profileFormat';
 
 // Short, internationally recognised country labels for places shown on profiles ("Accra, GH", "Austin, USA").
 // ISO 3166-1 alpha-2 codes, except the few countries people know by a longer acronym.
@@ -28,7 +29,7 @@ export function countryShort(country?: string | null): string {
   return DISPLAY_OVERRIDES[code] || code;
 }
 
-/** "City, COUNTRY" with the short country label. */
+/** "City, COUNTRY" with the short country label (the city is capitalised for display: "tema" -> "Tema"). */
 export function placeShort(city?: string | null, country?: string | null): string {
-  return [city?.trim(), countryShort(country)].filter(Boolean).join(', ');
+  return [formatCityName(city), countryShort(country)].filter(Boolean).join(', ');
 }

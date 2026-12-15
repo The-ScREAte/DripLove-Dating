@@ -120,7 +120,7 @@ import {
   type DeckMode,
 } from '@/services/deckV2';
 import { recordProfileView } from '@/utils/profileViews';
-import { nextRecoveryDelayMs, refillCooldownMs, shouldResyncSwipeCount, urgentRefillGapMs, RECOVERY_BASE_DELAY_MS } from './discover/swipePipeline';
+import { deckEndKnown, END_RECHECK_GAP_MS, nextRecoveryDelayMs, refillCooldownMs, shouldResyncSwipeCount, urgentRefillGapMs, RECOVERY_BASE_DELAY_MS } from './discover/swipePipeline';
 
 // How many lifetime swipes before an unverified user sees the "verify your
 // identity" prompt (shown once, ever - see verifyPromptStorage.ts). Set to 1
@@ -558,6 +558,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
   // Consecutive refills that brought nobody new (or failed). Drives the exponential back-off below so a drained
   // pool is not re-queried every few seconds forever.
   const refillEmptyStreakRef = useRef(0);
+  // When a background refill last found nobody new (0 = it found people). Lets the empty state show with no delay.
+  const deckEndConfirmedAtRef = useRef(0);
   const [hasCompletedInitialFetch, setHasCompletedInitialFetch] = useState(false);
   const hasCompletedInitialFetchRef = useRef(false);
   // Tells the sign-up hand-off screen (Index.tsx) the first tab has real content.
@@ -3193,6 +3195,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     // A manual refresh starts the back-off over: refills and recovery checks run at their normal pace again.
     refillEmptyStreakRef.current = 0;
     recoveryDelayRef.current = RECOVERY_BASE_DELAY_MS;
+    deckEndConfirmedAtRef.current = 0;
 
     // Reset deck state
     fetchSequenceRef.current += 1;
@@ -4529,6 +4532,11 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
   useBackClose(showFiltersModal, () => setShowFiltersModal(false), { escape: false });
   useBackClose(isOutOfSwipes, () => setIsOutOfSwipes(false), { escape: false });
   useBackClose(showMoreInfo, () => setShowMoreInfo(false), { escape: false });
+  // The tab stays mounted (display:none) when another tab is open: close the details so coming back shows the card, not
+  // a half-open panel, and so the back gesture above no longer belongs to a screen nobody can see.
+  useEffect(() => {
+    if (!isActiveTab) setShowMoreInfo(false);
+  }, [isActiveTab]);
 
   // Opening a card's full info counts as viewing that profile (the other person may get an anonymous
   // "someone viewed your profile" push - the server decides; see utils/profileViews).
@@ -4619,6 +4627,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
       if (fromServerDeck && refillChunk.length === 0) {
         refillEmptyStreakRef.current += 1;
+        deckEndConfirmedAtRef.current = Date.now();
         setEmptyStateMode('exhausted');
         if (!hasRemainingCards) setNoMoreProfiles(true);
         return;
@@ -4648,6 +4657,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
 
         if (refillChunk.length === 0) {
           refillEmptyStreakRef.current += 1;
+          deckEndConfirmedAtRef.current = Date.now();
           setEmptyStateMode('exhausted');
           // Nobody new anywhere and nothing left to swipe: now it really is
           // the end (the empty-state recovery keeps checking in the background).
@@ -4657,6 +4667,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       }
 
       refillEmptyStreakRef.current = 0; // somebody new arrived: back to the fast cadence
+      deckEndConfirmedAtRef.current = 0;
       setNoMoreProfiles(false);
       setEmptyStateMode('exhausted');
       if (premiumTrulyEmptyAfterRetry) setPremiumTrulyEmptyAfterRetry(false);
@@ -4806,7 +4817,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     }
     if (!hasCompletedInitialFetch || noMoreProfiles || isLoadingMore) return;
     if (isOutOfSwipes) return; // out of swipes: no point loading; resumes when the limit resets
-    if (emptyDeckRefillTriesRef.current >= 2) {
+    if (emptyDeckRefillTriesRef.current >= 2 || deckEndKnown(deckEndConfirmedAtRef.current, Date.now())) {
       setNoMoreProfiles(true);
       return;
     }
@@ -6002,8 +6013,15 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
       if (remainingProfiles <= URGENT_REFILL_AT && !isLoadingMore && !loadMoreInFlightRef.current && !isOutOfSwipesRef.current && hasCompletedInitialFetch && !noMoreProfiles) {
         const now = Date.now();
         // 1.5s apart while refills succeed; backs off (6s .. 60s) once they keep coming back empty.
-        const urgentGapMs = urgentRefillGapMs(refillEmptyStreakRef.current);
-        if (remainingProfiles === 0) {
+        // End already confirmed and only a few cards left: a quiet re-check every 10s (new people, returners, new likes).
+        const urgentGapMs = deckEndConfirmedAtRef.current > 0 ? END_RECHECK_GAP_MS : urgentRefillGapMs(refillEmptyStreakRef.current);
+        if (remainingProfiles === 0 && deckEndKnown(deckEndConfirmedAtRef.current, now)) {
+          // The refill that ran while cards were still on screen already found nobody new: show the answer now.
+          setTimeout(() => {
+            setEmptyStateMode('exhausted');
+            setNoMoreProfiles(true);
+          }, 0);
+        } else if (remainingProfiles === 0) {
           lastAutoRefillAttemptAtRef.current = now;
           setTimeout(() => {
             loadMoreMatches(false);

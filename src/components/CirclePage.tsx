@@ -52,6 +52,9 @@ import { getDetailImageUrl } from '@/utils/imageOptimizer';
 const SHOW_CIRCLE_UP_LIVE = false;
 
 const ROW_BATCH_SIZE = 4;
+// Two people cards fill the row exactly like the two category tiles below (.ci-grid: 24px sides, 11px gap), at every phone
+// width (phones; a tablet keeps cards at a sensible size); a third and fourth card wait off-screen in the scroller. Percentages resolve against the scroller's content box.
+const CIRCLE_CARD_W = 'w-[min(calc((100%_-_11px)/2),220px)]'; // (capped so a tablet does not stretch the photos)
 const PREMIUM_ROW_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const FREE_ROW_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -598,7 +601,7 @@ const RefillCard = ({
       </div>
     </>
   );
-  const className = "flex-shrink-0 w-40 h-60 rounded-2xl border border-pink-500/20 shadow-lg overflow-hidden relative text-left";
+  const className = `flex-shrink-0 ${CIRCLE_CARD_W} min-h-[15rem] rounded-2xl border border-pink-500/20 shadow-lg overflow-hidden relative text-left`;
   if (onClick) {
     return (
       <button type="button" onClick={onClick} className={className} style={{ scrollSnapAlign: 'start' }}>
@@ -685,15 +688,15 @@ const PeopleRow = ({
     <div className="mb-7">
       <h2 className="text-white font-semibold text-base px-6 mb-0.5">{title}</h2>
       {subtitle && <p className="text-white/40 text-xs px-6 mb-2">{subtitle}</p>}
-      <div className="flex gap-4 overflow-x-auto px-6 pt-1 pb-0 scrollbar-hide" style={{ scrollSnapType: 'x proximity', scrollPaddingLeft: 24 }}>
+      <div className="flex gap-[11px] overflow-x-auto px-6 pt-1 pb-0 scrollbar-hide" style={{ scrollSnapType: 'x proximity', scrollPaddingLeft: 24 }}>
         {items.map(({ p, interestIcons, percent, locked }, index) => (
           <button
             key={p.id}
             onClick={() => (locked ? onLockedTap?.() : onSelect(p))}
-            className="dl-soft-card flex-shrink-0 w-40 text-left rounded-2xl overflow-hidden p-0"
+            className={`dl-soft-card flex-shrink-0 ${CIRCLE_CARD_W} text-left rounded-2xl overflow-hidden p-0`}
             style={{ scrollSnapAlign: 'start' }}
           >
-            <div className="relative w-40 h-48 bg-white/5">
+            <div className="relative w-full aspect-[5/6] bg-white/5">
               {locked ? (
                 // Locked = the real photo (the small thumbnail), blurred well past recognition, over the
                 // brand gradient (which shows until it loads, or if there is no photo). Age and country stay
@@ -2284,9 +2287,9 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
       return (
         <div className="mb-7" aria-busy="true">
           <h2 className="text-white font-semibold text-base px-6 mb-3">{title}</h2>
-          <div className="flex gap-3 overflow-hidden px-6">
+          <div className="flex gap-[11px] overflow-hidden px-6">
             {[0, 1].map((i) => (
-              <div key={i} className="dl-skeleton h-[248px] w-[164px] shrink-0 rounded-3xl" />
+              <div key={i} className={`dl-skeleton h-[248px] ${CIRCLE_CARD_W} shrink-0 rounded-2xl`} />
             ))}
           </div>
         </div>
@@ -2590,9 +2593,9 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
             {[0, 1].map((row) => (
               <div key={row}>
                 <div className="dl-skeleton mb-3 h-5 w-40" />
-                <div className="flex gap-3 overflow-hidden">
+                <div className="flex gap-[11px] overflow-hidden">
                   {[0, 1, 2].map((card) => (
-                    <div key={card} className="dl-skeleton h-[250px] w-40 shrink-0 rounded-2xl" />
+                    <div key={card} className={`dl-skeleton h-[250px] ${CIRCLE_CARD_W} shrink-0 rounded-2xl`} />
                   ))}
                 </div>
               </div>

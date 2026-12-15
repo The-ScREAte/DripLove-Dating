@@ -213,18 +213,39 @@ public class CustomFirebaseMessagingService extends FirebaseMessagingService {
     // null (never throws) on any network/decode failure, so a bad URL just
     // means no avatar rather than a dropped notification.
     private Bitmap downloadAndRoundBitmap(String imageUrl, boolean active) {
+        HttpURLConnection connection = null;
         try {
             URL url = new URL(imageUrl);
-            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            connection = (HttpURLConnection) url.openConnection();
             connection.setConnectTimeout(5000);
             connection.setReadTimeout(5000);
             connection.setDoInput(true);
             connection.connect();
 
-            InputStream input = connection.getInputStream();
-            Bitmap source = BitmapFactory.decodeStream(input);
-            input.close();
-            connection.disconnect();
+            // Read at most 6 MB, then decode a DOWNSAMPLED copy (never the full-size bitmap): a notification avatar
+            // is shown at ~100 px, so a huge photo must not be able to exhaust memory in this background thread.
+            byte[] bytes;
+            try (InputStream input = connection.getInputStream()) {
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int total = 0;
+                int n;
+                while ((n = input.read(buf)) != -1) {
+                    total += n;
+                    if (total > 6 * 1024 * 1024) return null;
+                    out.write(buf, 0, n);
+                }
+                bytes = out.toByteArray();
+            }
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            int sample = 1;
+            while (Math.min(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 256) sample *= 2;
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            Bitmap source = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
 
             if (source == null) return null;
 
@@ -243,9 +264,12 @@ public class CustomFirebaseMessagingService extends FirebaseMessagingService {
 
             decorateAvatar(rounded, size, active);
             return rounded;
-        } catch (Exception e) {
+        } catch (Throwable e) {
+            // Throwable on purpose: an OutOfMemoryError here must mean "no avatar", never a dead process.
             android.util.Log.w(TAG, "Failed to download/round notification avatar: " + e.getMessage());
             return null;
+        } finally {
+            if (connection != null) connection.disconnect();
         }
     }
 

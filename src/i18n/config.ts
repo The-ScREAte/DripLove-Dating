@@ -11,6 +11,7 @@ import zh from './locales/zh.json';
 import sw from './locales/sw.json';
 import pt from './locales/pt.json';
 import ar from './locales/ar.json';
+import { applyDocumentLanguage } from './direction';
 
 // Language resources
 const resources = {
@@ -48,6 +49,10 @@ const getDefaultLanguage = (): string => {
   return 'en';
 };
 
+// Mirror the layout (dir) and declare the language (lang) on <html> for every
+// language change, including the initial one.
+i18n.on('languageChanged', (lng) => applyDocumentLanguage(lng));
+
 i18n
   .use(LanguageDetector)
   .use(initReactI18next)
@@ -66,6 +71,8 @@ i18n
       lookupLocalStorage: 'i18nextLng',
     },
   });
+
+applyDocumentLanguage(i18n.language);
 
 export default i18n;
 

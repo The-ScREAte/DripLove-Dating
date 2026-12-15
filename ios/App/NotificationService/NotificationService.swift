@@ -1,4 +1,5 @@
 import UIKit
+import ImageIO
 import UserNotifications
 
 // Downloads the sender's photo (see `imageUrl` in the FCM data payload, resolved server-side in
@@ -42,10 +43,19 @@ class NotificationService: UNNotificationServiceExtension {
 
     private func downloadAvatar(from url: URL, active: Bool, completion: @escaping (UNNotificationAttachment?) -> Void) {
         let task = URLSession.shared.dataTask(with: url) { data, _, error in
-            guard let data = data, error == nil, let photo = UIImage(data: data) else {
+            // Decode a DOWNSAMPLED copy (never the full-size image): this extension has a tight memory limit.
+            guard let data = data, error == nil, data.count <= 6 * 1024 * 1024,
+                  let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                      kCGImageSourceCreateThumbnailFromImageAlways: true,
+                      kCGImageSourceCreateThumbnailWithTransform: true,
+                      kCGImageSourceShouldCacheImmediately: true,
+                      kCGImageSourceThumbnailMaxPixelSize: 512
+                  ] as CFDictionary) else {
                 completion(nil)
                 return
             }
+            let photo = UIImage(cgImage: thumb)
             let composed = NotificationService.compose(photo: photo, active: active)
             guard let png = composed.pngData() else {
                 completion(nil)

@@ -269,7 +269,7 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onAbout, onTerms, onPriva
           height="128"
         />
         <h1
-          className="font-brush font-bold text-white text-center break-words px-2 leading-tight"
+          className="font-brush font-bold text-white text-center text-balance break-words px-2 leading-tight"
           style={{ fontSize: 'clamp(22px, 6.2vw, 30px)' }}
         >
           {t('welcome.tagline')}
@@ -347,7 +347,7 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onAbout, onTerms, onPriva
           paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)',
         }}
       >
-        <p className="m-0 max-w-[320px] text-center text-xs leading-relaxed text-white/80">
+        <p className="m-0 max-w-[320px] text-center text-balance text-xs leading-relaxed text-white/80">
           <Trans
             i18nKey="welcome.legal"
             components={{

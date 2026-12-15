@@ -44,15 +44,15 @@
     "welcomeBack": "Willkommen zurück!",
     "createAccount": "Konto erstellen",
     "resetPassword": "Passwort zurücksetzen",
-    "checkEmail": "Überprüfen Sie Ihre E-Mail für den Bestätigungslink",
-    "emailSent": "Wir haben einen Link zum Zurücksetzen an Ihre E-Mail gesendet",
+    "checkEmail": "Überprüfe dein Postfach auf den Bestätigungslink",
+    "emailSent": "Wir haben einen Link zum Zurücksetzen an deine E-Mail gesendet",
     "backToLogin": "Zurück zur Anmeldung",
     "backToSignIn": "Zurück zur Anmeldung",
     "orContinueWith": "Oder fortfahren mit",
     "openingGoogleSignIn": "Google-Anmeldung wird geöffnet...",
-    "accountExists": "Ein Konto mit dieser E-Mail existiert bereits. Bitte melden Sie sich an.",
+    "accountExists": "Ein Konto mit dieser E-Mail existiert bereits. Bitte melde dich an.",
     "errors": {
-      "invalidEmail": "Bitte geben Sie eine gültige E-Mail-Adresse ein",
+      "invalidEmail": "Bitte gib eine gültige E-Mail-Adresse ein",
       "passwordTooShort": "Das Passwort muss mindestens 6 Zeichen lang sein",
       "passwordsDontMatch": "Passwörter stimmen nicht überein",
       "signInFailed": "Anmeldung fehlgeschlagen",
@@ -61,29 +61,29 @@
       "googleSignInFailed": "Anmeldung mit Google fehlgeschlagen",
       "emailRequired": "E-Mail ist erforderlich",
       "passwordRequired": "Passwort ist erforderlich",
-      "confirmPasswordRequired": "Bitte bestätigen Sie Ihr Passwort"
+      "confirmPasswordRequired": "Bitte bestätige dein Passwort"
     },
     "sendResetEmail": "Zurücksetzen-E-Mail senden",
     "sendingResetEmail": "Sende Zurücksetzen-E-Mail...",
-    "enterEmailForReset": "Geben Sie Ihre E-Mail-Adresse ein, um Anweisungen zum Zurücksetzen zu erhalten",
-    "enterYourEmail": "Geben Sie Ihre E-Mail ein",
-    "enterYourPassword": "Geben Sie Ihr Passwort ein",
-    "confirmYourPassword": "Bestätigen Sie Ihr Passwort",
+    "enterEmailForReset": "Gib deine E-Mail-Adresse ein, um Anweisungen zum Zurücksetzen zu erhalten",
+    "enterYourEmail": "Gib deine E-Mail ein",
+    "enterYourPassword": "Gib dein Passwort ein",
+    "confirmYourPassword": "Bestätige dein Passwort",
     "processing": "Verarbeitung...",
     "connecting": "Verbindung...",
     "continueWithGoogle": "Mit Google fortfahren",
     "continueWithApple": "Mit Apple fortfahren",
     "signInWithEmail": "Mit E-Mail anmelden",
-    "joinDripLoveToday": "Treten Sie DripLove heute bei",
-    "accountAlreadyExists": "Ein Konto mit dieser E-Mail existiert bereits. Bitte melden Sie sich an.",
+    "joinDripLoveToday": "Werde heute Teil von DripLove",
+    "accountAlreadyExists": "Ein Konto mit dieser E-Mail existiert bereits. Bitte melde dich an.",
     "registrationFailed": "Registrierung fehlgeschlagen",
     "loginError": "Anmeldefehler",
     "registrationError": "Registrierungsfehler",
-    "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten. Bitte versuchen Sie es erneut.",
+    "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten. Bitte versuche es erneut.",
     "accountBlocked": "Konto gesperrt",
-    "accountBlockedDesc": "Ihr Konto wurde gesperrt.",
+    "accountBlockedDesc": "Dein Konto wurde gesperrt.",
     "accountOnHold": "Konto zurückgestellt",
-    "accountOnHoldDesc": "Ihr Konto ist zurückgestellt. Bitte kontaktieren Sie den Support.",
+    "accountOnHoldDesc": "Dein Konto ist zurückgestellt. Bitte kontaktiere den Support.",
     "authenticationCancelled": "Authentifizierung abgebrochen",
     "googleSignInCancelled": "Google-Anmeldung wurde abgebrochen.",
     "authenticationError": "Authentifizierungsfehler",
@@ -1033,15 +1033,15 @@
     "unavailable": "Das Profil dieses Benutzers ist nicht verfügbar oder wurde entfernt."
   },
   "welcome": {
-    "tagline": "Spüren Sie den Funken. Verlieben Sie sich",
+    "tagline": "Spür den Funken. Verlieb dich.",
     "subtitle": "Echte Vibes. Echte Menschen. Echte Liebe.",
     "getStarted": "Loslegen",
-    "joinThousands": "Schließen Sie sich Tausenden an, die die Liebe über Kontinente hinweg finden",
+    "joinThousands": "Schließ dich Tausenden an, die die Liebe über Kontinente hinweg finden",
     "aboutLink": "Über DripLove",
     "termsLink": "Nutzungsbedingungen",
     "privacyLink": "Datenschutzrichtlinie",
-    "legal": "Wenn du fortfährst, stimmst du unseren <terms>Nutzungsbedingungen</terms> und unserer <privacy>Datenschutzerklärung</privacy> zu.",
-    "connectLink": "Connect"
+    "legal": "Mit deinem Fortfahren akzeptierst du unsere <terms>Nutzungsbedingungen</terms> und <privacy>Datenschutzerklärung</privacy>.",
+    "connectLink": "Kontakt"
   },
   "aboutUs": {
     "sections": {
@@ -1054,7 +1054,7 @@
       },
       "safety": {
         "title": "Sicherheit und Schutz",
-        "intro": "Ihre Sicherheit hat für uns höchste Priorität. DripLove implementiert umfassende Sicherheitsmaßnahmen einschließlich:",
+        "intro": "Deine Sicherheit hat für uns höchste Priorität. DripLove implementiert umfassende Sicherheitsmaßnahmen einschließlich:",
         "points": [
           "Profilverifizierungssysteme",
           "Erweiterte Melde- und Blockierungsfunktionen",
@@ -1296,8 +1296,8 @@
   "termsAcceptance": {
     "title": "Geschäftsbedingungen",
     "cardTitle": "Geschäftsbedingungen",
-    "cardDescription": "Bitte lesen und akzeptieren Sie unsere Geschäftsbedingungen, um unseren Service weiterhin nutzen zu können",
-    "subtitle": "Bitte lesen und akzeptieren Sie unsere Bedingungen",
+    "cardDescription": "Bitte lies und akzeptiere unsere Geschäftsbedingungen, um unseren Service weiterhin nutzen zu können",
+    "subtitle": "Bitte lies und akzeptiere unsere Bedingungen",
     "iAgree": "Ich stimme den",
     "termsOfService": "Nutzungsbedingungen",
     "and": "und",
@@ -1307,11 +1307,11 @@
     "decline": "Ablehnen",
     "processing": "Wird verarbeitet...",
     "agreementText": "Ich habe die oben genannten Geschäftsbedingungen gelesen und verstanden. Ich stimme zu, alle Bedingungen einzuhalten und erkenne an, dass die Verletzung dieser Bedingungen zur Sperrung oder Kündigung des Kontos führen kann. Ich bin mindestens 18 Jahre alt und rechtlich in der Lage, diese Vereinbarung abzuschließen.",
-    "acknowledgment": "Durch Klicken auf \"Bedingungen Akzeptieren & Fortfahren\" bestätigen Sie, dass Sie diese Geschäftsbedingungen gelesen, verstanden und akzeptiert haben.",
+    "acknowledgment": "Durch Klicken auf \"Bedingungen Akzeptieren & Fortfahren\" bestätigst du, dass du diese Geschäftsbedingungen gelesen, verstanden und akzeptiert haben.",
     "termsAccepted": "Bedingungen Akzeptiert",
-    "thankYou": "Vielen Dank für die Annahme unserer Nutzungsbedingungen. Sie können nun unsere Plattform nutzen.",
+    "thankYou": "Vielen Dank für die Annahme unserer Nutzungsbedingungen. Du kannst nun unsere Plattform nutzen.",
     "error": "Fehler",
-    "failedToSave": "Ihre Zustimmung konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."
+    "failedToSave": "Deine Zustimmung konnte nicht gespeichert werden. Bitte versuche es erneut."
   },
   "match": {
     "itsAMatch": "Es ist ein Match! 🎉",
@@ -1661,7 +1661,8 @@
       "privacy": "Datenschutzerklärung",
       "community": "Community-Richtlinien",
       "childSafety": "Kinderschutz",
-      "safetyTips": "Sicherheitstipps"
+      "safetyTips": "Sicherheitstipps",
+      "notificationPromises": "Versprechen zu Benachrichtigungen"
     }
   },
   "vibe": {

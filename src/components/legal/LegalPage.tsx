@@ -79,7 +79,7 @@ export const LegalPage = ({ title, updated, intro, onBack, contents = false, chi
       }}
     >
       <header
-        className="sticky top-0 z-10 border-b border-white/10 bg-black/95"
+        className="sticky top-0 z-10 border-b border-white/10 bg-black"
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-1 px-3">
@@ -89,7 +89,7 @@ export const LegalPage = ({ title, updated, intro, onBack, contents = false, chi
             aria-label={t('common.back')}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 active:bg-white/15"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft className="h-5 w-5 rtl:rotate-180" />
           </button>
           <span className="truncate text-[15px] font-semibold text-white">{title}</span>
         </div>
@@ -103,7 +103,6 @@ export const LegalPage = ({ title, updated, intro, onBack, contents = false, chi
         {toc.length > 0 && (
           <details
             className="group mt-8 rounded-xl border border-white/10 bg-white/[0.03]"
-            open={toc.length <= 8}
           >
             <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between px-4 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-neutral-400 [&::-webkit-details-marker]:hidden">
               {t('legal.contents', 'Contents')}
@@ -116,7 +115,7 @@ export const LegalPage = ({ title, updated, intro, onBack, contents = false, chi
                     <button
                       type="button"
                       onClick={() => jumpTo(item.id)}
-                      className="min-h-[36px] w-full py-1.5 text-left text-[14px] leading-snug text-neutral-300 transition-colors hover:text-pink-400 active:text-pink-400"
+                      className="min-h-[36px] w-full py-1.5 text-start text-[14px] leading-snug text-neutral-300 transition-colors hover:text-pink-400 active:text-pink-400"
                     >
                       {item.label}
                     </button>
@@ -127,7 +126,9 @@ export const LegalPage = ({ title, updated, intro, onBack, contents = false, chi
           </details>
         )}
 
-        <div ref={bodyRef} className="mt-10 space-y-10 break-words">
+        {/* The legal bodies are English-only for now: keep them left-to-right (and lang=en) under an RTL interface language so
+            periods and section numbers stay on the correct side. Remove dir/lang when the bodies are translated. */}
+        <div ref={bodyRef} dir="ltr" lang="en" className="mt-10 space-y-10 break-words">
           {children}
         </div>
 
@@ -139,7 +140,7 @@ export const LegalPage = ({ title, updated, intro, onBack, contents = false, chi
               </Link>
             ))}
           </nav>
-          © {new Date().getFullYear()} {COMPANY.name}. All rights reserved.
+          <span dir="ltr" lang="en" className="block">© {new Date().getFullYear()} {COMPANY.name}. All rights reserved.</span>
         </footer>
       </main>
     </div>
@@ -193,7 +194,7 @@ export const LegalPart = ({
 );
 
 export const LegalList = ({ items }: { items: React.ReactNode[] }) => (
-  <ul className="list-disc space-y-2 pl-5 marker:text-pink-500/70">
+  <ul className="list-disc space-y-2 ps-5 marker:text-pink-500/70">
     {items.map((item, i) => (
       <li key={i}>{item}</li>
     ))}

@@ -33,3 +33,11 @@ export function writeOwnPhotos(userId: string | null | undefined, photos: OwnPho
     // storage full / unavailable - the live query still works
   }
 }
+
+/**
+ * "No photos uploaded yet" is only true once the photo list has really been read (the live query answered, or this device
+ * already held a copy). Before that an empty list just means "not loaded", and the message would flash on every first visit.
+ */
+export function shouldShowNoPhotosMessage(photoCount: number, loaded: boolean): boolean {
+  return loaded && photoCount === 0;
+}

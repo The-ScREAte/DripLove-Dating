@@ -1202,7 +1202,8 @@
       "privacy": "Política de privacidad",
       "community": "Normas de la comunidad",
       "childSafety": "Seguridad infantil",
-      "safetyTips": "Consejos de seguridad"
+      "safetyTips": "Consejos de seguridad",
+      "notificationPromises": "Promesas sobre notificaciones"
     }
   },
   "errors": {

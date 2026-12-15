@@ -68,7 +68,7 @@ const GlobalLanguageSelector: React.FC<GlobalLanguageSelectorProps> = ({
             <span className="uppercase">{currentLang.code}</span>
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-40">
+        <DropdownMenuContent align="end" collisionPadding={16} className="w-40">
           {languages.map((language) => (
             <DropdownMenuItem
               key={language.code}
@@ -79,7 +79,7 @@ const GlobalLanguageSelector: React.FC<GlobalLanguageSelectorProps> = ({
             >
               <span className="uppercase">{language.code}</span>
               {currentLanguage === language.code && (
-                <span className="ml-auto text-pink-400">✓</span>
+                <span className="ms-auto text-pink-400">✓</span>
               )}
             </DropdownMenuItem>
           ))}
@@ -107,7 +107,7 @@ const GlobalLanguageSelector: React.FC<GlobalLanguageSelectorProps> = ({
           >
             <span className="uppercase text-[10px]">{language.code}</span>
             {currentLanguage === language.code && (
-              <span className="ml-auto text-pink-400">✓</span>
+              <span className="ms-auto text-pink-400">✓</span>
             )}
           </DropdownMenuItem>
         ))}

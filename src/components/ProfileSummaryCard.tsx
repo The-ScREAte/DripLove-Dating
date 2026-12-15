@@ -18,6 +18,8 @@ const ProfileSummaryCard = ({ currentUser }: ProfileSummaryCardProps) => {
     activeChats: 0,
     totalLikes: 0
   });
+  // Until the first answer arrives the numbers are unknown, not zero: show a quiet placeholder instead of "0 0 0".
+  const [statsLoaded, setStatsLoaded] = useState(false);
 
   useEffect(() => {
     if (currentUser?.id) {
@@ -145,6 +147,7 @@ const ProfileSummaryCard = ({ currentUser }: ProfileSummaryCardProps) => {
       };
 
       setStats(finalStats);
+      setStatsLoaded(true);
     } catch (error) {
       // Set stats to 0 on error to avoid showing stale data
       setStats({
@@ -152,6 +155,7 @@ const ProfileSummaryCard = ({ currentUser }: ProfileSummaryCardProps) => {
         activeChats: 0,
         totalLikes: 0
       });
+      setStatsLoaded(true);
     }
   };
 
@@ -161,17 +165,17 @@ const ProfileSummaryCard = ({ currentUser }: ProfileSummaryCardProps) => {
         <CardContent className="px-4 py-3">
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="space-y-0.5">
-              <div className="text-lg font-semibold text-pink-300">{stats.totalMatches}</div>
+              <div className="text-lg font-semibold text-pink-300">{statsLoaded ? stats.totalMatches : <span className="dl-skeleton inline-block h-5 w-6 rounded align-middle" aria-hidden="true" />}</div>
               <p className="text-[10.5px] leading-tight text-white/60 whitespace-nowrap">{t('profile.totalMatches')}</p>
             </div>
 
             <div className="space-y-0.5">
-              <div className="text-lg font-semibold text-purple-300">{stats.activeChats}</div>
+              <div className="text-lg font-semibold text-purple-300">{statsLoaded ? stats.activeChats : <span className="dl-skeleton inline-block h-5 w-6 rounded align-middle" aria-hidden="true" />}</div>
               <p className="text-[10.5px] leading-tight text-white/60 whitespace-nowrap">{t('profile.activeChats')}</p>
             </div>
 
             <div className="space-y-0.5">
-              <div className="text-lg font-semibold text-sky-300">{stats.totalLikes}</div>
+              <div className="text-lg font-semibold text-sky-300">{statsLoaded ? stats.totalLikes : <span className="dl-skeleton inline-block h-5 w-6 rounded align-middle" aria-hidden="true" />}</div>
               <p className="text-[10.5px] leading-tight text-white/60 whitespace-nowrap">{t('profile.likesGiven')}</p>
             </div>
           </div>

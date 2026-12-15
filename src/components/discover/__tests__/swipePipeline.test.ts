@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextRecoveryDelayMs, refillCooldownMs, shouldPrefetch, shouldResyncSwipeCount, urgentRefillGapMs } from '../swipePipeline';
+import { deckEndKnown, END_CONFIRM_TTL_MS, nextRecoveryDelayMs, refillCooldownMs, shouldPrefetch, shouldResyncSwipeCount, urgentRefillGapMs } from '../swipePipeline';
 
 describe('refill back-off', () => {
   it('starts at 6s and doubles per empty refill up to 60s', () => {
@@ -53,5 +53,13 @@ describe('prefetch gate', () => {
   it('resumes the moment the limit resets', () => {
     expect(shouldPrefetch({ ...ok, outOfSwipes: true })).toBe(false);
     expect(shouldPrefetch({ ...ok, outOfSwipes: false })).toBe(true);
+  });
+});
+
+describe('deck end learned ahead of time', () => {
+  it('is known only shortly after a refill found nobody new', () => {
+    expect(deckEndKnown(0, 100_000)).toBe(false);
+    expect(deckEndKnown(100_000, 100_000 + END_CONFIRM_TTL_MS - 1)).toBe(true);
+    expect(deckEndKnown(100_000, 100_000 + END_CONFIRM_TTL_MS)).toBe(false);
   });
 });

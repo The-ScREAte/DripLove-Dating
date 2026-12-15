@@ -32,7 +32,7 @@ import {
 import { SortableContext, horizontalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { uploadPhotoThumbnail, withThumbnailPaths, thumbnailUrlFor, isThumbnailKnownMissing, markThumbnailMissing } from '@/utils/photoThumbnails';
-import { readOwnPhotos, writeOwnPhotos } from '@/utils/ownPhotosCache';
+import { readOwnPhotos, shouldShowNoPhotosMessage, writeOwnPhotos } from '@/utils/ownPhotosCache';
 import { getFileHash } from '@/utils/fileHash';
 
 interface ImageManagementProps {
@@ -213,6 +213,8 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
   const { t } = useTranslation();
   // Seeded from this device's copy so the strip paints at once; fetchUserImages refreshes it.
   const [userImages, setUserImages] = useState<UserImage[]>(() => readOwnPhotos(currentUser?.id));
+  // False until the photo list has really been read: an empty list before that means "not loaded yet", not "no photos".
+  const [photosLoaded, setPhotosLoaded] = useState(() => readOwnPhotos(currentUser?.id).length > 0);
   // Tracks photo URLs whose <img> failed to load, so we can swap in a clean
   // placeholder instead of leaving the browser's own broken-image glyph
   // showing (a bare triangle icon with no context).
@@ -472,6 +474,7 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
         caption: img.caption ?? null,
       }));
       setUserImages(rows);
+      setPhotosLoaded(true);
       writeOwnPhotos(currentUser.id, rows.filter((r) => !!r.image_url));
     } catch (error) {
       console.error('Error fetching user images:', error);
@@ -966,7 +969,7 @@ const ImageManagement = ({ currentUser, profile, onProfileUpdate, isEditing = fa
           </SortableContext>
         </DndContext>
 
-        {userImages.length === 0 && (
+        {shouldShowNoPhotosMessage(userImages.length, photosLoaded) && (
           <div className="text-center py-8 text-white/60">
             <Upload className="w-12 h-12 mx-auto mb-4 text-white/50" />
             <p>No photos uploaded yet</p>

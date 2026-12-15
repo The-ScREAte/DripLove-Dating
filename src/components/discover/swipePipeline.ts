@@ -16,6 +16,15 @@ export const refillCooldownMs = (emptyStreak: number): number =>
 export const urgentRefillGapMs = (emptyStreak: number): number =>
   emptyStreak > 0 ? refillCooldownMs(emptyStreak) : URGENT_REFILL_GAP_MS;
 
+/**
+ * The end of the deck is learned BEFORE the person reaches it: a background refill that finds nobody new records the time.
+ * Reaching zero cards within this window shows the honest empty state at once (no loading flash, no second round trip).
+ */
+export const END_CONFIRM_TTL_MS = 45_000;
+/** With the end already confirmed and a few cards left, a quiet re-check this often picks up new people, returners and likes. */
+export const END_RECHECK_GAP_MS = 10_000;
+export const deckEndKnown = (confirmedAt: number, now: number): boolean => confirmedAt > 0 && now - confirmedAt < END_CONFIRM_TTL_MS;
+
 /** The "no more profiles" recovery check: 15s, doubling to a 120s ceiling. */
 export const RECOVERY_BASE_DELAY_MS = 15_000;
 export const RECOVERY_MAX_DELAY_MS = 120_000;
