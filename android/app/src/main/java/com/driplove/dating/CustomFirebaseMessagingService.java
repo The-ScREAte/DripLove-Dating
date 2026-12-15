@@ -197,8 +197,9 @@ public class CustomFirebaseMessagingService extends FirebaseMessagingService {
         String imageUrl = data != null ? data.get("imageUrl") : null;
         if (imageUrl != null && !imageUrl.isEmpty()) {
             final String finalTag = tag;
+            final boolean avatarActive = data != null && "1".equals(data.get("avatarActive"));
             new Thread(() -> {
-                Bitmap avatar = downloadAndRoundBitmap(imageUrl);
+                Bitmap avatar = downloadAndRoundBitmap(imageUrl, avatarActive);
                 if (avatar != null) {
                     notificationBuilder.setLargeIcon(avatar);
                     notificationManager.notify(finalTag, notificationId, notificationBuilder.build());
@@ -211,7 +212,7 @@ public class CustomFirebaseMessagingService extends FirebaseMessagingService {
     // every profile photo already displays elsewhere in the app. Returns
     // null (never throws) on any network/decode failure, so a bad URL just
     // means no avatar rather than a dropped notification.
-    private Bitmap downloadAndRoundBitmap(String imageUrl) {
+    private Bitmap downloadAndRoundBitmap(String imageUrl, boolean active) {
         try {
             URL url = new URL(imageUrl);
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
@@ -240,10 +241,42 @@ public class CustomFirebaseMessagingService extends FirebaseMessagingService {
             paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
             canvas.drawBitmap(squared, new Rect(0, 0, size, size), new Rect(0, 0, size, size), paint);
 
+            decorateAvatar(rounded, size, active);
             return rounded;
         } catch (Exception e) {
             android.util.Log.w(TAG, "Failed to download/round notification avatar: " + e.getMessage());
             return null;
+        }
+    }
+
+    // Round photo + the DripLove logo small at the lower right (white ring) + a green dot at the top left while that
+    // person is in the app right now. Drawn on top of the round photo, inside the same square bitmap. Never throws.
+    private void decorateAvatar(Bitmap avatar, int size, boolean active) {
+        try {
+            Canvas canvas = new Canvas(avatar);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            float logoD = size * 0.34f;
+            float ring = Math.max(2f, size * 0.025f);
+            float lx = size * 0.97f - logoD;          // lower right, just inside the square
+            float ly = size * 0.97f - logoD;
+            paint.setColor(0xFFFFFFFF);
+            canvas.drawCircle(lx + logoD / 2f, ly + logoD / 2f, logoD / 2f + ring, paint);
+            Bitmap logo = BitmapFactory.decodeResource(getResources(), R.drawable.notif_logo);
+            if (logo != null) {
+                Bitmap scaled = Bitmap.createScaledBitmap(logo, Math.round(logoD), Math.round(logoD), true);
+                canvas.drawBitmap(scaled, lx, ly, paint);
+            }
+            if (active) {
+                float dotD = size * 0.22f;
+                float cx = size * 0.03f + dotD / 2f + ring;    // top left
+                float cy = size * 0.03f + dotD / 2f + ring;
+                paint.setColor(0xFFFFFFFF);
+                canvas.drawCircle(cx, cy, dotD / 2f + ring, paint);
+                paint.setColor(0xFF22C55E);
+                canvas.drawCircle(cx, cy, dotD / 2f, paint);
+            }
+        } catch (Exception e) {
+            android.util.Log.w(TAG, "Failed to decorate notification avatar: " + e.getMessage());
         }
     }
 

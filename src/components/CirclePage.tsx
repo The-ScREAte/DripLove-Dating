@@ -1244,10 +1244,14 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
       // people already liked/passed/matched/blocked, archived accounts, and
       // anyone regardless of distance, so it promised far more real matches
       // than existed (e.g. one real account: tile said 114, real count was 0).
-      const [excluded, { userLat, userLon, hasCoords, maxDistanceKm, radiusDegrees }] = await Promise.all([
+      const [excluded, { userLat, userLon, hasCoords, maxDistanceKm, radiusDegrees }, storedRecommended, storedSimilar] = await Promise.all([
         fetchCircleExclusionIds(currentUser.id),
         Promise.resolve(getCircleDistanceParams(currentUser, isPremium)),
+        fetchStoredCircleBatch(currentUser.id, 'recommended'),
+        fetchStoredCircleBatch(currentUser.id, 'similar'),
       ]);
+      // People held by the Recommended / Similar rows never appear in a circle's own deck (see openCategory), so they are not counted either.
+      const reserved = new Set<string>([...(storedRecommended || []), ...(storedSimilar || [])]);
 
       // Counts run in the DATABASE now: the age window becomes a date-of-birth range and the
       // distance box stays a lat/lon box, and only a head count comes back. This used to download
@@ -1289,17 +1293,26 @@ const CirclePage = ({ currentUser, isPremium, deepLinkProfileId, onDeepLinkConsu
           headCount = head.count;
         }
         const needsCircle = applyRadius && hasCoords;
-        if (!needsCircle) return headCount;
         if (headCount === 0) return 0;
-        if (headCount > EXACT_RADIUS_REFINE_MAX) return Math.floor(headCount * (Math.PI / 4));
+        // Big circles: the cheap head count (the box is scaled by pi/4, which errs low).
+        if (headCount > EXACT_RADIUS_REFINE_MAX) return needsCircle ? Math.floor(headCount * (Math.PI / 4)) : headCount;
+        // Small circles are counted EXACTLY the way the opened circle shows them: not held by the Recommended / Similar rows, inside the
+        // real distance, and with an approved photo. Otherwise a tile said "2" and opened to "No one here yet".
+        const fallback = needsCircle ? Math.floor(headCount * (Math.PI / 4)) : headCount;
         const { data, error } = await withFilters(supabase.from('profiles').select('id, latitude, longitude'));
-        if (error || !data) return Math.floor(headCount * (Math.PI / 4));
-        return (data as { id: string; latitude: number | null; longitude: number | null }[]).filter((profile) => {
-          // exclusions too big for the URL were not applied by the query: apply them here
+        if (error || !data) return fallback;
+        const rows = (data as { id: string; latitude: number | null; longitude: number | null }[]).filter((profile) => {
           if (bigExclusions && excluded.has(profile.id)) return false;
-          if (typeof profile.latitude !== 'number' || typeof profile.longitude !== 'number') return true;
+          if (reserved.has(profile.id)) return false;
+          if (!needsCircle || typeof profile.latitude !== 'number' || typeof profile.longitude !== 'number') return true;
           return calculateDistance(userLat as number, userLon as number, profile.latitude, profile.longitude) <= maxDistanceKm;
-        }).length;
+        });
+        if (rows.length === 0) return 0;
+        const { data: photoRows, error: photoError } = await supabase.from('user_images').select('user_id')
+          .in('user_id', rows.map((r) => r.id)).eq('is_approved', true).neq('image_order', -1);
+        if (photoError || !photoRows) return rows.length;
+        const withPhoto = new Set((photoRows as { user_id: string }[]).map((r) => r.user_id));
+        return rows.filter((r) => withPhoto.has(r.id)).length;
       };
 
       const countFor = async (filter?: CategoryFilter): Promise<number> => {

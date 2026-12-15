@@ -98,6 +98,9 @@ export const resolveNotificationRoute = (
   // A smart suggestion: Premium -> that profile (sent as open_circle_profile); free -> the locked teaser
   if (data?.action === 'open_suggestion' && data?.suggestionId) return `/?tab=dripcheck&suggestion=${data.suggestionId}`;
   if (data?.action === 'open_games') return '/games';
+  // Offer pushes: the Premium page / the invite card (lives on the Profile tab) instead of dropping on Discover
+  if (data?.action === 'open_premium') return '/?tab=dripcheck&premium_offer=1';
+  if (data?.action === 'open_invite') return '/?tab=profile';
   if (data?.action === 'open_circle_profile' && data?.profileId) {
     return `/?tab=circle&circleUserId=${data.profileId}`;
   }

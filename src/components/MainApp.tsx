@@ -1613,6 +1613,15 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
         handleTabChange('dripcheck');
         return;
       }
+      if (action === 'open_premium') {
+        handleTabChange('dripcheck');
+        requestPopup('premium-upgrade', {});
+        return;
+      }
+      if (action === 'open_invite') {
+        handleTabChange('profile');
+        return;
+      }
       if (action === 'open_games') {
         // /games is its own top-level route, not a tab on "/" - a tab switch
         // here would do nothing, since the app isn't even on "/" once this
@@ -1687,6 +1696,20 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
     });
     return () => setNotificationNavHandler(null);
   }, [handleTabChange, navigate]);
+
+  // A Premium-offer push opened cold: the route carries ?premium_offer=1 (the in-app tap is handled by the nav handler above).
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('premium_offer') !== '1') return;
+      params.delete('premium_offer');
+      const qs = params.toString();
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+      requestPopup('premium-upgrade', {});
+    } catch {
+      // ignore
+    }
+  }, []);
 
   // Open a smart suggestion: Premium -> that person's profile in Circle; free -> the Premium page with a teaser
   // (what they have in common, never who). The server decides which (get_smart_suggestion).

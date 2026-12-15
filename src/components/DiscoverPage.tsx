@@ -14,6 +14,7 @@
  * - Cache-first strategy: Instant display from cache, then background refresh
  */
 
+import { mixArchived } from './discover/mixArchived';
 import { useMemberTier } from '@/hooks/useGoldMember';
 import { FREE_SWIPES, FREE_UNDOS, SILVER_SWIPES, SILVER_UNDOS } from '@/constants/premiumPlans';
 import OutOfSwipesCard from '@/components/discover/OutOfSwipesCard';
@@ -2501,7 +2502,7 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
         distanceMap,
         `${shuffleSeed}${seedSuffix}`
       );
-      return [...weightedActive, ...archivedMixin];
+      return mixArchived(weightedActive, archivedMixin);
     };
 
     if (savedOrderValid) {

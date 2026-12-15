@@ -37,6 +37,8 @@ describe('where a notification tap goes', () => {
     expect(resolveNotificationRoute('message', { action: 'open_boost', chatId: 'x' })).toBe('/?tab=dripcheck&boost=1');
     expect(resolveNotificationRoute('system', { action: 'open_circle_profile', profileId: 'p' })).toBe('/?tab=circle&circleUserId=p');
     expect(resolveNotificationRoute('system', { action: 'open_games' })).toBe('/games');
+    expect(resolveNotificationRoute('system', { action: 'open_premium' })).toBe('/?tab=dripcheck&premium_offer=1');
+    expect(resolveNotificationRoute('system', { action: 'open_invite' })).toBe('/?tab=profile');
   });
   it('sends a free smart suggestion to the locked teaser, a Premium one to the profile', () => {
     expect(resolveNotificationRoute('system', { action: 'open_suggestion', suggestionId: 's1' })).toBe('/?tab=dripcheck&suggestion=s1');

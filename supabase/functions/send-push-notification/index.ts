@@ -476,10 +476,18 @@ serve(async (req) => {
     // the native notification's rounded avatar, same way every other client
     // already gets a person's photo from `user_images`.
     let resolvedImageUrl: string | undefined
-    const senderId = (data as Record<string, unknown>).senderId
+    let senderActiveNow = false
+    const dataRecord = data as Record<string, unknown>
+    // Who the push is "from": an explicit senderId, or - for the picks and suggestions that name a person - the profile they point to.
+    const profileRef = dataRecord.profileId
+    const senderId = typeof dataRecord.senderId === 'string' && dataRecord.senderId
+      ? dataRecord.senderId
+      : (category === 'recommendation' || kind === 'smart_suggestion' || kind === 'recommended') && typeof profileRef === 'string'
+        ? profileRef
+        : undefined
     // Never for likes: who liked you is a Premium feature, so a like push must
     // not show the liker's photo (older app versions still send senderId).
-    if (kind !== 'like' && !gate?.discreet && typeof senderId === 'string' && senderId) {
+    if (kind !== 'like' && !gate?.discreet && senderId) {
       const { data: senderImage } = await supabase
         .from('user_images')
         .select('image_url')
@@ -490,9 +498,18 @@ serve(async (req) => {
         .limit(1)
         .maybeSingle()
       resolvedImageUrl = senderImage?.image_url
+      // A green dot on the avatar while that person is in the app right now (active in the last 5 minutes).
+      if (resolvedImageUrl) {
+        try {
+          const { data: lastActive } = await supabase.rpc('user_last_active_at', { p_user_id: senderId })
+          senderActiveNow = typeof lastActive === 'string' && Date.now() - new Date(lastActive).getTime() < 5 * 60 * 1000
+        } catch {
+          senderActiveNow = false
+        }
+      }
     }
     const rawNotificationData = {
-      ...(resolvedImageUrl ? { ...data, imageUrl: resolvedImageUrl } : data),
+      ...(resolvedImageUrl ? { ...data, imageUrl: resolvedImageUrl, ...(senderActiveNow ? { avatarActive: '1' } : {}) } : data),
       // Lets the app record the tap (mark_notification_opened).
       notificationId: reminderOf ?? notificationId,
     }
