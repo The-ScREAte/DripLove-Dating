@@ -5,7 +5,7 @@
       "destination": "/.well-known/apple-app-site-association.json"
     },
     {
-      "source": "!/.well-known/**",
+      "source": "!/{.well-known/**,get,get/**}",
       "destination": "/index.html"
     }
   ],
