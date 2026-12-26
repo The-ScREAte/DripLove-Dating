@@ -133,15 +133,23 @@ const StatsCard: React.FC<StatsCardProps> = ({ stats }) => {
 
       <CardContent className="pt-0">
         <div className="grid grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-12 gap-1.5 md:gap-2">
-          <div className="flex flex-col items-center p-1.5 bg-blue-50 rounded">
+          {/* Signups ever includes accounts later deleted, so it is bigger than the profiles that exist today
+              (what the Users tab counts). */}
+          <div
+            className="flex flex-col items-center p-1.5 bg-blue-50 rounded"
+            title="Every account ever created, including ones deleted since - so it is higher than the Users tab, which counts profiles that exist today."
+          >
             <Users className="w-3 h-3 text-blue-600 mb-0.5" />
             <span className="text-sm font-bold text-blue-600">{fmt(stats.total_users_ever ?? stats.total_users)}</span>
-            <span className="text-[10px] text-gray-600">All Time Users</span>
+            <span className="text-[10px] text-gray-600">Signups Ever</span>
           </div>
-           <div className="flex flex-col items-center p-1.5 bg-teal-50 rounded">
+           <div
+            className="flex flex-col items-center p-1.5 bg-teal-50 rounded"
+            title="Members who opened the app in the last 30 days (new members count from signup)"
+          >
             <Calendar className="w-3 h-3 text-teal-600 mb-0.5" />
             <span className="text-sm font-bold text-teal-600">{fmt(stats.active_users_30_days)}</span>
-            <span className="text-[10px] text-gray-600">Current Users</span>
+            <span className="text-[10px] text-gray-600">Current (30d)</span>
           </div>
 
                {/* Active Now */}
@@ -175,13 +183,16 @@ const StatsCard: React.FC<StatsCardProps> = ({ stats }) => {
      
           
           {/* Active Today with dropdown */}
-          <div className="flex flex-col items-center p-1.5 bg-purple-50 rounded">
+          <div
+            className="flex flex-col items-center p-1.5 bg-purple-50 rounded"
+            title="Members who opened the app on this day (UTC). Tap the label to pick another day."
+          >
             <Activity className="w-3 h-3 text-purple-600 mb-0.5" />
             <span className="text-sm font-bold text-purple-600">{fmt(displayActiveToday)}</span>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="sm" className="text-[10px] text-gray-600 px-0.5 py-0 h-auto">
-                  {isToday ? 'Today' : format(selectedDate, 'MMM d')}
+                  {isToday ? 'Active Today' : `Active ${format(selectedDate, 'MMM d')}`}
                   <ChevronDown className="w-2 h-2 ml-0.5" />
                 </Button>
               </DropdownMenuTrigger>
@@ -231,7 +242,10 @@ const StatsCard: React.FC<StatsCardProps> = ({ stats }) => {
           
          
           
-          <div className="flex flex-col items-center p-1.5 bg-amber-50 rounded">
+          <div
+            className="flex flex-col items-center p-1.5 bg-amber-50 rounded"
+            title="Inactive 30+ days. Those who still have the app keep getting the daily pushes."
+          >
             <Archive className="w-3 h-3 text-amber-600 mb-0.5" />
             <span className="text-sm font-bold text-amber-600">{fmt(stats.archived_users)}</span>
             <span className="text-[10px] text-gray-600">Archived</span>

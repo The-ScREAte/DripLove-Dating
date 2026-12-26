@@ -29,6 +29,7 @@ import {
 import { fetchAllRows, applyDebugFilter } from '@/hooks/useBatchFetch';
 import { getEdgeFunctionErrorMessage } from '@/lib/edgeFunctionError';
 import { getCountryName } from '@/constants/locationData';
+import { activeBadge, isLocalTimeSend, scheduledCount } from './broadcastHistory';
 
 interface Country {
   code: string;
@@ -67,6 +68,9 @@ interface Campaign {
   admin_id: string;
   status: 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled';
   save_to_profile: boolean;
+  // Set for a scheduled / rotation send: its people are held for their own local time. Null for a one-off admin
+  // push, which goes out straight away.
+  scheduled_broadcast_id?: string | null;
 }
 
 interface EmailCampaign {
@@ -242,6 +246,21 @@ export default function BroadcastNotifications() {
   const loadCountries = async () => {
     setIsLoadingCountries(true);
     try {
+      // One call: the server counts members per country (active accounts only - the people a broadcast can reach).
+      // Downloading every profile page by page took several sequential requests and left "Loading countries..." up
+      // for a long time. The page-by-page count below stays as the fallback if that call fails.
+      const { data: counted, error: countError } = await supabase.rpc('admin_country_counts');
+      if (!countError && Array.isArray(counted)) {
+        setCountries(
+          counted
+            .filter((row) => row.country)
+            .map((row) => ({ code: row.country, name: getCountryName(row.country, 'Unknown'), userCount: Number(row.users) || 0 }))
+            .sort((a, b) => b.userCount - a.userCount)
+        );
+        return;
+      }
+      if (countError) console.warn('admin_country_counts failed, counting page by page instead:', countError);
+
       // Paginated - a plain .select() here silently caps at Supabase's
       // default 1000-row limit, which undercounted every country's badge
       // once the profiles table grew past that.
@@ -255,6 +274,7 @@ export default function BroadcastNotifications() {
           .select('country, id')
           .not('country', 'is', null)
           .eq('is_admin', false)
+          .eq('account_status', 'active') // same members admin_country_counts counts
           .order('id')
           .range(from, to);
 
@@ -319,6 +339,9 @@ export default function BroadcastNotifications() {
           .select('id, first_name, last_name, country, city, gender, preference, bio, account_status')
           .in('country', countryArray)
           .eq('is_admin', false)
+          // Active accounts only: the same members the country counts show, and the only ones delivery accepts
+          // (push_eligibility refuses any other account_status with 'account_not_active').
+          .eq('account_status', 'active')
           .order('id')
           .range(from, to);
 
@@ -414,7 +437,7 @@ export default function BroadcastNotifications() {
       );
 
       const signature = next
-        .map((c) => `${c.id}:${c.status}:${c.successful}:${c.failed}:${c.skipped ?? 0}:${c.waiting ?? 0}:${c.totalRecipients}`)
+        .map((c) => `${c.id}:${c.status}:${c.successful}:${c.failed}:${c.skipped ?? 0}:${c.waiting ?? 0}:${c.emailed ?? 0}:${c.totalRecipients}`)
         .join('|');
 
       if (signature !== lastHistorySignatureRef.current) {
@@ -1183,6 +1206,11 @@ export default function BroadcastNotifications() {
                     {historyItems.map((item) => {
                       const isActive = item.status === 'queued' || item.status === 'processing';
                       const isPartial = item.status === 'partial';
+                      // Scheduled / rotation push: people held for their own local time count as scheduled, not as
+                      // "0 delivered". One-off pushes and emails go out straight away and keep the plain counts.
+                      const localTime = isLocalTimeSend(item);
+                      const waitingCount = localTime ? scheduledCount(item) : (item.waiting ?? 0);
+                      const badge = localTime ? activeBadge(item) : isActive ? 'sending' : null;
                       // Skipped people are finished too (they just can't get a push).
                       const progress = item.totalRecipients > 0
                         ? ((item.successful + item.failed + (item.skipped ?? 0)) / item.totalRecipients) * 100
@@ -1219,10 +1247,21 @@ export default function BroadcastNotifications() {
                                   {item.type === 'push' ? 'Push' : 'Email'}
                                 </Badge>
                                 <h4 className="font-medium text-xs truncate">{item.title}</h4>
-                                {isActive && (
-                                  <Badge className="bg-purple-100 text-purple-700 text-[9px] h-4 px-1.5 shrink-0">
+                                {badge === 'scheduled' && (
+                                  <Badge
+                                    className="bg-amber-100 text-amber-800 text-[9px] h-4 px-1.5 shrink-0"
+                                    title="Waiting for each person's local time - sent automatically"
+                                  >
+                                    ⏳ Scheduled
+                                  </Badge>
+                                )}
+                                {badge === 'sending' && (
+                                  <Badge
+                                    className="bg-purple-100 text-purple-700 text-[9px] h-4 px-1.5 shrink-0"
+                                    title={localTime ? 'Going out now - the rest are held for their own local time' : 'Going out now'}
+                                  >
                                     <Loader2 className="w-2 h-2 mr-0.5 animate-spin" />
-                                    Live
+                                    Sending
                                   </Badge>
                                 )}
                                 {isPartial && (
@@ -1253,15 +1292,15 @@ export default function BroadcastNotifications() {
                             <span className="text-[10px] text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">
                               {item.totalRecipients} recipients
                             </span>
-                            <span className="text-[10px] text-green-600 bg-green-50 px-1.5 py-0.5 rounded">
-                              ✓ {item.successful}
+                            <span className="text-[10px] text-green-600 bg-green-50 px-1.5 py-0.5 rounded" title="Accepted by Apple/Google (push) or the mail server (email)">
+                              ✓ {item.successful} sent
                             </span>
-                            {(item.waiting ?? 0) > 0 && (
+                            {waitingCount > 0 && (
                               <span
                                 className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded"
                                 title="Scheduled for their own local time (or retrying after a failed attempt) - sent automatically"
                               >
-                                ⏳ {item.waiting} scheduled
+                                ⏳ {waitingCount} scheduled
                               </span>
                             )}
                             {(item.emailed ?? 0) > 0 && (
