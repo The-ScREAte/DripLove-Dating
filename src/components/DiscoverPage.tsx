@@ -6165,7 +6165,8 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
     // the profile card - keeps the ad card visually identical to a real match card
     // when the user is actually interacting with it.
     const adCardIsLifted = swipeUI.isDragging || exitingCard;
-    const adCardCornerRadius = adCardIsLifted ? '26px' : '0px';
+    // Same resting shape as the profile card (rounded bottom corners against the nav), so an ad does not look squarer than the cards around it.
+    const adCardCornerRadius = adCardIsLifted ? '26px' : '0px 0px 22px 22px';
 
     return (
       <>
@@ -6216,11 +6217,14 @@ const DiscoverPage = ({ currentUser, onNavigateToChat, onNavigateToProfile, onNa
               willChange: 'opacity',
             }}
           />
-          <AdCard ad={currentMatch} onSwipe={moveToNext} onAdvertiseClick={onNavigateToAdvertise} trackAnalytics />
+          <AdCard ad={currentMatch} onSwipe={moveToNext} onAdvertiseClick={onNavigateToAdvertise} trackAnalytics clearTopBar />
+          {/* Undo has nothing to undo on an ad (canReverse is false): hidden, because the greyed button used to float over the
+              ad's title and call-to-action. */}
           <SwipeButtons
             onReverse={handleReverse}
             canReverse={false}
             isPremium={premiumActive}
+            hidden
           />
         </div>
       </div>

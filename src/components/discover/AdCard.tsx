@@ -30,13 +30,26 @@ interface AdCardProps {
   // and the advertiser's own "Preview ad" both render this same component,
   // and neither of those should count as a real impression/click.
   trackAnalytics?: boolean;
+  // True in the Discover deck, where the floating For You / Sign Match / filter bar sits over the top of the card: the
+  // Sponsored label and the Advertise pill then start below that bar instead of underneath it (at 320px wide they used
+  // to collide with its tabs). The preview dialogs have no such bar.
+  clearTopBar?: boolean;
 }
 
-const AdCard: React.FC<AdCardProps> = ({ ad, onSwipe, onAdvertiseClick, trackAnalytics }) => {
+const AdCard: React.FC<AdCardProps> = ({ ad, onSwipe, onAdvertiseClick, trackAnalytics, clearTopBar }) => {
   const [isMuted, setIsMuted] = useState(true);
   const [showFullAbout, setShowFullAbout] = useState(false);
+  // The picture or video could not load (404, offline, bad URL): a failed video falls back to the ad's picture, a failed
+  // picture to the branded backdrop - never a broken-image icon.
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const isVideo = ad.media_type === 'video' && ad.video_url;
+  const isVideo = ad.media_type === 'video' && !!ad.video_url && !videoFailed;
+  // An ad may have no picture at all (image_url is required in the table but can be blank), and a video ad's poster is its image.
+  const hasImage = Boolean(ad.image_url && ad.image_url.trim());
+  const posterUrl = hasImage ? getDetailImageUrl(ad.image_url) : undefined;
+  const showBackdrop = !isVideo && (!hasImage || imageFailed);
+  const chipTop = clearTopBar ? 'top-14' : 'top-3';
   const impressionTrackedRef = useRef<string | null>(null);
   const isAboutLong = Boolean(ad.about && ad.about.length > ABOUT_TRUNCATE_LENGTH);
   // Cut at a word boundary so the truncated text doesn't end mid-word right
@@ -102,25 +115,39 @@ const AdCard: React.FC<AdCardProps> = ({ ad, onSwipe, onAdvertiseClick, trackAna
     <div className="w-full h-full flex flex-col bg-black">
       {/* Full-page Ad Media */}
       <div className="flex-1 relative overflow-hidden">
-        {isVideo ? (
+        {showBackdrop ? (
+          <div
+            className="w-full h-full flex items-center justify-center bg-gradient-to-br from-pink-600 via-fuchsia-700 to-indigo-900"
+            aria-hidden="true"
+          >
+            <Megaphone className="w-20 h-20 text-white/25" strokeWidth={1.5} />
+          </div>
+        ) : isVideo ? (
           <>
             <video
               ref={videoRef}
               src={ad.video_url!}
+              // The ad's picture shows until the first video frame arrives (no black flash).
+              poster={posterUrl}
               muted={isMuted}
               loop
               playsInline
               autoPlay
+              onError={() => setVideoFailed(true)}
               className="w-full h-full object-cover"
             />
             {/* Mute/Unmute Button - sits below the Advertise button (same
-                top-right corner) so the two never overlap. */}
+                top-right corner) so the two never overlap. A 44px touch
+                target around a 32px round button (the global 44px button
+                min-height used to stretch it into a tall oval). */}
             <button
               onClick={toggleMute}
-              className="absolute top-14 right-3 bg-black/50 text-white p-1.5 md:p-2 rounded-full z-10"
+              className={`absolute end-1.5 ${clearTopBar ? 'top-[5.75rem]' : 'top-12'} z-10 w-11 h-11 min-h-0 flex items-center justify-center`}
               aria-label={isMuted ? 'Unmute' : 'Mute'}
             >
-              {isMuted ? <VolumeX className="w-4 h-4 md:w-5 md:h-5" /> : <Volume2 className="w-4 h-4 md:w-5 md:h-5" />}
+              <span className="w-8 h-8 rounded-full bg-black/50 text-white flex items-center justify-center">
+                {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              </span>
             </button>
           </>
         ) : (
@@ -132,8 +159,9 @@ const AdCard: React.FC<AdCardProps> = ({ ad, onSwipe, onAdvertiseClick, trackAna
             // useDiscoverAds.ts, well before this card is ever mounted.
             loading="eager"
             decoding="async"
-            src={getDetailImageUrl(ad.image_url)}
+            src={posterUrl}
             alt={ad.name}
+            onError={() => setImageFailed(true)}
             className="w-full h-full object-cover"
             // Without this, the browser's native HTML5 image-drag-and-drop
             // takes over the gesture partway through (a plain <img> is
@@ -150,19 +178,20 @@ const AdCard: React.FC<AdCardProps> = ({ ad, onSwipe, onAdvertiseClick, trackAna
             fading out to transparent higher up in the photo/video. */}
         <div className="absolute inset-x-0 bottom-0 h-1/4 bg-gradient-to-t from-black via-black/50 to-transparent pointer-events-none" />
 
-        {/* Ad Badge - icon only, normal small inset (no extra top offset). */}
+        {/* Sponsored label: always visible text (an icon alone does not tell a member this is an ad). */}
         <div
-          className="absolute top-3 left-3 bg-pink-500 text-white w-7 h-7 rounded-full flex items-center justify-center"
-          title="Sponsored"
+          className={`absolute ${chipTop} start-3 h-8 bg-black/60 text-white text-[11px] font-semibold ps-2 pe-2.5 rounded-full flex items-center gap-1`}
           aria-label="Sponsored"
         >
-          <Megaphone className="w-3.5 h-3.5" />
+          <Megaphone className="w-3.5 h-3.5 text-pink-300" />
+          Sponsored
         </div>
 
-        {/* Advertise - far right, same row as the Sponsored badge. */}
+        {/* Advertise - far right, same row as the Sponsored label. 32px pill with a 44px touch area (the global 44px
+            button min-height used to make the pill itself a fat 44px bar around 10px text). */}
         <button
           onClick={handleAdvertiseClick}
-          className="absolute top-3 right-3 bg-pink-500 text-white text-[10px] md:text-xs font-semibold px-2.5 py-1 rounded-full"
+          className={`absolute ${chipTop} end-3 h-8 min-h-0 bg-black/45 text-white/90 border border-white/25 text-[11px] font-semibold px-3 rounded-full before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']`}
         >
           Advertise
         </button>
@@ -174,8 +203,10 @@ const AdCard: React.FC<AdCardProps> = ({ ad, onSwipe, onAdvertiseClick, trackAna
           right where the feathered gradient above is supposed to already
           be fully solid black - same fix used for this exact seam in
           Discover's and the profile preview's own expanded info panels. */}
-      <div className="px-4 pt-2 pb-5 bg-black relative" style={{ marginTop: '-2px' }}>
-        <h2 className="text-lg font-bold mb-1.5 text-white">{ad.name}</h2>
+      {/* Capped at 55% of the card and scrollable, so a very long name / full "about" can never squeeze the picture away on
+          a small phone. */}
+      <div className="px-4 pt-2 pb-5 bg-black relative max-h-[55%] overflow-y-auto shrink-0" style={{ marginTop: '-2px' }}>
+        <h2 dir="auto" className="text-lg font-bold mb-1.5 text-white line-clamp-2 break-words">{ad.name}</h2>
         <div className="mb-4">
           {/* "See more"/"See less" render as part of the paragraph's own text
               flow (not absolutely positioned over it) so they always land
@@ -184,7 +215,7 @@ const AdCard: React.FC<AdCardProps> = ({ ad, onSwipe, onAdvertiseClick, trackAna
               doesn't reliably match where an absolutely-positioned button
               would sit. */}
           {isAboutLong && !showFullAbout ? (
-            <p className="text-sm text-gray-300">
+            <p dir="auto" className="text-sm text-gray-300 break-words">
               {truncatedAbout}...{' '}
               <button
                 onClick={toggleAbout}
@@ -201,7 +232,7 @@ const AdCard: React.FC<AdCardProps> = ({ ad, onSwipe, onAdvertiseClick, trackAna
               </button>
             </p>
           ) : (
-            <p className="text-sm text-gray-300">
+            <p dir="auto" className="text-sm text-gray-300 break-words">
               {ad.about}
               {isAboutLong && (
                 <>
@@ -233,8 +264,8 @@ const AdCard: React.FC<AdCardProps> = ({ ad, onSwipe, onAdvertiseClick, trackAna
             // what actually shrinks it; rounded-full makes it a proper pill
             // instead of the default rounded-md rectangle.
           >
-            <ExternalLink className="w-3.5 h-3.5 mr-1.5" />
-            {ad.link_as || 'Learn more'}
+            <ExternalLink className="w-3.5 h-3.5 me-1.5 shrink-0" />
+            <span className="truncate min-w-0">{ad.link_as || 'Learn more'}</span>
           </Button>
         )}
       </div>
