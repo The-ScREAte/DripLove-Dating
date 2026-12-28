@@ -69,3 +69,12 @@ are duplicated - clean those first), `20261127000000_icebreakers` (superseded, m
 ## Applied 2026-12-09: Silver / Gold tiers
 `20261210000000_subscription_tiers_gold_priority` is live (moved to `supabase/migrations/`): `user_subscriptions.tier` (all 5,135 rows = silver), `payment_config.gold_price`,
 `is_gold_member()` (not callable by app users), Gold 1.5x weight on the deck and both Circle overloads (deck and Circle still return rows). Deploy the edge functions next.
+
+
+## Status 2026-12-28
+Applied today and moved to `supabase/migrations/`: `20261227200000_invite_fixes.sql`, `20261228000000_story_admin_delete.sql`,
+`20261228010000_follow_up_live_flag.sql` (the match follow-ups migration `20261227100000_match_follow_ups.sql` was applied on 2026-12-27).
+Already live (do not apply): the undo-limit / server-side swipe-limit files (consolidated into `20261127190000_server_side_swipe_limits.sql`)
+and the first icebreakers file (replaced by `20261128120000_icebreakers_weekly_24h_for_review.sql`; the feature is live).
+Still waiting for a decision: `20261126130000_payment_hardening_for_review.sql` (deploy the payment edge functions together with it)
+and `20261211010000_enticing_notification_copy_for_review.sql` (wording only).
