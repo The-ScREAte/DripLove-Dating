@@ -1,9 +1,11 @@
 /**
- * The star check-in (popup id 'enjoying-checkin'): "How would you rate DripLove?" with five stars. See checkin.ts for how often
- * it appears and starChoice.ts for what a choice does:
- *   4-5 stars  -> a brief "Thank you!", then the store's write-review page opens (user-initiated, so it always works).
- *   1-3 stars  -> the private "What could be better?" form, with a quiet link to review publicly on the store instead.
- *   Not now / X -> closes; it counts as a dismissal (quiet for 30 days).
+ * The check-in (popup id 'enjoying-checkin'): one question, "Enjoying DripLove?" - see checkin.ts for when it appears and
+ * checkinAnswer.ts for what each answer does:
+ *   Yes        -> the card closes and the store's review page opens at once (App Store "Write a Review" / Google Play).
+ *   No         -> straight to the short "What should we fix?" form (optional: closing it is fine). It keeps a quiet "review it
+ *                 publicly" link - the store is never hidden from anyone. Asked again at the next happy moment (a day later at the earliest), until they say Yes.
+ *   Closing the card (X / outside tap) -> counts as skipped (asked again after 2 days at the earliest; see checkin.ts).
+ * The 'care' variant is the same card right after a member said their date went great (the match follow-up).
  * No reward is offered and it is never the system review sheet (that is the separate happy-moment engine).
  */
 import { useEffect, useRef, useState } from 'react';
@@ -13,26 +15,26 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import FeedbackSheet from './FeedbackSheet';
-import StarRating from './StarRating';
+import { RATING_PERK_LINE_ENABLED } from './checkin';
 import { markCheckinOutcome, markCheckinShown } from './checkinGate';
 import { rateOnStore } from './rateActions';
 import { trackRating } from './ratingAnalytics';
-import { openPublicReview, runStarChoice } from './starChoice';
+import { recordRatingNegative } from './ratingMoments';
+import { openPublicReview } from './starChoice';
+import { answerEnjoying, handleYes } from './checkinAnswer';
 
-type Step = 'ask' | 'thanks' | 'why';
+/** 'care': shown right after a member said their date went great (the match follow-up) - same card, warmer question. */
+export type CheckinVariant = 'default' | 'care';
 
-const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+type Step = 'ask' | 'why';
 
-const EnjoyingCheckin = ({ onDone: report }: { onDone: (outcome: 'dismissed' | 'converted') => void }) => {
+const EnjoyingCheckin = ({ onDone: report, variant = 'default' }: { onDone: (outcome: 'dismissed' | 'converted') => void; variant?: CheckinVariant }) => {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [step, setStep] = useState<Step>('ask');
-  const [stars, setStars] = useState(0);
-  const choseRef = useRef(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const shownRef = useRef(false);
   const doneRef = useRef(false);
-  // Sending feedback reports 'converted' and then closes the sheet, which would report 'dismissed': only the first counts.
   const onDone = (outcome: 'dismissed' | 'converted') => {
     if (doneRef.current) return;
     doneRef.current = true;
@@ -43,53 +45,64 @@ const EnjoyingCheckin = ({ onDone: report }: { onDone: (outcome: 'dismissed' | '
     if (shownRef.current) return;
     shownRef.current = true;
     markCheckinShown(); // counts as a dismissal until the person chooses something
-    trackRating('checkin_shown');
-  }, []);
+    trackRating('checkin_shown', { variant });
+  }, [variant]); // once: shownRef guards repeats
 
   const storeFailed = () => toast({ title: t('rating.rateFailed'), variant: 'destructive' });
 
-  const choose = (n: number) => {
-    if (choseRef.current) return;
-    choseRef.current = true;
-    setStars(n);
-    void runStarChoice(n, {
-      where: 'checkin',
-      track: trackRating,
-      markOutcome: markCheckinOutcome,
-      openStore: rateOnStore,
-      wait,
-      showThanks: () => setStep('thanks'),
-      showFeedback: () => setStep('why'),
-      storeFailed,
-    }).then((result) => {
-      if (result === 'store') onDone('converted');
-      else if (result === 'store_failed') onDone('dismissed');
-    });
+  // Yes: the store's rating screen starts opening in this very tick, then the card closes (handleYes keeps that order).
+  const yes = () => {
+    if (step !== 'ask') return;
+    void handleYes(
+      { track: trackRating, markOutcome: markCheckinOutcome, recordNegative: recordRatingNegative, openStore: rateOnStore, storeFailed, close: () => onDone('converted') },
+      variant
+    );
+  };
+
+  const no = () => {
+    if (step !== 'ask') return;
+    setStep(answerEnjoying('no', { track: trackRating, markOutcome: markCheckinOutcome, recordNegative: recordRatingNegative }, variant) === 'why' ? 'why' : 'ask');
+  };
+
+  const rateAnyway = async () => {
+    const opened = await openPublicReview({ where: 'checkin', track: trackRating, markOutcome: markCheckinOutcome, openStore: rateOnStore, storeFailed });
+    if (opened) onDone('converted');
   };
 
   if (step === 'why') {
     return (
       <FeedbackSheet
         open
-        onOpenChange={(open) => { if (!open) onDone('dismissed'); }}
-        source={`checkin_stars_${stars}`}
-        title={t('rating.starsWhyTitle', 'What could be better?')}
-        subtitle={t('rating.checkinWhySubtitle', 'Tell us what is not working. Your message goes straight to our team.')}
-        onSent={() => onDone('converted')}
-        onPublicReview={async () => {
-          const opened = await openPublicReview({ where: 'checkin', track: trackRating, markOutcome: markCheckinOutcome, openStore: rateOnStore, storeFailed });
-          if (opened) onDone('converted');
+        onOpenChange={(open) => {
+          if (!open) onDone('converted');
         }}
+        source={`${variant === 'care' ? 'care' : 'checkin'}_not_enjoying`}
+        title={t('rating.fixTitle', 'What should we fix?')}
+        subtitle={t('rating.fixSubtitle', 'One line is plenty. It goes straight to our team.')}
+        onSent={() => onDone('converted')}
+        onPublicReview={() => void rateAnyway()}
       />
     );
   }
 
-  const thanks = step === 'thanks';
+  const care = variant === 'care';
+  const title = care ? t('rating.careAskShort', 'Is DripLove looking after you?') : t('rating.enjoyingShort', 'Enjoying DripLove?');
+  const body = care
+    ? t('rating.careAskBody', 'So glad your date went well.')
+    : RATING_PERK_LINE_ENABLED
+      ? t('rating.enjoyingSub', 'Rate us to get prioritized.')
+      : t('rating.enjoyingSubFallback', 'Your rating helps more people find love.');
+
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !choseRef.current) onDone('dismissed'); }}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onDone('dismissed');
+      }}
+    >
       <DialogContent
         ref={contentRef}
-        // Focus the dialog itself, not the first star - otherwise star 1 shows a focus ring that looks like a preselected rating.
+        // Focus the dialog itself, not the first button - no button should look pre-chosen.
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           contentRef.current?.focus({ preventScroll: true });
@@ -100,19 +113,21 @@ const EnjoyingCheckin = ({ onDone: report }: { onDone: (outcome: 'dismissed' | '
           <div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-pink-500/10">
             <Heart className="h-7 w-7 fill-pink-500 text-pink-500" aria-hidden="true" />
           </div>
-          <DialogTitle className="text-center text-white">
-            {thanks ? t('rating.thankYou', 'Thank you!') : t('rating.starsTitle', 'How would you rate DripLove?')}
-          </DialogTitle>
-          <DialogDescription className="text-center text-gray-300">
-            {thanks ? t('rating.starsThanksBody', 'Taking you to the store…') : t('rating.starsBody', 'Tap a star.')}
-          </DialogDescription>
+          <DialogTitle className="text-center text-white">{title}</DialogTitle>
+          <DialogDescription className="text-center text-gray-300">{body}</DialogDescription>
         </DialogHeader>
-        <StarRating size="lg" value={stars} onSelect={choose} disabled={thanks} className="mx-auto mt-1" />
-        <div className="mt-1 flex flex-col">
-          <Button variant="quiet" size="md" className="w-full text-white/70" disabled={thanks} onClick={() => onDone('dismissed')}>
-            {t('rating.notNow', 'Not now')}
-          </Button>
-        </div>
+
+        {step === 'ask' && (
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Button variant="line" size="md" className="w-full text-white/85" onClick={no}>
+              {t('rating.no', 'No')}
+            </Button>
+            <Button variant="primary" size="md" className="w-full" onClick={yes}>
+              {t('rating.yes', 'Yes')}
+            </Button>
+          </div>
+        )}
+
       </DialogContent>
     </Dialog>
   );

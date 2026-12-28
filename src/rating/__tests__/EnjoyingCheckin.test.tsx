@@ -22,31 +22,59 @@ vi.mock('@/components/ui/dialog', () => ({
   DialogDescription: ({ children }: { children: React.ReactNode }) => <p>{children}</p>,
 }));
 vi.mock('../FeedbackSheet', () => ({ default: () => null }));
+const perk = vi.hoisted(() => ({ on: true }));
+vi.mock('../checkin', async (orig) => ({ ...(await orig<typeof import('../checkin')>()), get RATING_PERK_LINE_ENABLED() { return perk.on; } }));
 vi.mock('../checkinGate', () => ({ markCheckinShown: vi.fn(), markCheckinOutcome: vi.fn() }));
 vi.mock('../rateActions', () => ({ rateOnStore: vi.fn(async () => true) }));
 vi.mock('../ratingAnalytics', () => ({ trackRating: vi.fn() }));
+vi.mock('../ratingMoments', () => ({ recordRatingNegative: vi.fn() }));
+vi.mock('../storeLinks', () => ({ storeName: () => 'the App Store' }));
 
 import EnjoyingCheckin from '../EnjoyingCheckin';
 
-describe('the star check-in popup', () => {
+describe('the check-in popup', () => {
   const html = renderToStaticMarkup(<EnjoyingCheckin onDone={() => {}} />);
 
-  it('asks "How would you rate DripLove?" with five stars and a quiet Not now', () => {
-    expect(html).toContain('How would you rate DripLove?');
-    expect(html).toContain('Tap a star.');
-    expect((html.match(/role="radio"/g) ?? []).length).toBe(5);
-    expect(html).toContain('h-12 w-12'); // the large size
-    expect(html).toMatch(/>Not now</);
+  it('asks one short question, "Enjoying DripLove?", with only No / Yes (no Not now button)', () => {
+    expect(html).toContain('Enjoying DripLove?');
+    expect(html).toMatch(/>Yes</);
+    expect(html).toMatch(/>No</);
+    expect(html).not.toMatch(/Not now/);
+    expect(html).not.toContain('Would you rate us'); // no second question: Yes opens the store
   });
 
-  it('is no longer the yes / no question, and offers no reward', () => {
-    expect(html).not.toContain('Yes, I love it');
-    expect(html).not.toContain('Not really');
-    expect(html).not.toMatch(/reward|free|win|gift|discount/i);
+  it('shows the one-line subtitle under the question (the perk line while the switch is on)', () => {
+    expect(perk.on).toBe(true);
+    expect(html).toContain('Rate us to get prioritized.');
+    expect(html).not.toContain('Your rating helps more people find love.');
   });
 
-  it('starts with nothing chosen and every star enabled', () => {
-    expect((html.match(/aria-checked="true"/g) ?? []).length).toBe(0);
-    expect(html).not.toMatch(/\sdisabled(=|\s|>)/); // the attribute (the Tailwind disabled: classes are fine)
+  it('falls back to the neutral line when the switch is off', () => {
+    perk.on = false;
+    try {
+      const off = renderToStaticMarkup(<EnjoyingCheckin onDone={() => {}} />);
+      expect(off).toContain('Your rating helps more people find love.');
+      expect(off).not.toContain('prioritized');
+    } finally {
+      perk.on = true;
+    }
+  });
+
+  it('shows no stars and adds no other incentive wording', () => {
+    expect(html).not.toContain('role="radio"');
+    expect(html).not.toMatch(/reward|free|boost|gift|discount|win /i);
+  });
+});
+
+describe('the care variant (after a date went great)', () => {
+  const html = renderToStaticMarkup(<EnjoyingCheckin variant="care" onDone={() => {}} />);
+  it('asks whether DripLove is looking after them, with the same two answers', () => {
+    expect(html).toContain('Is DripLove looking after you?');
+    expect(html).toContain('So glad your date went well.');
+    expect(html).toMatch(/>Yes</);
+    expect(html).toMatch(/>No</);
+    expect(html).not.toContain('Enjoying DripLove?');
+    expect(html).not.toContain('prioritized');
+    expect(html).not.toContain('Your rating helps');
   });
 });

@@ -1,0 +1,73 @@
+/* Match follow-up bottom sheet - same look as the Break-the-ice sheet (dark, brand gradient, 24px top corners). */
+.fu-sheet.fu-sheet {
+  --fu-from: hsl(var(--dl-brand-from, 330 81% 60%));
+  --fu-to: hsl(var(--dl-brand-to, 271 81% 56%));
+  --fu-grad: linear-gradient(135deg, var(--fu-from), var(--fu-to));
+  --fu-line: rgba(255, 255, 255, 0.1);
+  --fu-muted: rgba(255, 255, 255, 0.62);
+  left: 0;
+  right: 0;
+  width: min(100%, 520px);
+  margin-left: auto;
+  margin-right: auto;
+  padding: 0;
+  background: #100b17;
+  color: #fff;
+  border: 0;
+  border-top: 1px solid var(--fu-line);
+  border-radius: 24px 24px 0 0;
+  /* above the keyboard (--fu-kb from useKeyboardInset), never taller than the room left */
+  --fu-kb: 0px;
+  bottom: var(--fu-kb);
+  max-height: calc(100vh - var(--fu-kb) - env(safe-area-inset-top, 0px) - 12px);
+  max-height: calc(100dvh - var(--fu-kb) - env(safe-area-inset-top, 0px) - 12px);
+  transition: bottom 220ms var(--dl-ease-out, cubic-bezier(0.22, 1, 0.36, 1)), max-height 220ms var(--dl-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.fu-sheet.fu-sheet:focus, .fu-sheet.fu-sheet:focus-visible { outline: none; box-shadow: none; }
+.fu-sheet.fu-sheet[data-keyboard='open'] { padding-bottom: 6px; }
+@media (prefers-reduced-motion: reduce) { .fu-sheet.fu-sheet { transition: none; } }
+/* the sheet's close button: a full 44pt target, not just the 16pt icon */
+.fu-sheet.fu-sheet > button.absolute { top: 6px; right: 6px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 999px; }
+.fu-sheet.fu-sheet > button.absolute svg { width: 18px; height: 18px; }
+.fu-grab { width: 36px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.2); margin: 8px auto 0; }
+.fu-body { display: flex; flex-direction: column; gap: 16px; padding: 16px 20px 22px; animation: fu-in 220ms ease-out; }
+@keyframes fu-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .fu-body { animation: none; } }
+
+.fu-head { display: flex; align-items: center; gap: 12px; padding-right: 40px; }
+.fu-avatar { width: 52px; height: 52px; border-radius: 999px; overflow: hidden; flex-shrink: 0; background: var(--fu-grad); display: grid; place-items: center; box-shadow: 0 0 0 2px #100b17, 0 0 0 4px rgba(236, 72, 153, 0.45); }
+.fu-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.fu-avatar span { font-weight: 700; font-size: 22px; }
+.fu-kicker { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #f9a8d4; }
+.fu-title { margin: 2px 0 0; font-size: 19px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.fu-sub { margin: 0; font-size: 13px; line-height: 1.4; color: var(--fu-muted); }
+
+.fu-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.fu-choice { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 8px; border-radius: 16px; border: 1px solid var(--fu-line); background: rgba(255, 255, 255, 0.04); color: #fff; font-size: 14px; font-weight: 600; transition: transform 120ms ease, border-color 120ms ease, background 120ms ease; }
+.fu-choice:active { transform: scale(0.97); }
+.fu-choice[aria-pressed='true'] { border-color: transparent; background: var(--fu-grad); }
+.fu-choice .fu-emoji { font-size: 24px; line-height: 1; }
+
+.fu-field { display: flex; flex-direction: column; gap: 6px; }
+.fu-textarea { width: 100%; border-radius: 14px; border: 1px solid var(--fu-line); background: rgba(255, 255, 255, 0.05); color: #fff; padding: 11px 13px; font-size: 15px; outline: none; }
+/* beats the global field reset (index.css: appearance none, border-radius 0) */
+.fu-sheet.fu-sheet textarea.fu-textarea { border-radius: 14px; }
+.fu-textarea:focus { border-color: rgba(236, 72, 153, 0.6); }
+.fu-textarea { min-height: 88px; resize: none; }
+
+
+
+.fu-media { display: flex; flex-wrap: wrap; gap: 8px; }
+.fu-thumb { position: relative; width: 64px; height: 64px; border-radius: 12px; overflow: hidden; background: rgba(255, 255, 255, 0.06); flex-shrink: 0; }
+.fu-thumb img, .fu-thumb video { width: 100%; height: 100%; object-fit: cover; }
+/* beats the app-wide 44px minimum tap size, which would stretch this small button into a pill */
+.fu-sheet.fu-sheet .fu-thumb-remove { min-width: 0; min-height: 0; padding: 0; position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 999px; background: rgba(0, 0, 0, 0.7); display: grid; place-items: center; color: #fff; }
+.fu-thumb-busy { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); color: #fff; }
+.fu-sheet.fu-sheet .fu-add { min-height: 0; height: 64px; padding: 0 14px; border-radius: 12px; border: 1.5px dashed rgba(255, 255, 255, 0.25); display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, 0.75); }
+.fu-note-line { font-size: 11px; line-height: 1.4; color: var(--fu-muted); }
+.fu-error { font-size: 13px; color: #fca5a5; background: rgba(239, 68, 68, 0.12); border-radius: 12px; padding: 10px 12px; }
+.fu-center { align-items: center; text-align: center; gap: 10px; padding-top: 28px; padding-bottom: 26px; }
+.fu-big { font-size: 44px; line-height: 1; }

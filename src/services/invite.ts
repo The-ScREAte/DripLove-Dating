@@ -15,11 +15,35 @@ export const INVITE_QUIET_DAYS = 7;
 const DAY_MS = 24 * 60 * 60_000;
 
 /** The words that go with the link. {{link}} is filled in; the wording is the one the plan specifies. */
-export const INVITE_SHARE_TEMPLATE = "I'm on DripLove. Join with my link and we both get a free Boost: {{link}}";
+export const INVITE_SHARE_TEMPLATE = "I'm on DripLove, sliding into deeper love. Join with my link and enjoy it too, we both get a Boost: {{link}}";
 
-export const buildInviteMessage = (link: string, template: string = INVITE_SHARE_TEMPLATE): string => template.replace(/\{\{\s*link\s*\}\}/g, link);
+/** The line with the code, for a friend who installs from the store (the link cannot carry the code through an install). */
+export const INVITE_CODE_LINE = 'Code: {{code}}';
+
+/**
+ * The message: the template with the link, plus the code on its own line (added when the template does not place it
+ * itself - older translations only have {{link}}). The code is what makes an App Store / Google Play install count.
+ */
+export const buildInviteMessage = (link: string, template: string = INVITE_SHARE_TEMPLATE, code?: string | null, codeLine: string = INVITE_CODE_LINE): string => {
+  const withLink = template.replace(/\{\{\s*link\s*\}\}/g, link);
+  if (!code) return withLink.replace(/\{\{\s*code\s*\}\}/g, '').trim();
+  if (/\{\{\s*code\s*\}\}/.test(withLink)) return withLink.replace(/\{\{\s*code\s*\}\}/g, code);
+  return `${withLink}\n${codeLine.replace(/\{\{\s*code\s*\}\}/g, code)}`;
+};
 
 // ---- what the server says about this member's invite ------------------------------------------------------------------
+
+/** This member as the FRIEND who was invited (get_my_invite.friend). */
+export interface InviteFriendSide {
+  /** A new account (first 14 days) that has not used a code yet. */
+  canEnterCode: boolean;
+  codeDaysLeft: number;
+  /** null = no invite used; 'redeemed' = waiting for the steps below; 'rewarded' etc. once settled. */
+  status: string | null;
+  inviterName: string | null;
+  /** What is left before both get the Boost: 'complete_profile' | 'verify_face'. */
+  missing: string[];
+}
 
 export interface MyInvite {
   code: string;
@@ -30,7 +54,21 @@ export interface MyInvite {
   rewardsLeft: number;
   sharedCount: number;
   joinedCount: number;
+  verifiedCount: number;
+  friend: InviteFriendSide | null;
 }
+
+const parseFriend = (raw: unknown): InviteFriendSide | null => {
+  if (!raw || typeof raw !== 'object') return null;
+  const f = raw as Record<string, unknown>;
+  return {
+    canEnterCode: f.can_enter_code === true,
+    codeDaysLeft: count(f.code_days_left),
+    status: typeof f.status === 'string' ? f.status : null,
+    inviterName: typeof f.inviter_name === 'string' && f.inviter_name.trim() ? f.inviter_name : null,
+    missing: Array.isArray(f.missing) ? f.missing.filter((m): m is string => m === 'complete_profile' || m === 'verify_face') : [],
+  };
+};
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 
@@ -44,7 +82,16 @@ export function parseMyInvite(raw: unknown): MyInvite | null {
   if (!code || !/^https?:\/\//i.test(link)) return null;
   const rewardsThisMonth = Math.min(count(o.rewards_this_month), INVITE_MAX_REWARDS_PER_MONTH);
   const rewardsLeft = typeof o.rewards_left === 'number' ? Math.min(count(o.rewards_left), INVITE_MAX_REWARDS_PER_MONTH) : INVITE_MAX_REWARDS_PER_MONTH - rewardsThisMonth;
-  return { code, link, rewardsThisMonth, rewardsLeft, sharedCount: count(o.shared_count), joinedCount: count(o.joined_count) };
+  return {
+    code,
+    link,
+    rewardsThisMonth,
+    rewardsLeft,
+    sharedCount: count(o.shared_count),
+    joinedCount: count(o.joined_count),
+    verifiedCount: count(o.verified_count),
+    friend: parseFriend(o.friend),
+  };
 }
 
 /** Is the member still in their first 7 days? An unknown join date counts as new: an invite is never shown on a guess. */
@@ -98,6 +145,18 @@ export function fetchMyInvite(force = false): Promise<MyInvite | null> {
   });
   return run;
 }
+
+/** A share happened: tell the server (counted once a minute at most). Best effort, never throws. */
+export async function recordInviteShare(): Promise<void> {
+  try {
+    await rpc('record_invite_share');
+  } catch {
+    // the share itself went through; only the count is missed
+  }
+}
+
+/** Normalises what a person types: spaces/dashes removed, upper case ("upyz-a4hz" -> "UPYZA4HZ"). */
+export const normalizeInviteCode = (raw: string): string => raw.replace(/[\s-]+/g, '').toUpperCase();
 
 /** Forget the remembered invite (sign-out, another member). */
 export const resetInviteCache = (): void => {
@@ -201,6 +260,7 @@ export function clearPendingInviteCode(): void {
 }
 
 let redeemTried = false;
+let redeemRetried = false; // the one extra attempt when the new account's profile did not exist yet
 
 /**
  * Once the new member is signed in and set up: hand the stored code to the server (redeem_invite). The server decides whether
@@ -215,8 +275,17 @@ export async function redeemPendingInvite(): Promise<'none' | 'redeemed' | 'reje
   try {
     const { data, error } = await rpc('redeem_invite', { p_code: code });
     if (error) return 'retry';
+    const result = (Array.isArray(data) ? data[0] : data) as { ok?: unknown; reason?: unknown } | null;
+    // The profile of a brand-new account may not exist yet (or the call failed): keep the code and try once more shortly.
+    if (result?.reason === 'no_profile' || result?.reason === 'error' || result?.reason === 'not_signed_in') {
+      if (!redeemRetried) {
+        redeemRetried = true;
+        redeemTried = false;
+        setTimeout(() => void redeemPendingInvite(), 15_000);
+      }
+      return 'retry'; // the code stays stored: the next launch tries again
+    }
     clearPendingInviteCode();
-    const result = (Array.isArray(data) ? data[0] : data) as { ok?: unknown } | null;
     return result?.ok === true ? 'redeemed' : 'rejected';
   } catch {
     return 'retry';
@@ -226,6 +295,7 @@ export async function redeemPendingInvite(): Promise<'none' | 'redeemed' | 'reje
 /** For tests. */
 export const resetInviteSession = (): void => {
   redeemTried = false;
+  redeemRetried = false;
   resetInviteCache();
 };
 

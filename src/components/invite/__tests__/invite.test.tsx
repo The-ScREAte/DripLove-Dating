@@ -78,7 +78,7 @@ describe('the quiet card after a match or a Boost', () => {
 
     it('after a match for an established member with rewards left', async () => {
       expect(await maybeRequestInvitePrompt('match', 'u2', old())).toBe(true);
-      expect(state.requested).toEqual([{ id: 'invite-friend', payload: { moment: 'match', eventKey: 'match:u2', link: RAW.link } }]);
+      expect(state.requested).toEqual([{ id: 'invite-friend', payload: { moment: 'match', eventKey: 'match:u2', link: RAW.link, code: 'ABC123' } }]);
     });
 
     it('never in the first 7 days', async () => {

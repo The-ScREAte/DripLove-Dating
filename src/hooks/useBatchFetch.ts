@@ -23,7 +23,7 @@ export async function fetchPremiumUserIds(userIds: string[]): Promise<Set<string
 
 /**
  * Batch fetch all rows from a table to bypass 1000 row limit
- * This mirrors the logic from UserPoolDebugger for consistent data fetching
+ * Batched profile fetching shared by admin tools
  */
 export async function fetchAllRows<T extends Record<string, unknown>>(
   tableName: 'profiles' | 'likes' | 'blocks' | 'passes' | 'user_images' | 'user_subscriptions' | 'push_tokens',
@@ -77,7 +77,7 @@ export async function fetchAllRows<T extends Record<string, unknown>>(
 
 /**
  * Filter profiles based on debug filter criteria
- * This applies the same logic as UserPoolDebugger Health tab
+ * Profile health checks used by admin tools
  */
 export interface FilteredResult {
   filteredProfiles: any[];

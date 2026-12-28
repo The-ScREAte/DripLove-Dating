@@ -13,6 +13,8 @@ import { useToast } from '@/hooks/use-toast';
 import RateUsCard from '@/rating/RateUsCard';
 import LanguageSelector from '@/components/LanguageSelector';
 import NotificationSettings from '@/components/profile/NotificationSettings';
+import FollowUpSettings from '@/components/profile/FollowUpSettings';
+import { removeAllMyStoryMedia } from '@/services/followUps';
 import InviteFriendCard from '@/components/invite/InviteFriendCard';
 import { ACCOUNT_CARD } from '@/components/profile/accountCard';
 
@@ -169,6 +171,8 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
         if (thumbFiles && thumbFiles.length > 0) {
           await supabase.storage.from('user-photos').remove(thumbFiles.map((file) => `${currentUser.id}/thumbs/${file.name}`));
         }
+        // Success-story photos/videos (private bucket, same <user id>/ folder layout).
+        await removeAllMyStoryMedia(currentUser.id);
       } catch (storageError) {
         console.error('Error deleting photos from storage:', storageError);
         // Continue with account deletion even if storage cleanup fails
@@ -216,6 +220,9 @@ const AccountActions = ({ currentUser, onLogout, onShowTerms, onShowPrivacy, hid
 
         {/* 2. Notifications - what the app tells you about, plus sounds and touch feedback (closed until tapped) */}
         <NotificationSettings userId={currentUser?.id} onShowPromises={() => navigate('/notification-promises')} />
+
+        {/* 2a. Date follow-ups - the opt-out for milestone detection, and the member's own success stories (closed until tapped) */}
+        <FollowUpSettings />
 
         {/* 2b. Invite a friend, get a Boost - only once the member is past their first 7 days and the server can say (a flush row) */}
         <InviteFriendCard createdAt={currentUser?.created_at} />

@@ -24,7 +24,8 @@ import AdminErrorBoundary from './admin/AdminErrorBoundary';
 // means visiting, say, just the Dashboard tab no longer pulls in the code
 // for Faces/Ads/Broadcast/Redirects/Influencers/Settings/etc.
 const StatsCard = lazy(() => import('./admin/StatsCard'));
-const UserPoolDebugger = lazy(() => import('./admin/UserPoolDebugger'));
+const Testimonies = lazy(() => import('./admin/Testimonies'));
+const InvitesCard = lazy(() => import('./admin/InvitesCard'));
 const CountryManagement = lazy(() => import('./admin/CountryManagement'));
 const ImageModerationPanel = lazy(() => import('./admin/ImageModerationPanel'));
 const FaceManagement = lazy(() => import('./admin/FaceManagement'));
@@ -60,7 +61,8 @@ import {
   Megaphone,
   Link2,
   Scan,
-  Rocket
+  Rocket,
+  Quote
 } from 'lucide-react';
 
 interface AdminPageProps {
@@ -1042,7 +1044,7 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
   }, [isAdmin, visitedTabs]);
 
   // Hold / Block / Activate / Unblock. Confirms first (what happens to the person, including their
-  // push), then changes the status through the audited RPC. Also used by the Debugger tab.
+  // push), then changes the status through the audited RPC.
   // Resolves true when the status was changed.
   const changeAccountStatus = async (userId: string, name: string, newStatus: AccountStatus, currentStatus?: string | null): Promise<boolean> => {
     if (!confirm(accountStatusConfirmText(name, newStatus, currentStatus))) return false;
@@ -1464,9 +1466,9 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                     <Scan className="w-4 h-4" />
                     <span>Faces</span>
                   </TabsTrigger>
-                  <TabsTrigger value="debugger" className="w-full text-xs flex flex-col gap-1 py-2">
-                    <Search className="w-4 h-4" />
-                    <span>Debugger</span>
+                  <TabsTrigger value="testimonies" className="w-full text-xs flex flex-col gap-1 py-2">
+                    <Quote className="w-4 h-4" />
+                    <span>Testimonies</span>
                   </TabsTrigger>
                   <TabsTrigger value="influencers" className="w-full text-xs flex flex-col gap-1 py-2">
                     <Crown className="w-4 h-4" />
@@ -1489,6 +1491,11 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
                   <StatsCard stats={stats} />
                 </Suspense>
               )}
+
+              {/* Invite a friend: who invited whom, who got their Boost, and who can invite */}
+              <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
+                <InvitesCard />
+              </Suspense>
 
               {/* Manual Match Creation */}
               <Card>
@@ -2181,26 +2188,12 @@ const AdminPageComponent = ({ currentUser, onLogout }: AdminPageProps) => {
               )}
             </TabsContent>
 
-            {/* Debugger Tab */}
-            <TabsContent value="debugger" forceMount className="space-y-4 data-[state=inactive]:hidden">
-              {visitedTabs.has('debugger') && (
-              <>
-              <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
-                <UserPoolDebugger
-                  currentUserId={currentUser?.id || ''}
-                  userPreferences={{
-                    min_age: 18,
-                    max_age: 99,
-                    max_distance: 100,
-                    preference: 'both',
-                    latitude: null,
-                    longitude: null
-                  }}
-                  onViewProfile={handleViewProfile}
-                  onSetAccountStatus={changeAccountStatus}
-                />
-              </Suspense>
-            </>
+            {/* Testimonies Tab: success stories from members (review, approve, publish) */}
+            <TabsContent value="testimonies" forceMount className="space-y-4 data-[state=inactive]:hidden">
+              {visitedTabs.has('testimonies') && (
+                <Suspense fallback={<div className="text-center py-4 text-xs text-gray-400">Loading...</div>}>
+                  <Testimonies />
+                </Suspense>
               )}
             </TabsContent>
 

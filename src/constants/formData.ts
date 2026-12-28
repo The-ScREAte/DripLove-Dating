@@ -2,6 +2,8 @@ import type { FavoriteEntry } from '@/constants/favorites';
 import type { PromptAnswer } from '@/constants/prompts';
 
 export const initialFormData = {
+  /** Optional: a friend's invite code (the 'you' step of sign-up and complete-profile). */
+  inviteCode: '',
   firstName: '',
   lastName: '',
   email: '',

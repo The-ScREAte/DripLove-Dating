@@ -12,7 +12,7 @@ const InvitePrompt = ({ payload, onClose }: { payload: InvitePromptPayload; onCl
   const copy = invitePromptCopy(t, payload.moment);
 
   const onInvite = async () => {
-    const shared = await share(payload.link);
+    const shared = await share(payload.link, payload.code);
     if (shared) onClose(true);
   };
 

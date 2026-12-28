@@ -5,4 +5,4 @@ export const COMPANY = {
   email: 'info@driplove.love',
 };
 
-export const LEGAL_LAST_UPDATED = 'Last updated: October 8, 2026';
+export const LEGAL_LAST_UPDATED = 'Last updated: December 27, 2026';

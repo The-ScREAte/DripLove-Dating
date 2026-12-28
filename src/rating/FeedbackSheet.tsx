@@ -36,7 +36,7 @@ interface FeedbackSheetProps {
 const FeedbackSheet = ({ open, onOpenChange, source = 'profile_feedback', title, subtitle, onSent, onPublicReview }: FeedbackSheetProps) => {
   const { t } = useTranslation();
   const { toast } = useToast();
-  const [category, setCategory] = useState<Category>('other');
+  const [category, setCategory] = useState<Category | null>(null); // nothing preselected: the person picks, or just writes
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
 
@@ -49,11 +49,11 @@ const FeedbackSheet = ({ open, onOpenChange, source = 'profile_feedback', title,
       if (!user) throw new Error('not signed in');
       const { error } = await supabase.from('app_feedback').insert({
         user_id: user.id,
-        message: `[${category}] ${message}`.slice(0, 2000),
+        message: `[${category ?? 'general'}] ${message}`.slice(0, 2000),
         source,
       });
       if (error) throw error;
-      trackRating('feedback_sent', { category });
+      trackRating('feedback_sent', { category: category ?? 'general' });
       toast({ title: t('rating.feedbackThanks') });
       setText('');
       onSent?.();
@@ -77,7 +77,7 @@ const FeedbackSheet = ({ open, onOpenChange, source = 'profile_feedback', title,
         </SheetHeader>
         <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label={t('rating.feedbackTitle')}>
           {CATEGORIES.map((c) => (
-            <Chip key={c} selected={category === c} onClick={() => setCategory(c)}>
+            <Chip key={c} selected={category === c} onClick={() => setCategory((cur) => (cur === c ? null : c))}>
               {t(`rating.cat_${c}`)}
             </Chip>
           ))}

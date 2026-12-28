@@ -14,6 +14,7 @@ import FaceVerification from '@/components/FaceVerification';
 import LocationInput from '@/components/forms/LocationInput';
 import AdinkraSymbolSelector from '@/components/forms/AdinkraSymbolSelector';
 import PromoCodeInput from '@/components/forms/PromoCodeInput';
+import InviteCodeField from '@/components/invite/InviteCodeField';
 import { formError, formInput, formSelectContent, formSelectTrigger } from '@/components/forms/formTheme';
 import { occupationOptions, industryOptions } from '@/constants/professionOptions';
 import { getPhotoAcceptAttribute } from '@/utils/imageNormalizer';
@@ -336,6 +337,7 @@ export const YouView = ({ formData, errors, onInput, setField }: StepViewProps) 
           { value: 'other', label: t('registration.other') },
         ]}
       />
+      <InviteCodeField value={formData.inviteCode} onChange={(code) => setField('inviteCode', code)} />
     </div>
   );
 };

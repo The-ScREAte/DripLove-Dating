@@ -95,7 +95,41 @@ const PrivacyPolicy = ({ onBack }: PrivacyPolicyProps) => {
         </p>
       </LegalSection>
 
-      <LegalSection number={5} title="Purposes of Processing">
+      <LegalSection number={5} title="Date Follow-Ups and Success Stories">
+        <p>
+          To help members follow up after a connection, the Service automatically scans chat messages between matched
+          members for four milestones: a phone number requested and shared, a social media handle requested and
+          shared, a date proposed and accepted, and a call or video call agreed. A milestone is recorded only when
+          both members take part in the exchange; a request that is declined or left unanswered is not recorded.
+        </p>
+        <p>
+          When a milestone is detected we store only the identifier of the match, the type of milestone and the time
+          it occurred. We do not store the content of the messages, phone numbers or social media handles for this
+          feature, and our personnel do not view chat content in connection with it. Messages themselves remain
+          subject to the retention described in Section 10.
+        </p>
+        <p>
+          About two days after a milestone (or the day after a planned date), each member may receive a notification
+          and an in-app question about how it went. Your answers are private to you: they are never shown to the
+          other member.
+        </p>
+        <p>
+          If you tell us a date went well, you may choose to share a success story, including a note, how you felt,
+          photographs or videos and how your name is displayed. Sharing is optional and requires your express consent.
+          Each member's submission is separate; a story is reviewed by our personnel before any publication, and we
+          do not name, show or quote the other member unless they have submitted and consented to their own part.
+          Story media is stored in a private storage area and is accessible only to you and to authorised personnel
+          through temporary links. You may withdraw your story at any time from Profile &gt; Account &gt; Date
+          follow-ups &amp; stories; withdrawal removes your part from view immediately and deletes your photographs and
+          videos.
+        </p>
+        <p>
+          You can turn milestone detection off at any time in Profile &gt; Account &gt; Date follow-ups &amp; stories.
+          If either member of a match turns it off, no milestones are detected for that match.
+        </p>
+      </LegalSection>
+
+      <LegalSection number={6} title="Purposes of Processing">
         <p>We process personal information for the following purposes:</p>
         <LegalList
           items={[
@@ -114,7 +148,7 @@ const PrivacyPolicy = ({ onBack }: PrivacyPolicyProps) => {
         />
       </LegalSection>
 
-      <LegalSection number={6} title="Information Visible to Other Members">
+      <LegalSection number={7} title="Information Visible to Other Members">
         <p>
           Your profile, including your name, age, photographs, biography, interests and city or country, is visible
           to other members. Messages are visible to their recipients. Your email address, date of birth, transaction
@@ -122,12 +156,12 @@ const PrivacyPolicy = ({ onBack }: PrivacyPolicyProps) => {
         </p>
       </LegalSection>
 
-      <LegalSection number={7} title="Disclosure of Personal Information">
+      <LegalSection number={8} title="Disclosure of Personal Information">
         <p>We disclose personal information only in the following circumstances:</p>
         <LegalList
           items={[
             'Service providers: to vendors that process personal information on our behalf under contractual obligations restricting its use, namely Supabase (hosting, database and storage), Amazon Web Services (profile verification), LiveKit (real-time video calls), Google Firebase and Apple (push notifications), our email service providers, and Apple, Google, Paystack and Stripe (authentication and payment processing).',
-            'Other members: as described in Section 6.',
+            'Other members: as described in Section 7.',
             'Legal requirements: where required by law, regulation, legal process or governmental request, or where necessary to protect the rights, property or safety of DripLove, our members or the public.',
             'Business transfers: in connection with a merger, acquisition, financing or sale of all or part of our business or assets.',
             'Consent: with your consent or at your direction.',
@@ -135,7 +169,7 @@ const PrivacyPolicy = ({ onBack }: PrivacyPolicyProps) => {
         />
       </LegalSection>
 
-      <LegalSection number={8} title="Data Security">
+      <LegalSection number={9} title="Data Security">
         <p>
           We maintain administrative, technical and organisational measures designed to protect personal
           information, including encryption in transit using Transport Layer Security (TLS), encryption at rest
@@ -145,7 +179,7 @@ const PrivacyPolicy = ({ onBack }: PrivacyPolicyProps) => {
         </p>
       </LegalSection>
 
-      <LegalSection number={9} title="Data Retention">
+      <LegalSection number={10} title="Data Retention">
         <p>
           We retain personal information for as long as your account remains active. Upon deletion of your account,
           we delete your personal information from our active systems within thirty (30) days and permanently
@@ -155,7 +189,7 @@ const PrivacyPolicy = ({ onBack }: PrivacyPolicyProps) => {
         </p>
       </LegalSection>
 
-      <LegalSection number={10} title="Your Rights and Choices">
+      <LegalSection number={11} title="Your Rights and Choices">
         <p>Subject to applicable law, you may have the right to:</p>
         <LegalList
           items={[
@@ -170,12 +204,12 @@ const PrivacyPolicy = ({ onBack }: PrivacyPolicyProps) => {
         <p>
           You may disable push notifications and location access in your device settings and opt out of marketing
           emails using the unsubscribe link provided. To exercise any other right, contact us using the details in
-          Section 15. We may need to verify your identity before responding. You may also lodge a complaint with the
+          Section 16. We may need to verify your identity before responding. You may also lodge a complaint with the
           data protection authority in your jurisdiction.
         </p>
       </LegalSection>
 
-      <LegalSection number={11} title="International Data Transfers">
+      <LegalSection number={12} title="International Data Transfers">
         <p>
           Your personal information may be transferred to and processed in jurisdictions other than the one in which
           you reside, which may have data protection laws different from those of your jurisdiction. Where required
@@ -184,7 +218,7 @@ const PrivacyPolicy = ({ onBack }: PrivacyPolicyProps) => {
         </p>
       </LegalSection>
 
-      <LegalSection number={12} title="Jurisdiction-Specific Disclosures">
+      <LegalSection number={13} title="Jurisdiction-Specific Disclosures">
         <LegalSubheading>12.1 European Economic Area, United Kingdom and Switzerland</LegalSubheading>
         <p>We rely on the following legal bases for processing personal information:</p>
         <LegalList
@@ -196,7 +230,7 @@ const PrivacyPolicy = ({ onBack }: PrivacyPolicyProps) => {
           ]}
         />
         <p>
-          You have the rights set out in Section 10 and the right to lodge a complaint with a supervisory authority.
+          You have the rights set out in Section 11 and the right to lodge a complaint with a supervisory authority.
         </p>
 
         <LegalSubheading>12.2 State Consumer Privacy Laws</LegalSubheading>
@@ -213,7 +247,7 @@ const PrivacyPolicy = ({ onBack }: PrivacyPolicyProps) => {
           templates generated through optional profile verification), precise geolocation (where you grant
           permission), and information concerning gender and partner preferences that you elect to provide. We
           process sensitive personal information only as necessary to provide and secure the Service. Requests may
-          be submitted to the contact in Section 15 or through an authorised agent. We will not discriminate against
+          be submitted to the contact in Section 16 or through an authorised agent. We will not discriminate against
           you for exercising your rights. If we decline a request, you may appeal by responding to our decision; if
           your appeal is denied, you may contact the attorney general of your jurisdiction.
         </p>
@@ -230,7 +264,7 @@ const PrivacyPolicy = ({ onBack }: PrivacyPolicyProps) => {
         </p>
       </LegalSection>
 
-      <LegalSection number={13} title="Children">
+      <LegalSection number={14} title="Children">
         <p>
           The Service is intended solely for persons aged eighteen (18) and over. We do not knowingly collect
           personal information from anyone under eighteen (18). If we become aware that such information has been
@@ -239,7 +273,7 @@ const PrivacyPolicy = ({ onBack }: PrivacyPolicyProps) => {
         </p>
       </LegalSection>
 
-      <LegalSection number={14} title="Changes to This Privacy Policy">
+      <LegalSection number={15} title="Changes to This Privacy Policy">
         <p>
           We may amend this Privacy Policy from time to time. We will provide notice of material changes in the
           Service or by email before they take effect and will obtain your consent where required by applicable law.
@@ -247,7 +281,7 @@ const PrivacyPolicy = ({ onBack }: PrivacyPolicyProps) => {
         </p>
       </LegalSection>
 
-      <LegalSection number={15} title="Contact">
+      <LegalSection number={16} title="Contact">
         <p>
           Requests and enquiries regarding this Privacy Policy or our processing of personal information may be
           directed to:

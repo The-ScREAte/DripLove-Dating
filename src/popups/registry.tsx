@@ -13,6 +13,8 @@ import { recordRatingMoment } from '@/rating/ratingMoments';
 import NativeReviewAsk from '@/rating/NativeReviewAsk';
 import EnjoyingCheckin from '@/rating/EnjoyingCheckin';
 import { isCheckinEligibleNow } from '@/rating/checkinGate';
+import { maybeRequestCheckinAfterMatch } from '@/rating/checkinSwipe';
+import type { CheckinTrigger } from '@/rating/checkin';
 import { PaymentIssueDialog, type PaymentIssuePayload } from '@/components/premium/PaymentIssueDialog';
 import { isVerifyPromptEligible } from '@/utils/verifyPromptStorage';
 import FestiveGreeting from '@/components/FestiveGreeting';
@@ -23,11 +25,13 @@ import InvitePrompt from '@/components/invite/InvitePrompt';
 import { PUSH_ASK_RETRY_MS } from '@/services/pushPermission';
 import { markInvitePrompted } from '@/services/invite';
 import { maybeRequestInvitePrompt, type InvitePromptPayload } from '@/services/invitePrompt';
+import type { FollowUpCard } from '@/services/followUps';
 
 // Heavy content loads only when its popup is actually due.
 const PremiumUpgrade = lazy(() => import('@/components/PremiumUpgrade'));
 const PremiumUnlockedPopup = lazy(() => import('@/components/premium/PremiumUnlockedPopup'));
 const UpgradeReminderPopup = lazy(() => import('@/components/UpgradeReminderPopup'));
+const FollowUpSheet = lazy(() => import('@/components/followUp/FollowUpSheet'));
 
 /**
  * EVERY app popup is registered here. To add one: registerPopup(definition, renderer) and call
@@ -60,6 +64,8 @@ registerPopup<MatchPayload>(
     // (and after an afterglow) to request the 'rating-funnel' slot below.
     const askForRating = () => {
       recordRatingMoment('match_celebrated');
+      // ...or, when the system review sheet is not due, the "Are you enjoying DripLove?" check-in (cadence permitting).
+      maybeRequestCheckinAfterMatch();
       // A match is a good moment to mention inviting a friend: a quiet card, once per match, never in the first 7 days.
       void maybeRequestInvitePrompt('match', payload.matchedUserId, services.currentUser?.created_at as string | undefined);
     };
@@ -157,16 +163,19 @@ registerPopup<string>(
   ({ payload, close }) => <NativeReviewAsk trigger={payload} onDone={() => close('converted')} />
 );
 
-// ---- Star check-in ("How would you rate DripLove?"): a few swipes into DripCheck, on the cadence in src/rating/checkin.ts ----
-// (native only, at most 3 a year, 30+ days apart, 30 / 90 / 180 quiet days by what the person did). The cadence is the
-// only gate and is re-checked at the instant it would appear; one showing per app launch.
+// ---- Check-in ("Are you enjoying DripLove?" -> Yes: rate on the store / Not really: private feedback) ----------------
+// Asked a few swipes into DripCheck, after a match, or at another happy moment (checkinSwipe.ts, RatingHost), on the
+// cadence in src/rating/checkin.ts: native only; never said Yes = up to 3 asks a week (a day apart), resting 30 days after
+// every 3rd (90 after the 6th), 12 a year at most, a No comes back at a happy moment; said Yes = two reminders (3 and 10 days
+// later) then quiet 120 days. Re-checked the instant it would appear.
+// The payload is what asked ('swipes' | 'match' | 'moment').
 registerPopup<string>(
   {
     id: 'enjoying-checkin',
     tier: 'passive',
-    screens: ['dripcheck'],
+    screens: ['dripcheck', 'circle', 'liked', 'chat', 'profile'],
     maxPerSession: 1,
-    eligible: () => isCheckinEligibleNow(),
+    eligible: (_env, trigger) => isCheckinEligibleNow(trigger as CheckinTrigger | undefined),
     ttlMs: 3 * 60_000,
   },
   ({ close }) => <EnjoyingCheckin onDone={(outcome) => close(outcome)} />
@@ -351,4 +360,23 @@ registerPopup<InvitePromptPayload>(
     },
   },
   ({ payload, close }) => (payload ? <InvitePrompt payload={payload} onClose={(converted) => close(converted ? 'converted' : 'dismissed')} /> : null)
+);
+
+// ---- Match follow-up ("Did you go on a date with Ama?") (engagement) ----------------------------------------------
+// The server decides WHICH card is due (about 48 h after a number/handle swap or an agreed call/date, reminders after
+// "still planning"); MainApp asks for it on launch and resume (src/components/followUp/request.ts). Here: when. One card
+// at a time, never over a chat, typing or a call; closing it counts as "remind me later" on the server (max 2).
+registerPopup<FollowUpCard>(
+  {
+    id: 'match-follow-up',
+    tier: 'engagement',
+    screens: ['dripcheck', 'circle', 'liked', 'chat', 'profile'],
+    maxPerSession: 1,
+    ttlMs: 30 * 60_000,
+    eligible: (_env, payload) => !!payload?.id,
+  },
+  ({ payload, close, services }) =>
+    payload && services.currentUser?.id ? (
+      <FollowUpSheet card={payload} currentUserId={services.currentUser.id} onClose={(outcome) => close(outcome)} />
+    ) : null
 );

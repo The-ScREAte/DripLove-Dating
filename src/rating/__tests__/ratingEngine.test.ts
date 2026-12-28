@@ -221,3 +221,18 @@ describe('hasUserRated', () => {
     expect(hasUserRated({ hasRated: true, storeOpenedAt: at }, at + 121 * DAY)).toBe(false);
   });
 });
+
+describe('a date that went great', () => {
+  it('is the strongest moment and on its own is enough to ask an eligible member', () => {
+    const max = Math.max(...Object.values(MOMENT_WEIGHT));
+    expect(MOMENT_WEIGHT.date_went_great).toBe(max);
+    const s = { ...emptyState(NOW - 30 * DAY), sessions: 12, moments: [{ type: 'date_went_great' as const, at: NOW - 1000 }] };
+    expect(evaluateRating(s, NOW, ctx, 'date_went_great')).toEqual({ ask: true, reason: 'happy_moment' });
+  });
+  it('still respects every guard (already rated, too soon, negatives)', () => {
+    const s = { ...emptyState(NOW - 30 * DAY), sessions: 12, moments: [{ type: 'date_went_great' as const, at: NOW - 1000 }] };
+    expect(evaluateRating({ ...s, hasRated: true }, NOW, ctx, 'date_went_great').ask).toBe(false);
+    expect(evaluateRating({ ...s, requests: [NOW - 10 * DAY] }, NOW, ctx, 'date_went_great').reason).toBe('too_soon');
+    expect(evaluateRating({ ...s, negatives: [{ type: 'report_or_block', at: NOW - HOUR }] }, NOW, ctx, 'date_went_great').ask).toBe(false);
+  });
+});

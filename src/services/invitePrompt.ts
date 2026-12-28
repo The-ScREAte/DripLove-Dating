@@ -9,6 +9,8 @@ export interface InvitePromptPayload {
   /** "match:<id>" / "boost:<id>": the one event this card is about; it is shown for an event at most once. */
   eventKey: string;
   link: string;
+  /** The member's invite code, added to the message for friends who install from the store. */
+  code?: string;
 }
 
 export const inviteEventKey = (moment: InviteMoment, eventId: string): string => `${moment}:${eventId}`;
@@ -25,7 +27,7 @@ export async function maybeRequestInvitePrompt(moment: InviteMoment, eventId: st
     if (!eventId || wasInvitePrompted(eventKey) || isInQuietPeriod(createdAt)) return false;
     const invite = await fetchMyInvite();
     if (!invite || !canOfferInvite({ createdAt, invite })) return false;
-    return requestPopup<InvitePromptPayload>('invite-friend', { moment, eventKey, link: invite.link }, { delayMs: 3000 });
+    return requestPopup<InvitePromptPayload>('invite-friend', { moment, eventKey, link: invite.link, code: invite.code }, { delayMs: 3000 });
   } catch {
     return false;
   }

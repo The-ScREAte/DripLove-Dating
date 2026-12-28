@@ -41,8 +41,8 @@ const NOW = Date.UTC(2026, 11, 20);
 const RAW = { code: 'ABC123', link: 'https://www.driplove.love/invite/ABC123', rewards_this_month: 2, rewards_left: 3, shared_count: 7, joined_count: 3 };
 
 describe('the share message', () => {
-  it('is the plan\'s words with the link in it', () => {
-    expect(buildInviteMessage('https://www.driplove.love/invite/ABC123')).toBe("I'm on DripLove. Join with my link and we both get a free Boost: https://www.driplove.love/invite/ABC123");
+  it('is the owner\'s words with the link in it', () => {
+    expect(buildInviteMessage('https://www.driplove.love/invite/ABC123')).toBe("I'm on DripLove, sliding into deeper love. Join with my link and enjoy it too, we both get a Boost: https://www.driplove.love/invite/ABC123");
     expect(INVITE_SHARE_TEMPLATE).toContain('{{link}}');
   });
   it('fills a translated template the same way', () => {
@@ -52,7 +52,7 @@ describe('the share message', () => {
 
 describe('what get_my_invite says', () => {
   it('parses the code, link and counts', () => {
-    expect(parseMyInvite(RAW)).toEqual({ code: 'ABC123', link: RAW.link, rewardsThisMonth: 2, rewardsLeft: 3, sharedCount: 7, joinedCount: 3 });
+    expect(parseMyInvite(RAW)).toEqual({ code: 'ABC123', link: RAW.link, rewardsThisMonth: 2, rewardsLeft: 3, sharedCount: 7, joinedCount: 3, verifiedCount: 0, friend: null });
     expect(parseMyInvite([RAW])?.code).toBe('ABC123'); // a one-row table result
   });
   it('is nothing without a usable code and link', () => {

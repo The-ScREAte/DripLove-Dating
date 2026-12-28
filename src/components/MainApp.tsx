@@ -20,6 +20,7 @@ import TabErrorBoundary from '@/components/TabErrorBoundary';
 import { usePopupEnvSync, usePopupBusy, requestPopup, cancelPopup, closePopup } from '@/popups';
 import { useUpgradeReminderRequests, useFestivePopupRequest } from '@/popups/auto';
 import { App } from '@capacitor/app';
+import { maybeRequestFollowUp } from '@/components/followUp/request';
 import { supabase } from '@/integrations/supabase/client';
 import { PUBLIC_PROFILE_COLUMNS } from '@/utils/profileColumns';
 import { fetchMyProfile } from '@/utils/myProfile';
@@ -1318,6 +1319,23 @@ const MainApp = ({ user, onLogout }: MainAppProps) => {
       void supabase.removeChannel(channel);
     };
   }, [userId, fetchUnreadCount]);
+
+  // Match follow-ups: a card the server has due ("Did you go on a date with Ama?") on launch and on resume.
+  useEffect(() => {
+    if (!userId) return;
+    const ask = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void maybeRequestFollowUp(userId);
+    };
+    const first = window.setTimeout(ask, 4000);
+    document.addEventListener('visibilitychange', ask);
+    const listenerPromise = App.addListener('resume', ask);
+    return () => {
+      window.clearTimeout(first);
+      document.removeEventListener('visibilitychange', ask);
+      listenerPromise.then((listener) => listener.remove()).catch(() => {});
+    };
+  }, [userId]);
 
     // Silent push notification initialization - no user notifications
   useEffect(() => {

@@ -24,6 +24,7 @@ import IcebreakerChatTimer from './icebreaker/IcebreakerChatTimer';
 import ChatList from './chat/ChatList';
 import ChatEmptyConversation from './chat/ChatEmptyConversation';
 import SafetyTip from './chat/SafetyTip';
+import MilestoneNotice from './chat/MilestoneNotice';
 import { getGroupFlags, startsNewDay } from './chat/chatFormat';
 import {
   SYSTEM_SENDER_ID,
@@ -2528,6 +2529,7 @@ const ChatPage = ({ currentUser, onUnreadChange, onDetailViewChange, deepLinkMat
       </div>
 
       <SafetyTip matchId={selectedMatch.id} />
+      <MilestoneNotice userId={currentUser?.id} />
       <IcebreakerChatTimer matchId={selectedMatch.id} myId={currentUser.id} messageCount={messages.length} mySentCount={messages.filter((m) => m.sender_id === currentUser.id).length} />
 
       {/* Scrollable Messages Area (only this area scrolls). The faint dot

@@ -11,6 +11,7 @@
  */
 
 export type MomentType =
+  | 'date_went_great' // a match follow-up answered "How did it go?" with Great: the happiest moment the app can see
   | 'conversation_milestone' // both people sent >= 3 messages
   | 'match_celebrated' // a match screen just closed
   | 'circle_call_completed'
@@ -23,7 +24,8 @@ export type NegativeType =
   | 'error_toast' // a destructive toast was shown
   | 'out_of_swipes' // user hit the swipe limit (frustration)
   | 'payment_failed'
-  | 'report_or_block';
+  | 'report_or_block'
+  | 'not_enjoying'; // answered "Are you enjoying DripLove?" with Not really
 
 export interface RatingState {
   v: 3;
@@ -70,12 +72,15 @@ export const RULES = {
     out_of_swipes: 12 * HOUR,
     payment_failed: 7 * DAY,
     report_or_block: 24 * HOUR,
+    // someone who said they are not enjoying DripLove is never shown a store review prompt soon after
+    not_enjoying: 30 * DAY,
   } as Record<NegativeType, number>,
   /** Wait after the happy moment ends before the native sheet appears. */
   afterglowMs: 1500,
 } as const;
 
 export const MOMENT_WEIGHT: Record<MomentType, number> = {
+  date_went_great: 6,
   conversation_milestone: 4,
   match_celebrated: 3,
   circle_call_completed: 3,
@@ -109,7 +114,8 @@ export const emptyState = (now: number): RatingState => ({
 export const pruneState = (state: RatingState, now: number): RatingState => ({
   ...state,
   moments: state.moments.filter((m) => now - m.at <= RULES.happyWindowMs),
-  negatives: state.negatives.filter((n) => now - n.at <= 8 * DAY),
+  // each negative is kept only while its own quiet time can still matter (a day of slack; 8 days at least, as before)
+  negatives: state.negatives.filter((n) => now - n.at <= Math.max(8 * DAY, (RULES.negativeQuietMs[n.type] ?? 0) + DAY)),
   requests: state.requests.filter((t) => now - t <= 400 * DAY),
 });
 

@@ -43,28 +43,38 @@ describe('the check-in gate (storage glue)', () => {
     expect(getCheckinDecision(NOW).eligible).toBe(true);
   });
 
-  it('learns that the member has rated, remembers when, and is quiet for 180 days - not forever', () => {
+  it('learns that the member has rated, remembers when, and is quiet for 120 days - not forever', () => {
     putRating({ hasRated: true });
-    expect(getCheckinDecision(NOW).reason).toBe('rated_recently');
+    expect(getCheckinDecision(NOW).reason).toBe('rated_quiet');
     expect(saved().ratedAt).toBe(NOW); // first seen now, stored once
-    expect(getCheckinDecision(NOW + 100 * DAY).reason).toBe('rated_recently');
+    expect(getCheckinDecision(NOW + 100 * DAY).reason).toBe('rated_quiet');
     expect(saved().ratedAt).toBe(NOW); // not moved by later looks
-    expect(getCheckinDecision(NOW + 181 * DAY).eligible).toBe(true);
+    expect(getCheckinDecision(NOW + 121 * DAY).eligible).toBe(true);
   });
 
   it('uses the store-page time when it is known', () => {
     putRating({ hasRated: true, storeOpenedAt: NOW - 200 * DAY });
-    expect(getCheckinDecision(NOW).eligible).toBe(true); // opened the store 200 days ago: the 180 days are over
+    expect(getCheckinDecision(NOW).eligible).toBe(true); // opened the store 200 days ago: the 120 quiet days are over
     expect(saved().ratedAt).toBe(NOW - 200 * DAY);
   });
 
-  it('records a showing (as a dismissal) and then the choice, and the cadence follows', () => {
+  it('records a showing (as a dismissal) and then the choice; Yes starts the two reminders', () => {
     markCheckinShown(NOW);
-    expect(saved()).toMatchObject({ shows: [NOW], lastOutcome: 'dismissed' });
-    expect(getCheckinDecision(NOW + 5 * DAY).eligible).toBe(false);
+    expect(saved()).toMatchObject({ v: 3, shows: [NOW], lastOutcome: 'dismissed' });
+    expect(getCheckinDecision(NOW + 0.5 * DAY).eligible).toBe(false);
     markCheckinOutcome('store');
-    expect(saved().lastOutcome).toBe('store');
-    expect(getCheckinDecision(NOW + 100 * DAY).reason).toBe('quiet_after_store');
-    expect(getCheckinDecision(NOW + 181 * DAY).eligible).toBe(true);
+    expect(saved()).toMatchObject({ lastOutcome: 'store', ratedAt: NOW, remindersAfterYes: 0 });
+    expect(getCheckinDecision(NOW + 1 * DAY).reason).toBe('rated_reminder_not_due');
+    expect(getCheckinDecision(NOW + 3.1 * DAY).eligible).toBe(true); // first reminder
+  });
+
+  it('asks a member who keeps ignoring it less and less, through the real storage path', () => {
+    // three asks in a week (1 day apart, each dismissed), then it rests
+    for (const day of [0, 2, 4]) {
+      expect(getCheckinDecision(NOW + day * DAY).eligible).toBe(true);
+      markCheckinShown(NOW + day * DAY);
+    }
+    expect(getCheckinDecision(NOW + 6 * DAY).reason).toBe('cooling_off');
+    expect(getCheckinDecision(NOW + 40 * DAY).eligible).toBe(true);
   });
 });

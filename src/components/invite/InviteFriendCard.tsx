@@ -58,7 +58,7 @@ const InviteFriendCard = ({ createdAt }: { createdAt?: string | null }) => {
   }, [quiet]);
 
   if (quiet || !invite) return null; // (a member at the monthly limit still sees the row, so they can see why there is nothing to share)
-  return <InviteFriendRow invite={invite} busy={sharing} onShare={() => void share(invite.link)} />;
+  return <InviteFriendRow invite={invite} busy={sharing} onShare={() => void share(invite.link, invite.code)} />;
 };
 
 export default InviteFriendCard;

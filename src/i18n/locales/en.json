@@ -1734,6 +1734,8 @@
     "thanks": "Thank you"
   },
   "rating": {
+    "enjoyingSub": "Rate us to get prioritized.",
+    "enjoyingSubFallback": "Your rating helps more people find love.",
     "title": "Love DripLove?",
     "body": "Help people find love.",
     "rateCta": "Rate DripLove",
@@ -1757,7 +1759,7 @@
     "feedbackCta": "Tell us what to improve",
     "feedbackTitle": "Help us improve",
     "feedbackSubtitle": "Your message goes straight to our team.",
-    "feedbackPlaceholder": "What could be better?",
+    "feedbackPlaceholder": "Tell us in a few words",
     "feedbackSend": "Send feedback",
     "feedbackThanks": "Thank you - we read every message.",
     "feedbackError": "Couldn't send. Please try again.",
@@ -1767,12 +1769,16 @@
     "cat_payments": "Payments",
     "cat_bug": "Bugs & speed",
     "cat_other": "Other",
-    "checkinTitle": "Enjoying DripLove?",
+    "checkinTitle": "Are you enjoying DripLove?",
     "checkinBody": "Tell us how it is going so far.",
     "checkinYes": "Yes, I love it",
     "checkinNo": "Not really",
     "checkinWhyTitle": "Share with us why",
-    "checkinWhySubtitle": "Tell us what is not working. Your message goes straight to our team."
+    "checkinWhySubtitle": "Tell us what is not working. Your message goes straight to our team.",
+    "careAsk": "Is DripLove looking after you?",
+    "careAskBody": "So glad your date went well.",
+    "rateAskBody": "Would you rate us on {{store}}? It helps more people find love.",
+    "maybeLater": "Maybe later"
   },
   "permissions": {
     "title": {
@@ -2371,7 +2377,8 @@
     "rewardsUsed": "You both get a free Boost. {{used}} of {{max}} used this month.",
     "allUsed": "You earned all {{max}} free Boosts this month.",
     "share": "Share",
-    "shareMessage": "I'm on DripLove. Join with my link and we both get a free Boost: {{link}}",
+    "shareMessage": "I'm on DripLove, sliding into deeper love. Join with my link and enjoy it too, we both get a Boost: {{link}}",
+    "codeLine": "Code: {{code}}",
     "copied": "Link copied",
     "copiedHint": "Paste it to a friend.",
     "shareFailed": "Couldn't share that",

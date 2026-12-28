@@ -21,6 +21,12 @@ import {
 import { isNativeApp } from './nativeReview';
 import { getRatingDecision } from './ratingGate';
 import { trackRating } from './ratingAnalytics';
+import { preloadStoreConfig } from './storeLinks';
+import { isCheckinEligibleNow } from './checkinGate';
+import type { MomentType } from './ratingEngine';
+
+/** Happy moments that may bring the check-in when the system review sheet is not available. */
+const CHECKIN_MOMENTS: ReadonlySet<MomentType> = new Set<MomentType>(['conversation_milestone', 'streak_milestone', 'circle_call_completed']);
 
 const SESSION_FLAG = 'driplove_rating_session_counted';
 
@@ -85,6 +91,11 @@ const RatingHost = ({ userId, accountCreatedAt, profileCompletion }: RatingHostP
     recordRatingMoment('profile_complete');
   }, [userId, profileCompletion]);
 
+  // Warm up the store links at app start, so a Yes (the check-in card, the Account rate row) opens the store with no wait.
+  useEffect(() => {
+    if (isNativeApp()) preloadStoreConfig();
+  }, []);
+
   // A happy moment ended -> ask the coordinator for the slot after the afterglow.
   useEffect(() => {
     if (!isNativeApp()) return undefined; // web never asks
@@ -92,6 +103,12 @@ const RatingHost = ({ userId, accountCreatedAt, profileCompletion }: RatingHostP
       const decision = getRatingDecision(trigger);
       if (!decision.ask) {
         trackRating('ask_skipped', { trigger, reason: decision.reason });
+        // No system sheet this time: a strong happy moment is when "Are you enjoying DripLove?" may come instead - also for
+        // someone who said No before (they are asked again when things are going well). A match asks for itself
+        // (checkinSwipe.ts) and a great date asks inside the follow-up card, so those two are left out here.
+        if (CHECKIN_MOMENTS.has(trigger) && isCheckinEligibleNow('moment')) {
+          requestPopup('enjoying-checkin', 'moment', { delayMs: RULES.afterglowMs, ttlMs: 5 * 60_000 });
+        }
         return;
       }
       requestPopup('rating-funnel', trigger, { delayMs: RULES.afterglowMs, ttlMs: 2 * 60_000 });
